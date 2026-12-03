@@ -2,7 +2,12 @@ import {
   analyzeSoilWithNeuralNet,
   type SoilNeuralPrediction,
 } from '@/science/soilNeuralEngine';
-import type { AppSettings, MoistureState, SoilStructure } from '@/types/soil';
+import type {
+  AppSettings,
+  ExperienceLevel,
+  MoistureState,
+  SoilStructure,
+} from '@/types/soil';
 
 export interface VisionSoilAnalysis {
   source: 'vision-ai' | 'tfjs-neural';
@@ -17,7 +22,18 @@ export interface VisionSoilAnalysis {
   neural?: SoilNeuralPrediction;
 }
 
-const VISION_SYSTEM_PROMPT = `Ты — опытный почвовед-морфолог. Проанализируй фотографию почвенного разреза, пахотного горизонта или образца в руке.
+const LEVEL_PROMPT_GUIDANCE: Record<ExperienceLevel, string> = {
+  beginner:
+    'Пользователь — новичок (школьник/студент, впервые в поле). Объясняй простым дружелюбным языком, расшифровывай термины и давай 1–2 понятных шага проверки на месте.',
+  hobbyist:
+    'Пользователь — садовод/дачник. Минимум сложной латыни, максимум пользы для грядки/сада: приживаемость культур, органические/доломитовые поправки и состояние почвы.',
+  pro:
+    'Пользователь — профессиональный почвовед/агроном. Используй строгий научный стиль: классификация В. В. Докучаева, код Munsell, морфологические признаки горизонтов, гранулометрия и оструктуренность.',
+};
+
+function buildVisionPrompt(level: ExperienceLevel): string {
+  return `Ты — опытный почвовед-морфолог. Проанализируй фотографию почвенного разреза, пахотного горизонта или образца в руке.
+${LEVEL_PROMPT_GUIDANCE[level]}
 Верни СТРОГО валидный JSON без markdown-обёртки со следующими ключами:
 {
   "munsellCode": "код цвета по шкале Манселла, например 10YR 2/1",
@@ -27,8 +43,9 @@ const VISION_SYSTEM_PROMPT = `Ты — опытный почвовед-морф�
   "surfaceState": "краткое описание поверхности: корка / смыв / трещины / оструктуренный слой",
   "suggestedSoilType": "предположительный тип почвы по В. В. Докучаеву на русском",
   "moistureState": одно из ["dry", "fresh", "moist", "damp", "wet"],
-  "observation": "краткое профессиональное полевое наблюдение (1–2 предложения)"
+  "observation": "наблюдение и практический вывод (2–3 предложения в тоне выбранного уровня пользователя)"
 }`;
+}
 
 function extractJsonObject(raw: string): Record<string, unknown> {
   const cleaned = raw.trim().replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
@@ -113,6 +130,7 @@ export async function runNeuralSoilScan(
 export async function runVisionAiSoilScan(
   dataUrl: string,
   settings: AppSettings,
+  experienceLevel: ExperienceLevel = 'hobbyist',
 ): Promise<VisionSoilAnalysis> {
   if (settings.aiProvider === 'offline' || !settings.aiApiKey.trim()) {
     throw new Error('API-ключ не задан — работает локальная нейросеть TF.js.');
@@ -121,6 +139,7 @@ export async function runVisionAiSoilScan(
   const [meta, base64Data] = dataUrl.split(',');
   const mimeMatch = meta?.match(/data:([^;]+);base64/);
   const mimeType = mimeMatch?.[1] ?? 'image/jpeg';
+  const prompt = buildVisionPrompt(experienceLevel);
 
   let rawText = '';
 
@@ -139,7 +158,7 @@ export async function runVisionAiSoilScan(
         contents: [
           {
             parts: [
-              { text: VISION_SYSTEM_PROMPT },
+              { text: prompt },
               {
                 inline_data: {
                   mime_type: mimeType,
@@ -185,7 +204,7 @@ export async function runVisionAiSoilScan(
         model,
         temperature: 0.2,
         messages: [
-          { role: 'system', content: VISION_SYSTEM_PROMPT },
+          { role: 'system', content: prompt },
           {
             role: 'user',
             content: [

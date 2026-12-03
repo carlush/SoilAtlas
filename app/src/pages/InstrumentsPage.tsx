@@ -1,6 +1,16 @@
-import React, { useMemo, useState } from 'react';
-import { BookMarked, Compass, FlaskConical, Layers, Mountain, Scale } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  BookMarked,
+  ChevronDown,
+  ChevronUp,
+  Compass,
+  FlaskConical,
+  Layers,
+  Mountain,
+  Scale,
+} from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { HelpTip } from '@/components/help/HelpTip';
 import { FieldClinometer } from '@/components/instruments/FieldClinometer';
 import { FieldHandbookPanel } from '@/components/instruments/FieldHandbookPanel';
 import { KachinskyRibbonPicker } from '@/components/instruments/KachinskyRibbonPicker';
@@ -21,6 +31,7 @@ import {
 } from '@/science/usleCalculator';
 import type {
   EffervescenceLevel,
+  ExperienceLevel,
   GranulometryType,
   HorizonLayer,
   Plot,
@@ -32,6 +43,7 @@ import { STRUCTURE_LABELS } from '@/types/soil';
 interface InstrumentsPageProps {
   plot: Plot | null;
   samples: SoilSample[];
+  experienceLevel: ExperienceLevel;
 }
 
 type InstrumentTab = 'usle' | 'classifier' | 'npk' | 'handbook';
@@ -39,9 +51,19 @@ type InstrumentTab = 'usle' | 'classifier' | 'npk' | 'handbook';
 export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
   plot,
   samples,
+  experienceLevel,
 }) => {
   const seed = samples[0];
   const [subTab, setSubTab] = useState<InstrumentTab>('usle');
+  const [advancedUsleOpen, setAdvancedUsleOpen] = useState<boolean>(
+    experienceLevel === 'pro',
+  );
+
+  useEffect(() => {
+    setAdvancedUsleOpen(experienceLevel === 'pro');
+  }, [experienceLevel]);
+
+  const highlightSotka = experienceLevel !== 'pro';
 
   // Interactive Lab Bench State (initialized from first sample of active plot)
   const [ph, setPh] = useState<number>(seed?.ph ?? 6.2);
@@ -316,8 +338,11 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
             <div className="atlas-surface p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <div className="specimen-line">
-                    РАСЧЁТ СМЫВА ПОЧВЫ (USLE: A = R · K · LS · C · P)
+                  <div className="flex items-center gap-1.5">
+                    <div className="specimen-line">
+                      РАСЧЁТ СМЫВА ПОЧВЫ (USLE: A = R · K · LS · C · P)
+                    </div>
+                    <HelpTip topic="usle" />
                   </div>
                   <div className="mt-2 flex items-baseline gap-2">
                     <span
@@ -370,128 +395,152 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                 {usleResult.recommendation}
               </p>
 
-              {/* USLE Factors Breakdown */}
-              <div className="mt-4 grid grid-cols-5 gap-2 rounded-instrument border border-hairline bg-recessed p-2.5 text-center">
-                <div>
-                  <div className="font-mono text-[10px] text-ink-muted">R</div>
-                  <div className="tabular-mono text-xs font-bold text-ink-primary">
-                    {usleResult.rFactor}
+              {/* USLE Factors Breakdown (Pro or expanded) */}
+              {advancedUsleOpen && (
+                <div className="mt-4 grid grid-cols-5 gap-2 rounded-instrument border border-hairline bg-recessed p-2.5 text-center">
+                  <div>
+                    <div className="font-mono text-[10px] text-ink-muted">R</div>
+                    <div className="tabular-mono text-xs font-bold text-ink-primary">
+                      {usleResult.rFactor}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[10px] text-ink-muted">K</div>
+                    <div className="tabular-mono text-xs font-bold text-ink-primary">
+                      {usleResult.kFactor}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[10px] text-ink-muted">LS</div>
+                    <div className="tabular-mono text-xs font-bold text-ink-primary">
+                      {usleResult.lsFactor}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[10px] text-ink-muted">C</div>
+                    <div className="tabular-mono text-xs font-bold text-ink-primary">
+                      {usleResult.cFactor}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[10px] text-ink-muted">P</div>
+                    <div className="tabular-mono text-xs font-bold text-ink-primary">
+                      {usleResult.pFactor}
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <div className="font-mono text-[10px] text-ink-muted">K</div>
-                  <div className="tabular-mono text-xs font-bold text-ink-primary">
-                    {usleResult.kFactor}
-                  </div>
-                </div>
-                <div>
-                  <div className="font-mono text-[10px] text-ink-muted">LS</div>
-                  <div className="tabular-mono text-xs font-bold text-ink-primary">
-                    {usleResult.lsFactor}
-                  </div>
-                </div>
-                <div>
-                  <div className="font-mono text-[10px] text-ink-muted">C</div>
-                  <div className="tabular-mono text-xs font-bold text-ink-primary">
-                    {usleResult.cFactor}
-                  </div>
-                </div>
-                <div>
-                  <div className="font-mono text-[10px] text-ink-muted">P</div>
-                  <div className="tabular-mono text-xs font-bold text-ink-primary">
-                    {usleResult.pFactor}
-                  </div>
-                </div>
-              </div>
+              )}
             </div>
 
             {/* USLE Parameter Selectors */}
             <div className="atlas-surface space-y-4 p-5">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                    ДЛИНА СКЛОНА λ (МЕТРЫ)
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min={10}
-                      max={1000}
-                      step={5}
-                      value={slopeLengthM}
-                      onChange={(e) =>
-                        setSlopeLengthM(Math.max(5, Number(e.target.value) || 50))
-                      }
-                      className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
-                    />
-                  </div>
+              <div>
+                <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                  ДЛИНА СКЛОНА λ (МЕТРЫ)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={10}
+                    max={1000}
+                    step={5}
+                    value={slopeLengthM}
+                    onChange={(e) =>
+                      setSlopeLengthM(Math.max(5, Number(e.target.value) || 50))
+                    }
+                    className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                  />
                 </div>
+              </div>
 
-                <div>
-                  <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                    РЕГИОН (ФАКТОР ОСАДКОВ R)
+              <div className="border-t border-hairline pt-3">
+                <button
+                  type="button"
+                  onClick={() => setAdvancedUsleOpen((v) => !v)}
+                  className="flex min-h-[38px] w-full items-center justify-between gap-2 rounded-instrument border border-hairline bg-recessed px-3 py-2 text-left text-xs font-semibold text-ink-primary transition-colors hover:border-pine"
+                >
+                  <span>Расширенные научные параметры (R, K, LS, C, P)</span>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-ink-muted">
+                    <span>
+                      {regionPreset.label.split(' ')[0]} · C={coverPreset.cFactor} · P={practicePreset.pFactor}
+                    </span>
+                    {advancedUsleOpen ? (
+                      <ChevronUp size={15} strokeWidth={1.75} />
+                    ) : (
+                      <ChevronDown size={15} strokeWidth={1.75} />
+                    )}
                   </span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {REGION_R_PRESETS.map((reg) => (
-                      <button
-                        key={reg.key}
-                        type="button"
-                        onClick={() => setRegionKey(reg.key)}
-                        className={`min-h-[38px] rounded-instrument border px-2 py-1 text-left text-[11px] font-medium transition-colors ${
-                          regionKey === reg.key
-                            ? 'border-pine bg-pine text-ink-onPine'
-                            : 'border-hairline bg-recessed text-ink-secondary hover:text-ink-primary'
-                        }`}
-                      >
-                        {reg.label.split(' ')[0]} ({reg.rFactor})
-                      </button>
-                    ))}
+                </button>
+
+                {advancedUsleOpen && (
+                  <div className="mt-3 space-y-4">
+                    <div>
+                      <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                        РЕГИОН (ФАКТОР ОСАДКОВ R)
+                      </span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {REGION_R_PRESETS.map((reg) => (
+                          <button
+                            key={reg.key}
+                            type="button"
+                            onClick={() => setRegionKey(reg.key)}
+                            className={`min-h-[38px] rounded-instrument border px-2 py-1 text-left text-[11px] font-medium transition-colors ${
+                              regionKey === reg.key
+                                ? 'border-pine bg-pine text-ink-onPine'
+                                : 'border-hairline bg-recessed text-ink-secondary hover:text-ink-primary'
+                            }`}
+                          >
+                            {reg.label.split(' ')[0]} ({reg.rFactor})
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                        РАСТИТЕЛЬНЫЙ ПОКРОВ (C)
+                      </span>
+                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                        {COVER_C_PRESETS.map((c) => (
+                          <button
+                            key={c.key}
+                            type="button"
+                            onClick={() => setCoverKey(c.key)}
+                            className={`min-h-[40px] rounded-instrument border px-2.5 py-1.5 text-left text-xs transition-colors ${
+                              coverKey === c.key
+                                ? 'border-pine bg-pine text-ink-onPine font-semibold'
+                                : 'border-hairline bg-recessed text-ink-secondary hover:text-ink-primary'
+                            }`}
+                          >
+                            {c.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                        ПРОТИВОЭРОЗИОННЫЕ МЕРЫ (P)
+                      </span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {PRACTICE_P_PRESETS.map((p) => (
+                          <button
+                            key={p.key}
+                            type="button"
+                            onClick={() => setPracticeKey(p.key)}
+                            className={`min-h-[40px] rounded-instrument border px-2.5 py-1.5 text-left text-xs transition-colors ${
+                              practiceKey === p.key
+                                ? 'border-pine bg-pine text-ink-onPine font-semibold'
+                                : 'border-hairline bg-recessed text-ink-secondary hover:text-ink-primary'
+                            }`}
+                          >
+                            {p.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-
-              <div>
-                <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                  РАСТИТЕЛЬНЫЙ ПОКРОВ (C)
-                </span>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                  {COVER_C_PRESETS.map((c) => (
-                    <button
-                      key={c.key}
-                      type="button"
-                      onClick={() => setCoverKey(c.key)}
-                      className={`min-h-[40px] rounded-instrument border px-2.5 py-1.5 text-left text-xs transition-colors ${
-                        coverKey === c.key
-                          ? 'border-pine bg-pine text-ink-onPine font-semibold'
-                          : 'border-hairline bg-recessed text-ink-secondary hover:text-ink-primary'
-                      }`}
-                    >
-                      {c.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                  ПРОТИВОЭРОЗИОННЫЕ МЕРЫ (P)
-                </span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {PRACTICE_P_PRESETS.map((p) => (
-                    <button
-                      key={p.key}
-                      type="button"
-                      onClick={() => setPracticeKey(p.key)}
-                      className={`min-h-[40px] rounded-instrument border px-2.5 py-1.5 text-left text-xs transition-colors ${
-                        practiceKey === p.key
-                          ? 'border-pine bg-pine text-ink-onPine font-semibold'
-                          : 'border-hairline bg-recessed text-ink-secondary hover:text-ink-primary'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
+                )}
               </div>
             </div>
           </div>
@@ -507,8 +556,9 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
 
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                    ГУМУС (%)
+                  <label className="mb-1 flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
+                    <span>ГУМУС (%)</span>
+                    <HelpTip topic="humus" />
                   </label>
                   <input
                     type="number"
@@ -523,8 +573,9 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                    МОЩНОСТЬ ГОРИЗОНТА A₁ (СМ)
+                  <label className="mb-1 flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
+                    <span>МОЩНОСТЬ ГОРИЗОНТА A₁ (СМ)</span>
+                    <HelpTip topic="horizons" />
                   </label>
                   <input
                     type="number"
@@ -543,8 +594,9 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
               {/* Structure & HCl / Podzol Toggles */}
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <span className="mb-1.5 block font-mono text-[10px] uppercase text-ink-muted">
-                    СТРУКТУРА ПОЧВЫ
+                  <span className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
+                    <span>СТРУКТУРА ПОЧВЫ</span>
+                    <HelpTip topic="structure" />
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {(Object.keys(STRUCTURE_LABELS) as SoilStructure[]).map((st) => (
@@ -565,8 +617,9 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                 </div>
 
                 <div className="space-y-2">
-                  <span className="block font-mono text-[10px] uppercase text-ink-muted">
-                    ВСКИПАНИЕ (10% HCl) И ОПОДЗОЛИВАНИЕ
+                  <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
+                    <span>ВСКИПАНИЕ (10% HCl) И ОПОДЗОЛИВАНИЕ</span>
+                    <HelpTip topic="effervescence" />
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {(
@@ -672,12 +725,18 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
 
             <div className="atlas-surface p-4">
               <div className="mb-2 flex items-center justify-between">
-                <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                  ЖИВОЙ РАЗРЕЗ ПРОФИЛЯ
-                </span>
-                <span className="font-mono text-[10px] text-pine">
-                  БОНИТЕТ {dokuchaevResult.bonitetScore}/100
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                    ЖИВОЙ РАЗРЕЗ ПРОФИЛЯ
+                  </span>
+                  <HelpTip topic="horizons" />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[10px] text-pine">
+                    БОНИТЕТ {dokuchaevResult.bonitetScore}/100
+                  </span>
+                  <HelpTip topic="bonitet" />
+                </div>
               </div>
               <SoilProfileCutaway horizons={liveHorizons} />
             </div>
@@ -690,7 +749,10 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-5">
             <div className="atlas-surface space-y-4 p-5">
-              <div className="specimen-line">ПАРАМЕТРЫ РАСЧЁТА NPK И CaCO₃</div>
+              <div className="flex items-center gap-1.5">
+                <div className="specimen-line">ПАРАМЕТРЫ РАСЧЁТА NPK И CaCO₃</div>
+                <HelpTip topic="npk" />
+              </div>
 
               <div>
                 <span className="mb-1.5 block font-mono text-[10px] uppercase text-ink-muted">
@@ -837,6 +899,14 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                 </div>
               )}
 
+              {highlightSotka && (
+                <div className="mt-3 rounded-instrument border border-pine/30 bg-recessed px-3.5 py-2 text-xs text-ink-secondary">
+                  Для дачи и огорода ориентируйтесь на выделенную колонку{' '}
+                  <strong className="font-semibold text-pine">«кг / сотка»</strong>{' '}
+                  (1 сотка = 100 м², это примерно 10×10 метров).
+                </div>
+              )}
+
               {/* Physical Fertilizer Weights Table */}
               <div className="mt-4 overflow-x-auto rounded-instrument border border-hairline">
                 <table className="w-full text-left text-xs">
@@ -844,7 +914,13 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                     <tr>
                       <th className="px-3.5 py-2.5">Удобрение (тук)</th>
                       <th className="px-3 py-2.5 text-right">кг / га</th>
-                      <th className="px-3 py-2.5 text-right">кг / сотка</th>
+                      <th
+                        className={`px-3 py-2.5 text-right ${
+                          highlightSotka ? 'bg-pine/10 font-bold text-pine' : ''
+                        }`}
+                      >
+                        кг / сотка
+                      </th>
                       <th className="px-3.5 py-2.5 text-right">На участок</th>
                     </tr>
                   </thead>
@@ -856,7 +932,11 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       <td className="tabular-mono px-3 py-2.5 text-right">
                         {fertilizerPlan.perHa.ammoniumNitrateKgPerHa}
                       </td>
-                      <td className="tabular-mono px-3 py-2.5 text-right">
+                      <td
+                        className={`tabular-mono px-3 py-2.5 text-right ${
+                          highlightSotka ? 'bg-pine/10 font-bold text-pine' : ''
+                        }`}
+                      >
                         {fertilizerPlan.perSotkaKg.ammoniumNitrateKgPerHa}
                       </td>
                       <td className="tabular-mono px-3.5 py-2.5 text-right font-semibold text-ink-primary">
@@ -870,7 +950,11 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       <td className="tabular-mono px-3 py-2.5 text-right">
                         {fertilizerPlan.perHa.ureaKgPerHa}
                       </td>
-                      <td className="tabular-mono px-3 py-2.5 text-right">
+                      <td
+                        className={`tabular-mono px-3 py-2.5 text-right ${
+                          highlightSotka ? 'bg-pine/10 font-bold text-pine' : ''
+                        }`}
+                      >
                         {fertilizerPlan.perSotkaKg.ureaKgPerHa}
                       </td>
                       <td className="tabular-mono px-3.5 py-2.5 text-right font-semibold text-ink-primary">
@@ -884,7 +968,11 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       <td className="tabular-mono px-3 py-2.5 text-right">
                         {fertilizerPlan.perHa.superphosphateKgPerHa}
                       </td>
-                      <td className="tabular-mono px-3 py-2.5 text-right">
+                      <td
+                        className={`tabular-mono px-3 py-2.5 text-right ${
+                          highlightSotka ? 'bg-pine/10 font-bold text-pine' : ''
+                        }`}
+                      >
                         {fertilizerPlan.perSotkaKg.superphosphateKgPerHa}
                       </td>
                       <td className="tabular-mono px-3.5 py-2.5 text-right font-semibold text-ink-primary">
@@ -898,7 +986,11 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       <td className="tabular-mono px-3 py-2.5 text-right">
                         {fertilizerPlan.perHa.potassiumChlorideKgPerHa}
                       </td>
-                      <td className="tabular-mono px-3 py-2.5 text-right">
+                      <td
+                        className={`tabular-mono px-3 py-2.5 text-right ${
+                          highlightSotka ? 'bg-pine/10 font-bold text-pine' : ''
+                        }`}
+                      >
                         {fertilizerPlan.perSotkaKg.potassiumChlorideKgPerHa}
                       </td>
                       <td className="tabular-mono px-3.5 py-2.5 text-right font-semibold text-ink-primary">
@@ -912,7 +1004,11 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       <td className="tabular-mono px-3 py-2.5 text-right">
                         {fertilizerPlan.perHa.nitroammophoskaKgPerHa}
                       </td>
-                      <td className="tabular-mono px-3 py-2.5 text-right">
+                      <td
+                        className={`tabular-mono px-3 py-2.5 text-right font-bold ${
+                          highlightSotka ? 'bg-pine/10 text-pine' : ''
+                        }`}
+                      >
                         {fertilizerPlan.perSotkaKg.nitroammophoskaKgPerHa}
                       </td>
                       <td className="tabular-mono px-3.5 py-2.5 text-right font-bold text-pine">

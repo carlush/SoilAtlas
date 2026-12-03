@@ -1,3 +1,38 @@
+export type ExperienceLevel = 'beginner' | 'hobbyist' | 'pro';
+
+export const EXPERIENCE_LEVEL_META: Record<
+  ExperienceLevel,
+  { label: string; shortDesc: string; audienceTag: string }
+> = {
+  beginner: {
+    label: 'Новичок',
+    shortDesc: 'Школьник, студент, первый раз в поле — понятные термины и пошаговые подсказки',
+    audienceTag: 'Обучение и шаг за шагом',
+  },
+  hobbyist: {
+    label: 'Любитель',
+    shortDesc: 'Дачник, садовод — что посадить, сколько удобрений и доломитки внести на сотку',
+    audienceTag: 'Практика для сада и огорода',
+  },
+  pro: {
+    label: 'Профи',
+    shortDesc: 'Почвовед, агроном — полные формулы USLE, горизонты A₀–G, Манселл и т/га',
+    audienceTag: 'Полная научная панель',
+  },
+};
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  fullName: string;
+  organization: string;
+  experienceLevel: ExperienceLevel;
+  mode: 'server' | 'local' | 'guest';
+  jwtToken?: string;
+  passwordHash?: string;
+  createdAt: string;
+}
+
 export type GranulometryType =
   | 'sand'
   | 'sandy_loam'
@@ -65,6 +100,7 @@ export interface SoilDiagnosis {
 export interface SoilSample {
   id: string;
   plotId: string;
+  userId?: string;
   sampleNumber: number;
   title: string;
   collectedAt: string;
@@ -98,6 +134,7 @@ export interface SoilSample {
 
 export interface Plot {
   id: string;
+  userId?: string;
   name: string;
   locationLabel: string;
   areaHa: number;
@@ -113,8 +150,10 @@ export interface AiReportRecord {
   plotId: string;
   sampleId?: string;
   engine: 'offline' | 'gemini' | 'openrouter' | 'custom';
+  experienceLevel?: ExperienceLevel;
   prompt: string;
   response: string;
+  photoDataUrl?: string;
   createdAt: string;
 }
 
@@ -126,6 +165,10 @@ export interface AppSettings {
   id: 'default';
   theme: ThemeMode;
   activePlotId: string;
+  activeUserId?: string;
+  showHints: boolean;
+  dismissedHints: string[];
+  onboardedUsers: string[];
   aiProvider: 'offline' | 'gemini' | 'openrouter' | 'custom';
   aiApiKey: string;
   aiBaseUrl: string;

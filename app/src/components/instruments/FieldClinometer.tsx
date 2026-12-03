@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Compass, Minus, Plus, Smartphone } from 'lucide-react';
+import { HelpTip } from '@/components/help/HelpTip';
 
 interface FieldClinometerProps {
   angleDeg: number;
@@ -127,8 +128,9 @@ export const FieldClinometer: React.FC<FieldClinometerProps> = ({
       <div className="flex items-center justify-between border-b border-hairline pb-3">
         <div>
           <div className="specimen-line">ПОЛЕВОЙ УКЛОНОМЕР · 0°–45°</div>
-          <h3 className="mt-0.5 text-base font-bold text-ink-primary">
-            Калибровка крутизны склона
+          <h3 className="mt-0.5 flex items-center gap-1.5 text-base font-bold text-ink-primary">
+            <span>Калибровка крутизны склона</span>
+            <HelpTip topic="clinometer" />
           </h3>
         </div>
         <button

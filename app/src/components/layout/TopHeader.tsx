@@ -1,16 +1,30 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  Compass,
+  HelpCircle,
+  Lightbulb,
+  LogOut,
   Moon,
   Plus,
+  Sparkles,
   Sun,
+  User as UserIcon,
   Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
 import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
-import type { Plot, ThemeMode } from '@/types/soil';
+import { soilDb } from '@/db/soilDb';
+import {
+  EXPERIENCE_LEVEL_META,
+  type AppSettings,
+  type ExperienceLevel,
+  type Plot,
+  type ThemeMode,
+  type UserProfile,
+} from '@/types/soil';
 
 interface TopHeaderProps {
   plots: Plot[];
@@ -27,6 +41,12 @@ interface TopHeaderProps {
   onToggleTheme: () => void;
   isOnline: boolean;
   sampleCount: number;
+  activeUser: UserProfile;
+  settings: AppSettings | undefined;
+  onChangeExperienceLevel: (level: ExperienceLevel) => Promise<void>;
+  onLogout: () => Promise<void>;
+  onOpenOnboarding: () => void;
+  onStartTour: () => void;
 }
 
 const REGION_OPTIONS = [
@@ -35,6 +55,14 @@ const REGION_OPTIONS = [
   { key: 'non_chernozem', label: 'Нечерноземье (R = 95)' },
   { key: 'south_rf', label: 'Юг РФ (R = 165)' },
 ];
+
+const LEVELS: ExperienceLevel[] = ['beginner', 'hobbyist', 'pro'];
+
+const MODE_LABELS: Record<UserProfile['mode'], string> = {
+  server: 'Сервер',
+  local: 'Локально',
+  guest: 'Гость',
+};
 
 export const TopHeader: React.FC<TopHeaderProps> = ({
   plots,
@@ -45,14 +73,36 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onToggleTheme,
   isOnline,
   sampleCount,
+  activeUser,
+  settings,
+  onChangeExperienceLevel,
+  onLogout,
+  onOpenOnboarding,
+  onStartTour,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [plotName, setPlotName] = useState('');
   const [locationLabel, setLocationLabel] = useState('Тульская обл., Куркинский МО');
   const [areaHa, setAreaHa] = useState('2.5');
   const [regionKey, setRegionKey] = useState('tula_cfo');
   const [description, setDescription] = useState('');
+
+  useEffect(() => {
+    if (!menuOpen && !helpOpen && !profileOpen && !createOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setHelpOpen(false);
+        setProfileOpen(false);
+        setCreateOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen, helpOpen, profileOpen, createOpen]);
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,16 +120,24 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     setMenuOpen(false);
   };
 
+  const handleToggleGlobalHints = async () => {
+    const next = !(settings?.showHints ?? true);
+    await soilDb.settings.update('default', {
+      showHints: next,
+      dismissedHints: next ? [] : settings?.dismissedHints ?? [],
+    });
+  };
+
   return (
     <header
       className="sticky top-0 z-30 border-b border-hairline bg-paper/95 backdrop-blur-md no-print"
       style={{ paddingTop: 'var(--safe-top)' }}
     >
       <div className="mx-auto flex min-h-[58px] max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
-        <div className="flex items-center gap-2.5 lg:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
           <AtlasEmblem size={28} />
           <div className="flex items-center gap-1.5 text-base font-bold tracking-tight text-ink-primary">
-            <span>Почвовед</span>
+            <span className="hidden xs:inline sm:inline">Почвовед</span>
             <span className="h-1.5 w-1.5 rounded-full bg-pine" aria-hidden="true" />
           </div>
         </div>
@@ -94,20 +152,25 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Plot Selector */}
           <div className="relative">
             <button
               type="button"
-              onClick={() => setMenuOpen((prev) => !prev)}
-              className="flex min-h-[42px] items-center gap-2 rounded-instrument border border-hairline bg-card px-3 py-1.5 text-left transition-colors hover:border-pine/60"
+              onClick={() => {
+                setMenuOpen((prev) => !prev);
+                setHelpOpen(false);
+                setProfileOpen(false);
+              }}
+              className="flex min-h-[40px] items-center gap-1.5 rounded-instrument border border-hairline bg-card px-2.5 py-1.5 text-left transition-colors hover:border-pine/60 sm:px-3"
               aria-expanded={menuOpen}
               aria-label="Выбрать участок"
             >
-              <span className="max-w-[140px] truncate text-xs font-medium text-ink-primary sm:max-w-[280px] md:max-w-[340px] sm:text-sm">
-                {activePlot?.name ?? 'Выберите участок'}
+              <span className="max-w-[100px] truncate text-xs font-medium text-ink-primary sm:max-w-[230px] md:max-w-[280px] sm:text-sm">
+                {activePlot?.name ?? 'Участок'}
               </span>
               <ChevronDown
-                size={15}
+                size={14}
                 strokeWidth={1.75}
                 className={`shrink-0 text-ink-muted transition-transform ${
                   menuOpen ? 'rotate-180' : ''
@@ -181,26 +244,187 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             )}
           </div>
 
-          <div
-            title={
-              isOnline
-                ? 'Онлайн · данные сохраняются в IndexedDB'
-                : 'Офлайн-режим · автономная база IndexedDB'
-            }
-            className="hidden min-h-[42px] items-center gap-1.5 rounded-instrument border border-hairline bg-card px-2.5 font-mono text-[11px] text-ink-secondary sm:flex"
-          >
-            {isOnline ? (
-              <Wifi size={14} strokeWidth={1.75} className="text-pine" />
-            ) : (
-              <WifiOff size={14} strokeWidth={1.75} className="text-ochre" />
+          {/* Profile & Experience Level Pill */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setProfileOpen((prev) => !prev);
+                setHelpOpen(false);
+                setMenuOpen(false);
+              }}
+              className="flex min-h-[40px] items-center gap-1.5 rounded-instrument border border-hairline bg-card px-2.5 text-xs font-medium text-ink-primary hover:border-pine/60"
+              aria-expanded={profileOpen}
+              aria-label="Профиль и уровень опыта"
+            >
+              <UserIcon size={14} strokeWidth={1.75} className="text-pine" />
+              <span className="hidden max-w-[110px] truncate sm:inline">
+                {activeUser.fullName.split(' ')[0]}
+              </span>
+              <span className="rounded-[4px] bg-recessed px-1.5 py-0.5 font-mono text-[10px] font-semibold text-pine">
+                {EXPERIENCE_LEVEL_META[activeUser.experienceLevel].label}
+              </span>
+            </button>
+
+            {profileOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setProfileOpen(false)}
+                  aria-hidden="true"
+                />
+                <div className="absolute right-0 z-40 mt-1.5 w-[min(92vw,310px)] rounded-sheet border border-hairline bg-card p-3">
+                  <div className="border-b border-hairline pb-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="truncate text-sm font-bold text-ink-primary">
+                        {activeUser.fullName}
+                      </div>
+                      <span className="rounded-full border border-hairline bg-recessed px-2 py-0.5 font-mono text-[10px] text-pine">
+                        {MODE_LABELS[activeUser.mode]}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-ink-secondary">
+                      {activeUser.organization}
+                    </div>
+                  </div>
+
+                  <div className="mt-3">
+                    <div className="mb-1.5 font-mono text-[10px] uppercase text-ink-muted">
+                      УРОВЕНЬ ОПЫТА
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {LEVELS.map((lvl) => {
+                        const active = activeUser.experienceLevel === lvl;
+                        return (
+                          <button
+                            key={lvl}
+                            type="button"
+                            onClick={async () => {
+                              await onChangeExperienceLevel(lvl);
+                            }}
+                            className={`min-h-[34px] rounded-[5px] border px-1.5 text-[11px] font-semibold transition-colors ${
+                              active
+                                ? 'border-pine bg-pine text-ink-onPine'
+                                : 'border-hairline bg-recessed text-ink-secondary hover:text-ink-primary'
+                            }`}
+                          >
+                            {EXPERIENCE_LEVEL_META[lvl].label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between border-t border-hairline pt-2.5">
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-ink-muted">
+                      {isOnline ? (
+                        <Wifi size={12} strokeWidth={1.75} className="text-pine" />
+                      ) : (
+                        <WifiOff size={12} strokeWidth={1.75} className="text-ochre" />
+                      )}
+                      {isOnline ? 'ОНЛАЙН' : 'ОФЛАЙН'}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        onLogout();
+                      }}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3 text-xs font-medium text-ink-primary hover:border-terracotta hover:text-terracotta"
+                    >
+                      <LogOut size={13} strokeWidth={1.75} />
+                      <span>Выйти</span>
+                    </button>
+                  </div>
+                </div>
+              </>
             )}
-            <span>{isOnline ? 'ЛОКАЛЬНО' : 'ОФЛАЙН'}</span>
           </div>
 
+          {/* Help "?" Button & Menu */}
+          <div className="relative">
+            <button
+              type="button"
+              data-tour="help-button"
+              onClick={() => {
+                setHelpOpen((prev) => !prev);
+                setProfileOpen(false);
+                setMenuOpen(false);
+              }}
+              aria-expanded={helpOpen}
+              aria-label="Справка, онбординг и тур"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-instrument border border-hairline bg-card text-ink-primary hover:border-pine"
+            >
+              <HelpCircle size={17} strokeWidth={1.75} className="text-pine" />
+            </button>
+
+            {helpOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setHelpOpen(false)}
+                  aria-hidden="true"
+                />
+                <div className="absolute right-0 z-40 mt-1.5 w-[min(92vw,280px)] rounded-sheet border border-hairline bg-card p-2">
+                  <div className="border-b border-hairline px-2 pb-1.5 pt-1 font-mono text-[10px] uppercase text-ink-muted">
+                    ПОМОЩЬ И ОБУЧЕНИЕ
+                  </div>
+                  <div className="mt-1.5 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHelpOpen(false);
+                        onOpenOnboarding();
+                      }}
+                      className="flex min-h-[40px] w-full items-center gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
+                    >
+                      <Sparkles size={14} strokeWidth={1.75} className="text-pine" />
+                      <span>Мастер настройки (Онбординг)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHelpOpen(false);
+                        onStartTour();
+                      }}
+                      className="flex min-h-[40px] w-full items-center gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
+                    >
+                      <Compass size={14} strokeWidth={1.75} className="text-pine" />
+                      <span>Тур по кнопкам (6 шагов)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleToggleGlobalHints}
+                      className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Lightbulb size={14} strokeWidth={1.75} className="text-pine" />
+                        <span>Подсказки на экранах</span>
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                          settings?.showHints
+                            ? 'bg-pine text-ink-onPine'
+                            : 'bg-recessed text-ink-muted'
+                        }`}
+                      >
+                        {settings?.showHints ? 'ВКЛ' : 'ВЫКЛ'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Theme Switcher */}
           <button
             type="button"
             onClick={onToggleTheme}
-            className="flex min-h-[42px] min-w-[42px] items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-card px-2.5 text-xs font-medium text-ink-primary transition-colors hover:border-pine/60"
+            className="flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-card px-2.5 text-xs font-medium text-ink-primary transition-colors hover:border-pine/60"
             aria-label={
               theme === 'light'
                 ? 'Включить тёмную тему'

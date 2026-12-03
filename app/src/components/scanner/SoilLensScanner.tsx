@@ -1,18 +1,22 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   Camera,
   Check,
   Cpu,
   Image as ImageIcon,
   KeyRound,
+  MessageSquarePlus,
   ScanLine,
   Sparkles,
   VideoOff,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { HelpTip } from '@/components/help/HelpTip';
 import { soilDb } from '@/db/soilDb';
 import { MUNSELL_SOIL_SWATCHES } from '@/science/munsellAnalyzer';
+import { generateScannerBreakdown } from '@/science/offlineAgroExpert';
 import {
   runNeuralSoilScan,
   runVisionAiSoilScan,
@@ -22,12 +26,15 @@ import {
   MOISTURE_LABELS,
   STRUCTURE_LABELS,
   type AppSettings,
+  type ExperienceLevel,
 } from '@/types/soil';
 
 interface SoilLensScannerProps {
   settings: AppSettings | undefined;
+  experienceLevel: ExperienceLevel;
   initialPhotoDataUrl?: string;
   onApplyResult: (result: VisionSoilAnalysis, photoDataUrl: string) => void;
+  onAskAiWithPhoto?: (photoDataUrl: string, suggestedPrompt: string) => void;
 }
 
 const REFERENCE_STRIP = MUNSELL_SOIL_SWATCHES.filter((s) =>
@@ -65,8 +72,10 @@ function resizeImageToDataUrl(source: File): Promise<string> {
 
 export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
   settings,
+  experienceLevel,
   initialPhotoDataUrl,
   onApplyResult,
+  onAskAiWithPhoto,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -82,7 +91,6 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
   const [aiError, setAiError] = useState<string | null>(null);
   const [appliedFlash, setAppliedFlash] = useState(false);
 
-  // Quick Inline Vision AI Config Drawer
   const [showKeyConfig, setShowKeyConfig] = useState(false);
   const [quickProvider, setQuickProvider] = useState<AppSettings['aiProvider']>(
     settings?.aiProvider ?? 'gemini',
@@ -141,11 +149,9 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
     setAnalyzing(true);
     setAiError(null);
     try {
-      // 1. Always run real in-browser TensorFlow.js neural network + texture CV pipeline
       const neuralResult = await runNeuralSoilScan(dataUrl);
       setScanResult(neuralResult);
 
-      // 2. If cloud Vision AI key is configured, also run multimodal Vision LLM & combine
       if (
         settings &&
         settings.aiProvider !== 'offline' &&
@@ -153,7 +159,11 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
         navigator.onLine
       ) {
         try {
-          const online = await runVisionAiSoilScan(dataUrl, settings);
+          const online = await runVisionAiSoilScan(
+            dataUrl,
+            settings,
+            experienceLevel,
+          );
           setScanResult({
             ...online,
             neural: neuralResult.neural,
@@ -184,7 +194,11 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
       aiProvider: nextProvider,
       aiApiKey: trimmedKey,
       aiBaseUrl: nextBase,
-      aiModel: quickModel.trim() || (nextProvider === 'openrouter' ? 'google/gemini-2.5-flash' : 'gemini-2.5-flash'),
+      aiModel:
+        quickModel.trim() ||
+        (nextProvider === 'openrouter'
+          ? 'google/gemini-2.5-flash'
+          : 'gemini-2.5-flash'),
     });
     setShowKeyConfig(false);
     if (photoDataUrl) {
@@ -193,7 +207,11 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
         setAnalyzing(true);
         setAiError(null);
         try {
-          const online = await runVisionAiSoilScan(photoDataUrl, updated);
+          const online = await runVisionAiSoilScan(
+            photoDataUrl,
+            updated,
+            experienceLevel,
+          );
           setScanResult((prev) => ({
             ...online,
             neural: prev?.neural,
@@ -248,13 +266,20 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
     settings && settings.aiProvider !== 'offline' && settings.aiApiKey.trim(),
   );
 
+  const aiBreakdown = useMemo(
+    () =>
+      scanResult ? generateScannerBreakdown(scanResult, experienceLevel) : null,
+    [scanResult, experienceLevel],
+  );
+
   return (
     <div className="atlas-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
         <div>
           <div className="specimen-line">SOILLENSSCANNER · TF.JS NEURAL + VISION AI</div>
-          <h3 className="mt-0.5 text-base font-bold text-ink-primary">
-            Нейросетевой сканер почвы по фото
+          <h3 className="mt-0.5 flex items-center gap-1.5 text-base font-bold text-ink-primary">
+            <span>Нейросетевой сканер почвы по фото</span>
+            <HelpTip topic="munsell" />
           </h3>
         </div>
         <div className="flex items-center gap-2">
@@ -273,7 +298,6 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
         </div>
       </div>
 
-      {/* Inline Quick Vision API Key Drawer */}
       {showKeyConfig && (
         <form
           onSubmit={handleSaveQuickVisionKey}
@@ -355,7 +379,7 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
               <div className="flex h-full w-full flex-col items-center justify-center bg-recessed p-4 text-center">
                 <ScanLine size={28} strokeWidth={1.5} className="text-pine" />
                 <p className="mt-2 text-xs font-medium text-ink-primary">
-                  Наведите камеру на свежий срез почвы или комок в руке
+                  Наведите камеру на свежий срез почвы или комок (рядом белый лист А4)
                 </p>
                 <p className="mt-1 font-mono text-[10px] text-ink-muted">
                   АНАЛИЗ ТЕКСТУРЫ (SOBEL), СТРУКТУРЫ, ВЛАЖНОСТИ И ЦВЕТА CIELAB
@@ -363,14 +387,12 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
               </div>
             )}
 
-            {/* Optical Reticle Grid & Corner Brackets */}
             <div className="pointer-events-none absolute inset-0">
               <div className="absolute left-1/3 top-0 bottom-0 w-px bg-[#F4F5F4]/20" />
               <div className="absolute left-2/3 top-0 bottom-0 w-px bg-[#F4F5F4]/20" />
               <div className="absolute top-1/3 left-0 right-0 h-px bg-[#F4F5F4]/20" />
               <div className="absolute top-2/3 left-0 right-0 h-px bg-[#F4F5F4]/20" />
 
-              {/* Central Analysis Crop Box */}
               <div className="absolute left-[18%] top-[18%] h-[64%] w-[64%] border border-pine/80">
                 <span className="absolute -left-px -top-px h-2.5 w-2.5 border-l-2 border-t-2 border-pine" />
                 <span className="absolute -right-px -top-px h-2.5 w-2.5 border-r-2 border-t-2 border-pine" />
@@ -385,7 +407,6 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
           </div>
         </div>
 
-        {/* Munsell Reference Strip */}
         <div className="flex flex-row justify-between gap-1.5 rounded-instrument border border-hairline bg-recessed p-2 sm:col-span-2 sm:flex-col">
           {REFERENCE_STRIP.map((sw) => {
             const matched = scanResult?.munsellCode === sw.code;
@@ -479,16 +500,65 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
         <p className="mt-2 font-mono text-xs text-status-warn">{aiError}</p>
       )}
 
-      {/* Neural + Vision Result Card */}
+      {/* Neural + Vision Result Card & Live AI Soil Breakdown */}
       {scanResult && (
         <div className="mt-4 space-y-3 rounded-instrument border border-hairline bg-recessed p-3.5">
-          {/* Non-Soil Rejection Warning if detected */}
           {scanResult.neural && !scanResult.neural.isLikelySoil && (
             <div className="flex items-start gap-2 rounded-instrument border border-status-warn/50 bg-card p-2.5 text-xs text-status-warn">
               <AlertTriangle size={15} strokeWidth={2} className="mt-0.5 shrink-0" />
               <div>
                 <strong>Предупреждение нейросети:</strong> {scanResult.neural.sceneHint}
               </div>
+            </div>
+          )}
+
+          {/* Live Level-Adapted "Разбор ИИ-почвоведа" */}
+          {aiBreakdown && (
+            <div className="rounded-instrument border border-pine/45 bg-card p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ink-primary">
+                  <Sparkles size={14} strokeWidth={1.75} className="text-pine" />
+                  <span>{aiBreakdown.title}</span>
+                </span>
+                <StatusBadge label={aiBreakdown.sourceLabel} tone="ok" />
+              </div>
+
+              <p className="mt-2 text-xs leading-relaxed text-ink-primary">
+                {scanResult.source === 'vision-ai'
+                  ? scanResult.observation
+                  : aiBreakdown.conclusion}
+              </p>
+
+              <div className="mt-2.5 space-y-1">
+                <div className="font-mono text-[10px] uppercase text-ink-muted">
+                  ЧТО ПРОВЕРИТЬ / СДЕЛАТЬ ДАЛЬШЕ
+                </div>
+                <ul className="space-y-1 text-[11px] leading-snug text-ink-secondary">
+                  {aiBreakdown.nextSteps.map((stepText) => (
+                    <li key={stepText} className="flex items-start gap-1.5">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-pine" />
+                      <span>{stepText}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {onAskAiWithPhoto && photoDataUrl && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onAskAiWithPhoto(
+                      photoDataUrl,
+                      `Разбери эту фотографию почвы (определено как ${scanResult.suggestedSoilType}, Munsell ${scanResult.munsellCode}, гумус ${scanResult.estimatedHumusRange}). Что посадить и как улучшить участок?`,
+                    )
+                  }
+                  className="mt-3 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-instrument border border-pine bg-recessed px-3 text-xs font-semibold text-pine transition-colors hover:bg-pine hover:text-ink-onPine"
+                >
+                  <MessageSquarePlus size={14} strokeWidth={1.75} />
+                  <span>Спросить ИИ по этому фото</span>
+                  <ArrowRight size={13} strokeWidth={2} />
+                </button>
+              )}
             </div>
           )}
 
@@ -509,21 +579,11 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
                 </div>
               </div>
             </div>
-            <StatusBadge
-              label={
-                scanResult.source === 'vision-ai'
-                  ? 'Vision AI'
-                  : 'TF.js Нейросеть'
-              }
-              tone={
-                scanResult.neural && !scanResult.neural.isLikelySoil
-                  ? 'warn'
-                  : 'ok'
-              }
-            />
+            <span className="font-mono text-[10px] text-ink-muted">
+              {STRUCTURE_LABELS[scanResult.visibleStructure]} · {MOISTURE_LABELS[scanResult.moistureState]}
+            </span>
           </div>
 
-          {/* Real TF.js Neural Network Top-3 Class Probabilities */}
           {scanResult.neural && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between font-mono text-[10px] text-ink-muted">
@@ -532,8 +592,7 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
                   <span>ВЕРОЯТНОСТИ КЛАССОВ ПОЧВ (TF.JS)</span>
                 </span>
                 <span>
-                  СТРУКТУРА: {STRUCTURE_LABELS[scanResult.visibleStructure]} (
-                  {Math.round(scanResult.neural.structureProbability * 100)}%)
+                  ΔE {scanResult.neural.colorMatch.deltaE}
                 </span>
               </div>
               <div className="space-y-1">
@@ -555,76 +614,48 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
                 ))}
               </div>
 
-              {/* Multi-modal Texture & Feature Metrics Strip */}
-              <div className="grid grid-cols-3 gap-1.5 pt-1 font-mono text-[10px] text-ink-secondary sm:grid-cols-6">
-                <div className="rounded-[4px] bg-card px-2 py-1">
-                  <div className="text-ink-muted">SOBEL</div>
-                  <div className="tabular-mono font-semibold text-ink-primary">
-                    {scanResult.neural.features.sobelEdgeMean.toFixed(2)}
+              {experienceLevel === 'pro' && (
+                <div className="grid grid-cols-3 gap-1.5 pt-1 font-mono text-[10px] text-ink-secondary sm:grid-cols-6">
+                  <div className="rounded-[4px] bg-card px-2 py-1">
+                    <div className="text-ink-muted">SOBEL</div>
+                    <div className="tabular-mono font-semibold text-ink-primary">
+                      {scanResult.neural.features.sobelEdgeMean.toFixed(2)}
+                    </div>
+                  </div>
+                  <div className="rounded-[4px] bg-card px-2 py-1">
+                    <div className="text-ink-muted">ДИСП.</div>
+                    <div className="tabular-mono font-semibold text-ink-primary">
+                      {scanResult.neural.features.localBlockVariance.toFixed(1)}
+                    </div>
+                  </div>
+                  <div className="rounded-[4px] bg-card px-2 py-1">
+                    <div className="text-ink-muted">ТРЕЩ.</div>
+                    <div className="tabular-mono font-semibold text-ink-primary">
+                      {Math.round(scanResult.neural.features.darkValleyCrackRatio * 100)}%
+                    </div>
+                  </div>
+                  <div className="rounded-[4px] bg-card px-2 py-1">
+                    <div className="text-ink-muted">SiO₂</div>
+                    <div className="tabular-mono font-semibold text-ink-primary">
+                      {Math.round(scanResult.neural.features.bleachedSilicaRatio * 100)}%
+                    </div>
+                  </div>
+                  <div className="rounded-[4px] bg-card px-2 py-1">
+                    <div className="text-ink-muted">БЛЕСК</div>
+                    <div className="tabular-mono font-semibold text-ink-primary">
+                      {Math.round(scanResult.neural.features.specularWetSheenRatio * 100)}%
+                    </div>
+                  </div>
+                  <div className="rounded-[4px] bg-card px-2 py-1">
+                    <div className="text-ink-muted">L*</div>
+                    <div className="tabular-mono font-semibold text-ink-primary">
+                      {scanResult.neural.features.labL.toFixed(0)}
+                    </div>
                   </div>
                 </div>
-                <div className="rounded-[4px] bg-card px-2 py-1">
-                  <div className="text-ink-muted">ДИСП.</div>
-                  <div className="tabular-mono font-semibold text-ink-primary">
-                    {scanResult.neural.features.localBlockVariance.toFixed(1)}
-                  </div>
-                </div>
-                <div className="rounded-[4px] bg-card px-2 py-1">
-                  <div className="text-ink-muted">ТРЕЩ.</div>
-                  <div className="tabular-mono font-semibold text-ink-primary">
-                    {Math.round(scanResult.neural.features.darkValleyCrackRatio * 100)}%
-                  </div>
-                </div>
-                <div className="rounded-[4px] bg-card px-2 py-1">
-                  <div className="text-ink-muted">SiO₂</div>
-                  <div className="tabular-mono font-semibold text-ink-primary">
-                    {Math.round(scanResult.neural.features.bleachedSilicaRatio * 100)}%
-                  </div>
-                </div>
-                <div className="rounded-[4px] bg-card px-2 py-1">
-                  <div className="text-ink-muted">БЛЕСК</div>
-                  <div className="tabular-mono font-semibold text-ink-primary">
-                    {Math.round(scanResult.neural.features.specularWetSheenRatio * 100)}%
-                  </div>
-                </div>
-                <div className="rounded-[4px] bg-card px-2 py-1">
-                  <div className="text-ink-muted">L*</div>
-                  <div className="tabular-mono font-semibold text-ink-primary">
-                    {scanResult.neural.features.labL.toFixed(0)}
-                  </div>
-                </div>
-              </div>
-
-              {scanResult.neural.usedMobileNet &&
-                scanResult.neural.mobileNetTopLabels.length > 0 && (
-                  <div className="font-mono text-[10px] text-ink-muted">
-                    MobileNetV2 сцена:{' '}
-                    <span className="text-ink-secondary">
-                      {scanResult.neural.mobileNetTopLabels.slice(0, 3).join(' · ')}
-                    </span>
-                  </div>
-                )}
+              )}
             </div>
           )}
-
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div>
-              <span className="font-mono text-[10px] text-ink-muted">СТРУКТУРА: </span>
-              <span className="font-medium text-ink-primary">
-                {STRUCTURE_LABELS[scanResult.visibleStructure]}
-              </span>
-            </div>
-            <div>
-              <span className="font-mono text-[10px] text-ink-muted">ВЛАЖНОСТЬ: </span>
-              <span className="font-medium text-ink-primary">
-                {MOISTURE_LABELS[scanResult.moistureState]}
-              </span>
-            </div>
-          </div>
-
-          <p className="text-xs leading-relaxed text-ink-secondary">
-            {scanResult.observation}
-          </p>
 
           <button
             type="button"

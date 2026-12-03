@@ -1,4 +1,5 @@
 import React from 'react';
+import { HelpTip } from '@/components/help/HelpTip';
 import { KACHINSKY_CLASSES } from '@/science/kachinskyTable';
 import type { GranulometryType } from '@/types/soil';
 
@@ -115,9 +116,10 @@ export const KachinskyRibbonPicker: React.FC<KachinskyRibbonPickerProps> = ({
 }) => {
   return (
     <div className={className}>
-      <div className="mb-2.5 flex items-center justify-between">
-        <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-muted">
-          МЕТОД ШНУРА ПО Н. А. КАЧИНСКОМУ
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-ink-muted">
+          <span>МЕТОД ШНУРА ПО Н. А. КАЧИНСКОМУ</span>
+          <HelpTip topic="kachinsky" />
         </span>
         <span className="font-mono text-[10px] text-ink-secondary">
           Физ. глина &lt; 0.01 мм

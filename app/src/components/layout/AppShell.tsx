@@ -1,9 +1,17 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { ScreenHintBanner } from '@/components/help/ScreenHintBanner';
 import { DesktopSidebar } from './DesktopSidebar';
 import { MobileBottomNav } from './MobileBottomNav';
 import { TopHeader } from './TopHeader';
-import type { NavTab, Plot, ThemeMode } from '@/types/soil';
+import type {
+  AppSettings,
+  ExperienceLevel,
+  NavTab,
+  Plot,
+  ThemeMode,
+  UserProfile,
+} from '@/types/soil';
 
 interface AppShellProps {
   activeTab: NavTab;
@@ -22,6 +30,12 @@ interface AppShellProps {
   onToggleTheme: () => void;
   isOnline: boolean;
   sampleCount: number;
+  activeUser: UserProfile;
+  settings: AppSettings | undefined;
+  onChangeExperienceLevel: (level: ExperienceLevel) => Promise<void>;
+  onLogout: () => Promise<void>;
+  onOpenOnboarding: () => void;
+  onStartTour: () => void;
   children: React.ReactNode;
 }
 
@@ -36,6 +50,12 @@ export const AppShell: React.FC<AppShellProps> = ({
   onToggleTheme,
   isOnline,
   sampleCount,
+  activeUser,
+  settings,
+  onChangeExperienceLevel,
+  onLogout,
+  onOpenOnboarding,
+  onStartTour,
   children,
 }) => {
   return (
@@ -57,6 +77,12 @@ export const AppShell: React.FC<AppShellProps> = ({
           onToggleTheme={onToggleTheme}
           isOnline={isOnline}
           sampleCount={sampleCount}
+          activeUser={activeUser}
+          settings={settings}
+          onChangeExperienceLevel={onChangeExperienceLevel}
+          onLogout={onLogout}
+          onOpenOnboarding={onOpenOnboarding}
+          onStartTour={onStartTour}
         />
 
         <main
@@ -65,6 +91,11 @@ export const AppShell: React.FC<AppShellProps> = ({
             paddingBottom: 'calc(5.5rem + var(--safe-bottom))',
           }}
         >
+          <ScreenHintBanner
+            tab={activeTab}
+            experienceLevel={activeUser.experienceLevel}
+            settings={settings}
+          />
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}

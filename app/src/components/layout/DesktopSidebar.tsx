@@ -108,6 +108,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                 <button
                   key={item.id}
                   type="button"
+                  data-tour={`nav-${item.id}`}
                   onClick={() => onSelectTab(item.id)}
                   className="my-2 flex min-h-[48px] w-full items-center gap-3 rounded-instrument bg-pine px-3.5 py-2.5 text-left text-ink-onPine transition-transform active:scale-[0.99]"
                 >
@@ -130,6 +131,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               <button
                 key={item.id}
                 type="button"
+                data-tour={`nav-${item.id}`}
                 onClick={() => onSelectTab(item.id)}
                 className={`relative flex min-h-[46px] w-full items-center gap-3 rounded-instrument border px-3 py-2 text-left transition-colors ${
                   active

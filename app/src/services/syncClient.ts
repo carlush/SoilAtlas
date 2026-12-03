@@ -17,6 +17,17 @@ export async function syncWithServer(serverUrl: string): Promise<{
     throw new Error('Укажите URL сервера синхронизации.');
   }
 
+  const settings = await soilDb.settings.get('default');
+  const activeUser = settings?.activeUserId
+    ? await soilDb.users.get(settings.activeUserId)
+    : undefined;
+
+  if (!activeUser?.jwtToken) {
+    throw new Error(
+      'Для синхронизации с сервером войдите в серверный аккаунт (гостевой/локальный режим работает без сервера).',
+    );
+  }
+
   const [localPlots, localSamples] = await Promise.all([
     soilDb.plots.toArray(),
     soilDb.samples.toArray(),
@@ -24,12 +35,19 @@ export async function syncWithServer(serverUrl: string): Promise<{
 
   const res = await fetch(`${cleanBase}/api/sync`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${activeUser.jwtToken}`,
+    },
     body: JSON.stringify({
       plots: localPlots,
       samples: localSamples.map((s) => ({ ...s, syncStatus: 'synced' })),
     }),
   });
+
+  if (res.status === 401) {
+    throw new Error('Сессия сервера истекла — выполните вход заново.');
+  }
 
   if (!res.ok) {
     throw new Error(`Сервер синхронизации ответил со статусом ${res.status}`);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { soilDb } from '@/db/soilDb';
 import { DEMO_PLOT_ID, ensureSeedData, restoreSamarskyDemo } from '@/db/seedSamarsky';
-import type { AppSettings, Plot, SoilSample } from '@/types/soil';
+import type { AppSettings, Plot, SoilSample, UserProfile } from '@/types/soil';
 
 export function useSoilStore() {
   const [ready, setReady] = useState(false);
@@ -25,6 +25,17 @@ export function useSoilStore() {
   const plots = useLiveQuery(() => soilDb.plots.orderBy('updatedAt').reverse().toArray(), [], [] as Plot[]);
   const settings = useLiveQuery(() => soilDb.settings.get('default'), [], undefined as AppSettings | undefined);
 
+  const activeUserId = settings?.activeUserId;
+  const activeUser = useLiveQuery(
+    async (): Promise<UserProfile | null | undefined> => {
+      if (!settings) return undefined;
+      if (!settings.activeUserId) return null;
+      return (await soilDb.users.get(settings.activeUserId)) ?? null;
+    },
+    [settings?.activeUserId, settings === undefined],
+    undefined as UserProfile | null | undefined,
+  );
+
   const activePlotId = settings?.activePlotId || plots[0]?.id || DEMO_PLOT_ID;
   const activePlot = plots.find((p) => p.id === activePlotId) ?? plots[0] ?? null;
 
@@ -45,8 +56,10 @@ export function useSoilStore() {
     async (input: Pick<Plot, 'name' | 'locationLabel' | 'areaHa' | 'regionKey' | 'description'>) => {
       const now = new Date().toISOString();
       const id = `plot-${Date.now()}`;
+      const curSettings = await soilDb.settings.get('default');
       const plot: Plot = {
         id,
+        userId: curSettings?.activeUserId,
         ...input,
         createdAt: now,
         updatedAt: now,
@@ -69,6 +82,8 @@ export function useSoilStore() {
     activePlotId,
     samples,
     settings,
+    activeUser,
+    activeUserId,
     setActivePlotId,
     createPlot,
     resetDemo,

@@ -3,10 +3,23 @@ using System.Text.Json;
 
 namespace SoilAtlas.Server.Models;
 
+public sealed class UserEntity
+{
+    [Key]
+    public string Id { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Organization { get; set; } = string.Empty;
+    public string ExperienceLevel { get; set; } = "hobbyist";
+    public string PasswordHash { get; set; } = string.Empty;
+    public string CreatedAt { get; set; } = DateTime.UtcNow.ToString("O");
+}
+
 public sealed class PlotEntity
 {
     [Key]
     public string Id { get; set; } = string.Empty;
+    public string? UserId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string LocationLabel { get; set; } = string.Empty;
     public double AreaHa { get; set; }
@@ -22,6 +35,7 @@ public sealed class SampleEntity
     [Key]
     public string Id { get; set; } = string.Empty;
     public string PlotId { get; set; } = string.Empty;
+    public string? UserId { get; set; }
     public int SampleNumber { get; set; }
     public string Title { get; set; } = string.Empty;
     public string CollectedAt { get; set; } = DateTime.UtcNow.ToString("O");
@@ -52,9 +66,43 @@ public sealed class SampleEntity
     public string UpdatedAt { get; set; } = DateTime.UtcNow.ToString("O");
 }
 
+public sealed record UserDto(
+    string Id,
+    string Email,
+    string FullName,
+    string Organization,
+    string ExperienceLevel,
+    string CreatedAt
+)
+{
+    public static UserDto FromEntity(UserEntity u) => new(
+        u.Id,
+        u.Email,
+        u.FullName,
+        u.Organization,
+        u.ExperienceLevel,
+        u.CreatedAt
+    );
+}
+
+public sealed record RegisterRequest(
+    string Email,
+    string FullName,
+    string? Organization,
+    string? ExperienceLevel,
+    string Password
+);
+
+public sealed record LoginRequest(string Email, string Password);
+
+public sealed record UpdateLevelRequest(string ExperienceLevel);
+
+public sealed record AuthResponse(string Token, UserDto User);
+
 public sealed record SampleDto(
     string Id,
     string PlotId,
+    string? UserId,
     int SampleNumber,
     string Title,
     string CollectedAt,
@@ -86,10 +134,11 @@ public sealed record SampleDto(
     string SyncStatus
 )
 {
-    public SampleEntity ToEntity() => new()
+    public SampleEntity ToEntity(string? authenticatedUserId = null) => new()
     {
         Id = Id,
         PlotId = PlotId,
+        UserId = authenticatedUserId ?? UserId,
         SampleNumber = SampleNumber,
         Title = Title,
         CollectedAt = CollectedAt,
@@ -123,6 +172,7 @@ public sealed record SampleDto(
     public static SampleDto FromEntity(SampleEntity e) => new(
         e.Id,
         e.PlotId,
+        e.UserId,
         e.SampleNumber,
         e.Title,
         e.CollectedAt,

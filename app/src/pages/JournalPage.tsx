@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { HelpTip } from '@/components/help/HelpTip';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
 import { VernierPhScale, describePhLevel } from '@/components/instruments/VernierPhScale';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
@@ -161,24 +162,27 @@ export const JournalPage: React.FC<JournalPageProps> = ({
             </div>
           </div>
           <div className="atlas-recessed p-3">
-            <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-              СРЕДНИЙ pH
+            <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+              <span>СРЕДНИЙ pH</span>
+              <HelpTip topic="ph" />
             </div>
             <div className="tabular-mono mt-1 text-xl font-bold text-pine">
               {stats.avgPh}
             </div>
           </div>
           <div className="atlas-recessed p-3">
-            <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-              ГУМУС (СРЕДН.)
+            <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+              <span>ГУМУС (СРЕДН.)</span>
+              <HelpTip topic="humus" />
             </div>
             <div className="tabular-mono mt-1 text-xl font-bold text-ink-primary">
               {stats.avgHumus}%
             </div>
           </div>
           <div className="atlas-recessed p-3">
-            <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-              БОНИТЕТ / ПИК СМЫВА
+            <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+              <span>БОНИТЕТ / СМЫВ</span>
+              <HelpTip topic="bonitet" />
             </div>
             <div className="tabular-mono mt-1 text-xl font-bold text-ink-primary">
               {stats.avgBonitet}
@@ -248,7 +252,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {filteredSamples.map((sample) => {
+          {filteredSamples.map((sample, idx) => {
             const totalDepth = Math.max(
               100,
               sample.horizons[sample.horizons.length - 1]?.bottomCm ?? 120,
@@ -256,11 +260,19 @@ export const JournalPage: React.FC<JournalPageProps> = ({
             const phInfo = describePhLevel(sample.ph);
 
             return (
-              <button
+              <article
                 key={sample.id}
-                type="button"
+                role="button"
+                tabIndex={0}
+                data-tour={idx === 0 ? 'sample-card' : undefined}
                 onClick={() => openSample(sample)}
-                className="atlas-surface group flex w-full flex-col justify-between p-4 text-left transition-all hover:border-pine active:scale-[0.99] sm:p-5"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openSample(sample);
+                  }
+                }}
+                className="atlas-surface group flex w-full cursor-pointer flex-col justify-between p-4 text-left transition-all hover:border-pine active:scale-[0.99] sm:p-5"
               >
                 <div className="w-full">
                   {/* Top Metadata Line */}
@@ -365,7 +377,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                     })}
                   </div>
                 </div>
-              </button>
+              </article>
             );
           })}
         </div>
@@ -417,8 +429,9 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
                   <div className="atlas-surface p-3.5 sm:col-span-7">
                     <div className="mb-2 flex items-center justify-between">
-                      <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                        ВЕРТИКАЛЬНЫЙ РАЗРЕЗ (КЛИК ПО СЛОЮ)
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                        <span>ВЕРТИКАЛЬНЫЙ РАЗРЕЗ</span>
+                        <HelpTip topic="horizons" />
                       </span>
                       {selectedHorizon && (
                         <span className="font-mono text-[10px] font-semibold text-pine">
@@ -450,8 +463,9 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                   {/* Right KPI Metric Stack */}
                   <div className="flex flex-col gap-3 sm:col-span-5">
                     <div className="atlas-surface p-4">
-                      <div className="font-mono text-[10px] uppercase text-ink-muted">
-                        КИСЛОТНОСТЬ pH
+                      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
+                        <span>КИСЛОТНОСТЬ pH</span>
+                        <HelpTip topic="ph" />
                       </div>
                       <div
                         className="tabular-mono mt-1 text-3xl font-bold"
@@ -465,8 +479,10 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                     </div>
 
                     <div className="atlas-surface p-4">
-                      <div className="font-mono text-[10px] uppercase text-ink-muted">
-                        ГУМУС / МОЩНОСТЬ A₁
+                      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
+                        <span>ГУМУС / БОНИТЕТ</span>
+                        <HelpTip topic="humus" />
+                        <HelpTip topic="bonitet" />
                       </div>
                       <div className="tabular-mono mt-1 text-3xl font-bold text-ink-primary">
                         {selectedSample.humusPct.toFixed(1)}%
@@ -478,8 +494,9 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                     </div>
 
                     <div className="atlas-surface p-4">
-                      <div className="font-mono text-[10px] uppercase text-ink-muted">
-                        ЭРОЗИЯ (USLE)
+                      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
+                        <span>ЭРОЗИЯ (USLE)</span>
+                        <HelpTip topic="usle" />
                       </div>
                       <div
                         className={`tabular-mono mt-1 text-3xl font-bold ${
@@ -535,24 +552,27 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                   </div>
                   <dl className="grid grid-cols-2 divide-y divide-hairline text-xs sm:text-sm">
                     <div className="p-3.5">
-                      <dt className="font-mono text-[10px] text-ink-muted">
-                        ГРАНУЛОМЕТРИЯ (КАЧИНСКИЙ)
+                      <dt className="flex items-center gap-1 font-mono text-[10px] text-ink-muted">
+                        <span>ГРАНУЛОМЕТРИЯ (КАЧИНСКИЙ)</span>
+                        <HelpTip topic="kachinsky" />
                       </dt>
                       <dd className="mt-0.5 font-semibold text-ink-primary">
                         {GRANULOMETRY_LABELS[selectedSample.granulometry]}
                       </dd>
                     </div>
                     <div className="border-l border-hairline p-3.5">
-                      <dt className="font-mono text-[10px] text-ink-muted">
-                        СТРУКТУРА
+                      <dt className="flex items-center gap-1 font-mono text-[10px] text-ink-muted">
+                        <span>СТРУКТУРА</span>
+                        <HelpTip topic="structure" />
                       </dt>
                       <dd className="mt-0.5 font-semibold text-ink-primary">
                         {STRUCTURE_LABELS[selectedSample.structure]}
                       </dd>
                     </div>
                     <div className="p-3.5">
-                      <dt className="font-mono text-[10px] text-ink-muted">
-                        ВЛАЖНОСТЬ
+                      <dt className="flex items-center gap-1 font-mono text-[10px] text-ink-muted">
+                        <span>ВЛАЖНОСТЬ</span>
+                        <HelpTip topic="moisture" />
                       </dt>
                       <dd className="mt-0.5 flex items-center gap-1.5 font-semibold text-ink-primary">
                         <Droplets size={13} strokeWidth={1.75} className="text-pine" />
@@ -563,8 +583,9 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                       </dd>
                     </div>
                     <div className="border-l border-hairline p-3.5">
-                      <dt className="font-mono text-[10px] text-ink-muted">
-                        ВСКИПАНИЕ (10% HCl)
+                      <dt className="flex items-center gap-1 font-mono text-[10px] text-ink-muted">
+                        <span>ВСКИПАНИЕ (HCl / УКСУС)</span>
+                        <HelpTip topic="effervescence" />
                       </dt>
                       <dd className="mt-0.5 font-semibold text-ink-primary">
                         {EFFERVESCENCE_LABELS[selectedSample.effervescence]}

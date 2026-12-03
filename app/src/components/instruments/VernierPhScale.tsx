@@ -1,5 +1,6 @@
 import React, { useCallback, useRef } from 'react';
 import { Minus, Plus } from 'lucide-react';
+import { HelpTip } from '@/components/help/HelpTip';
 
 interface VernierPhScaleProps {
   value: number;
@@ -76,10 +77,11 @@ export const VernierPhScale: React.FC<VernierPhScaleProps> = ({
   return (
     <div className={`atlas-recessed p-3.5 select-none ${className}`}>
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-baseline gap-2">
+        <div className="flex items-center gap-2">
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-muted">
             pH (KCl)
           </span>
+          <HelpTip topic="ph" />
           <span className="text-xs font-medium" style={{ color: info.color }}>
             {info.label}
           </span>

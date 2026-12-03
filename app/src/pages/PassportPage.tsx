@@ -13,6 +13,8 @@ import {
   BarChart3,
   Download,
   FileSpreadsheet,
+  ImagePlus,
+  LogOut,
   Printer,
   RefreshCw,
   RotateCcw,
@@ -20,8 +22,11 @@ import {
   Settings,
   Sparkles,
   Upload,
+  UserCheck,
+  X,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { HelpTip } from '@/components/help/HelpTip';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
 import { soilDb } from '@/db/soilDb';
 import {
@@ -32,21 +37,38 @@ import { askDigitalSoilScientist } from '@/services/agroChatAi';
 import { exportAgrochemicalPassportExcel } from '@/services/excelExport';
 import { syncWithServer } from '@/services/syncClient';
 import {
+  EXPERIENCE_LEVEL_META,
   GRANULOMETRY_LABELS,
   type AiReportRecord,
   type AppSettings,
+  type ExperienceLevel,
   type Plot,
   type SoilSample,
+  type UserProfile,
 } from '@/types/soil';
+
+export type PassportSubTab = 'analytics' | 'ai' | 'settings';
+
+export interface PassportChatDraft {
+  photoDataUrl?: string;
+  prompt?: string;
+  tab?: PassportSubTab;
+}
 
 interface PassportPageProps {
   plot: Plot | null;
   samples: SoilSample[];
   settings: AppSettings | undefined;
+  activeUser: UserProfile;
+  experienceLevel: ExperienceLevel;
+  onChangeExperienceLevel: (level: ExperienceLevel) => Promise<void>;
+  onLogout: () => Promise<void>;
   onResetDemo: () => Promise<void>;
+  initialChatDraft?: PassportChatDraft | null;
+  onClearChatDraft?: () => void;
 }
 
-type PassportSubTab = 'analytics' | 'ai' | 'settings';
+const LEVELS: ExperienceLevel[] = ['beginner', 'hobbyist', 'pro'];
 
 const QUICK_QUESTIONS = [
   'Что делать с кислотностью на участке?',
@@ -54,13 +76,50 @@ const QUICK_QUESTIONS = [
   'Какой севооборот и сидераты выбрать?',
 ];
 
+async function resizeChatPhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 800;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(typeof reader.result === 'string' ? reader.result : '');
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () =>
+        resolve(typeof reader.result === 'string' ? reader.result : '');
+      img.src = typeof reader.result === 'string' ? reader.result : '';
+    };
+    reader.onerror = () => reject(new Error('Не удалось прочитать изображение.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export const PassportPage: React.FC<PassportPageProps> = ({
   plot,
   samples,
   settings,
+  activeUser,
+  experienceLevel,
+  onChangeExperienceLevel,
+  onLogout,
   onResetDemo,
+  initialChatDraft,
+  onClearChatDraft,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const chatPhotoInputRef = useRef<HTMLInputElement>(null);
   const [subTab, setSubTab] = useState<PassportSubTab>('analytics');
   const [selectedSampleId, setSelectedSampleId] = useState<string>(
     samples[0]?.id ?? '',
@@ -69,7 +128,24 @@ export const PassportPage: React.FC<PassportPageProps> = ({
 
   // AI Chat State
   const [question, setQuestion] = useState('');
+  const [chatPhotoDataUrl, setChatPhotoDataUrl] = useState<string | undefined>(
+    undefined,
+  );
   const [chatLoading, setChatLoading] = useState(false);
+
+  useEffect(() => {
+    if (!initialChatDraft) return;
+    if (initialChatDraft.tab) {
+      setSubTab(initialChatDraft.tab);
+    }
+    if (initialChatDraft.prompt) {
+      setQuestion(initialChatDraft.prompt);
+    }
+    if (initialChatDraft.photoDataUrl) {
+      setChatPhotoDataUrl(initialChatDraft.photoDataUrl);
+    }
+    onClearChatDraft?.();
+  }, [initialChatDraft, onClearChatDraft]);
 
   // Settings Local Draft
   const [aiProvider, setAiProvider] = useState<AppSettings['aiProvider']>(
@@ -139,13 +215,16 @@ export const PassportPage: React.FC<PassportPageProps> = ({
   );
 
   const plotSummaryReport = useMemo(
-    () => generateOfflinePlotSummary(plot, samples),
-    [plot, samples],
+    () => generateOfflinePlotSummary(plot, samples, experienceLevel),
+    [plot, samples, experienceLevel],
   );
 
   const sampleOfflineReport = useMemo(
-    () => (selectedSample ? generateOfflineSampleReport(selectedSample) : null),
-    [selectedSample],
+    () =>
+      selectedSample
+        ? generateOfflineSampleReport(selectedSample, experienceLevel)
+        : null,
+    [selectedSample, experienceLevel],
   );
 
   const handleExportExcel = () => {
@@ -158,22 +237,55 @@ export const PassportPage: React.FC<PassportPageProps> = ({
     window.print();
   };
 
+  const handleChatPhotoUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await resizeChatPhoto(file);
+      if (dataUrl) {
+        setChatPhotoDataUrl(dataUrl);
+      }
+    } catch {
+      setNotice('Не удалось загрузить фото для вопроса ИИ.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const handleAskQuestion = async (promptText?: string) => {
-    const q = (promptText ?? question).trim();
+    const attachedPhoto = chatPhotoDataUrl;
+    const rawQ = (promptText ?? question).trim();
+    const q =
+      rawQ ||
+      (attachedPhoto
+        ? 'Проанализируй прикреплённое фото почвы и дай агрономические рекомендации.'
+        : '');
     if (!q || !plot) return;
     setChatLoading(true);
     try {
-      const reply = await askDigitalSoilScientist(q, plot, selectedSample, settings);
+      const reply = await askDigitalSoilScientist(
+        q,
+        plot,
+        selectedSample,
+        settings,
+        experienceLevel,
+        attachedPhoto,
+      );
       await soilDb.aiReports.put({
         id: `ai-${Date.now()}`,
         plotId: plot.id,
         sampleId: selectedSample?.id,
         engine: reply.engine,
+        experienceLevel,
         prompt: q,
         response: reply.text,
+        photoDataUrl: attachedPhoto,
         createdAt: new Date().toISOString(),
       });
       if (!promptText) setQuestion('');
+      setChatPhotoDataUrl(undefined);
     } finally {
       setChatLoading(false);
     }
@@ -284,10 +396,13 @@ export const PassportPage: React.FC<PassportPageProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge
-              label={`Бонитет ${avgBonitet}/100`}
-              tone={avgBonitet >= 75 ? 'ok' : avgBonitet >= 60 ? 'warn' : 'danger'}
-            />
+            <div className="inline-flex items-center gap-1.5">
+              <StatusBadge
+                label={`Бонитет ${avgBonitet}/100`}
+                tone={avgBonitet >= 75 ? 'ok' : avgBonitet >= 60 ? 'warn' : 'danger'}
+              />
+              <HelpTip topic="bonitet" />
+            </div>
             <button
               type="button"
               onClick={handleExportExcel}
@@ -305,6 +420,59 @@ export const PassportPage: React.FC<PassportPageProps> = ({
             >
               <Printer size={15} strokeWidth={1.75} />
               <span>Печать / PDF</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Profile & 1-Click Experience Level Strip */}
+        <div className="mt-4 flex flex-col gap-3 rounded-instrument border border-hairline bg-recessed p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-instrument border border-hairline bg-card text-pine">
+              <UserCheck size={16} strokeWidth={1.75} />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-semibold text-ink-primary">
+                {activeUser.fullName}
+              </div>
+              <div className="truncate font-mono text-[10px] text-ink-muted">
+                {activeUser.organization} ·{' '}
+                {activeUser.mode === 'server'
+                  ? 'Сервер JWT'
+                  : activeUser.mode === 'guest'
+                    ? 'Гостевой вход'
+                    : 'Локальный профиль'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center rounded-instrument border border-hairline bg-card p-0.5">
+              {LEVELS.map((lvl) => {
+                const active = experienceLevel === lvl;
+                return (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => onChangeExperienceLevel(lvl)}
+                    className={`min-h-[32px] rounded-[4px] px-2.5 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-pine text-ink-onPine'
+                        : 'text-ink-secondary hover:text-ink-primary'
+                    }`}
+                  >
+                    {EXPERIENCE_LEVEL_META[lvl].label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-instrument border border-hairline bg-card px-3 text-[11px] font-medium text-ink-secondary transition-colors hover:border-terracotta hover:text-terracotta"
+            >
+              <LogOut size={13} strokeWidth={1.75} />
+              <span>Выйти</span>
             </button>
           </div>
         </div>
@@ -383,7 +551,11 @@ export const PassportPage: React.FC<PassportPageProps> = ({
             </div>
 
             <div className="atlas-surface p-5">
-              <div className="specimen-line">БОНИТЕТ (0–100) И ЭРОЗИОННЫЙ СМЫВ USLE (Т/ГА)</div>
+              <div className="flex items-center gap-1.5">
+                <div className="specimen-line">БОНИТЕТ (0–100) И ЭРОЗИОННЫЙ СМЫВ USLE (Т/ГА)</div>
+                <HelpTip topic="bonitet" />
+                <HelpTip topic="usle" />
+              </div>
               <div className="mt-4 h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData}>
@@ -552,7 +724,8 @@ export const PassportPage: React.FC<PassportPageProps> = ({
                 {aiHistory.length === 0 ? (
                   <div className="atlas-recessed p-4 text-xs text-ink-secondary">
                     Задайте вопрос по мелиорации, кислотности, защите от смыва или
-                    подбору культур — система ответит с учётом всех параметров пробы.
+                    подбору культур — система ответит с учётом всех параметров пробы и
+                    выбранного уровня («{EXPERIENCE_LEVEL_META[experienceLevel].label}»).
                   </div>
                 ) : (
                   aiHistory.map((item) => (
@@ -560,11 +733,23 @@ export const PassportPage: React.FC<PassportPageProps> = ({
                       key={item.id}
                       className="rounded-instrument border border-hairline bg-recessed p-3.5"
                     >
-                      <div className="flex items-center justify-between font-mono text-[10px] text-ink-muted">
-                        <span>ЗАПРОС ИССЛЕДОВАТЕЛЯ</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-ink-muted">
+                        <span>
+                          ЗАПРОС ИССЛЕДОВАТЕЛЯ
+                          {item.experienceLevel
+                            ? ` · ${EXPERIENCE_LEVEL_META[item.experienceLevel].label.toUpperCase()}`
+                            : ''}
+                        </span>
                         <span>{item.engine === 'offline' ? 'OFFLINE EXPERT' : item.engine.toUpperCase()}</span>
                       </div>
-                      <p className="mt-1 text-xs font-semibold text-ink-primary">
+                      {item.photoDataUrl && (
+                        <img
+                          src={item.photoDataUrl}
+                          alt="Прикреплённое фото почвы"
+                          className="mt-2 h-28 w-44 rounded-instrument border border-hairline object-cover"
+                        />
+                      )}
+                      <p className="mt-1.5 text-xs font-semibold text-ink-primary">
                         {item.prompt}
                       </p>
                       <div className="mt-2 whitespace-pre-line border-t border-hairline pt-2 text-xs leading-relaxed text-ink-secondary">
@@ -576,29 +761,76 @@ export const PassportPage: React.FC<PassportPageProps> = ({
               </div>
             </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleAskQuestion();
-              }}
-              className="mt-4 flex gap-2 border-t border-hairline pt-3"
-            >
+            <div className="mt-4 space-y-2.5 border-t border-hairline pt-3">
+              {chatPhotoDataUrl && (
+                <div className="flex items-center justify-between gap-3 rounded-instrument border border-pine/40 bg-recessed p-2">
+                  <div className="flex items-center gap-2.5">
+                    <img
+                      src={chatPhotoDataUrl}
+                      alt="Фото для ИИ-почвоведа"
+                      className="h-12 w-12 rounded-[4px] border border-hairline object-cover"
+                    />
+                    <div>
+                      <div className="font-mono text-[10px] font-semibold uppercase text-pine">
+                        ФОТО ПРИКРЕПЛЕНО К ЗАПРОСУ
+                      </div>
+                      <div className="text-[11px] text-ink-secondary">
+                        ИИ изучит снимок вместе с данными пробы
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setChatPhotoDataUrl(undefined)}
+                    aria-label="Убрать фото"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-instrument border border-hairline bg-card text-ink-secondary hover:text-ink-primary"
+                  >
+                    <X size={14} strokeWidth={1.75} />
+                  </button>
+                </div>
+              )}
+
               <input
-                type="text"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Спросить про дозы удобрений, сидераты, известкование..."
-                className="min-h-[44px] flex-1 rounded-instrument border border-hairline bg-recessed px-3 text-xs text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none"
+                ref={chatPhotoInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleChatPhotoUpload}
+                className="hidden"
               />
-              <button
-                type="submit"
-                disabled={chatLoading || !question.trim()}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine disabled:opacity-40"
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleAskQuestion();
+                }}
+                className="flex gap-2"
               >
-                <Send size={14} strokeWidth={2} />
-                <span>{chatLoading ? '...' : 'Отправить'}</span>
-              </button>
-            </form>
+                <button
+                  type="button"
+                  onClick={() => chatPhotoInputRef.current?.click()}
+                  title="Прикрепить фото почвы"
+                  aria-label="Прикрепить фото почвы"
+                  className="inline-flex min-h-[44px] w-[44px] shrink-0 items-center justify-center rounded-instrument border border-hairline bg-recessed text-ink-secondary transition-colors hover:border-pine hover:text-pine"
+                >
+                  <ImagePlus size={17} strokeWidth={1.75} />
+                </button>
+                <input
+                  type="text"
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  placeholder="Спросить про дозы удобрений, сидераты или прикрепить фото..."
+                  className="min-h-[44px] flex-1 rounded-instrument border border-hairline bg-recessed px-3 text-xs text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={chatLoading || (!question.trim() && !chatPhotoDataUrl)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine disabled:opacity-40"
+                >
+                  <Send size={14} strokeWidth={2} />
+                  <span>{chatLoading ? '...' : 'Отправить'}</span>
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       )}

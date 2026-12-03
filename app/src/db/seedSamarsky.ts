@@ -318,6 +318,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   id: 'default',
   theme: 'light',
   activePlotId: DEMO_PLOT_ID,
+  activeUserId: undefined,
+  showHints: true,
+  dismissedHints: [],
+  onboardedUsers: [],
   aiProvider: 'offline',
   aiApiKey: '',
   aiBaseUrl: 'https://openrouter.ai/api/v1',
@@ -353,6 +357,16 @@ export async function ensureSeedData(): Promise<void> {
 
     if (!existingSettings) {
       await soilDb.settings.put(DEFAULT_SETTINGS);
+    } else if (
+      existingSettings.showHints === undefined ||
+      !Array.isArray(existingSettings.dismissedHints) ||
+      !Array.isArray(existingSettings.onboardedUsers)
+    ) {
+      await soilDb.settings.update('default', {
+        showHints: existingSettings.showHints ?? true,
+        dismissedHints: existingSettings.dismissedHints ?? [],
+        onboardedUsers: existingSettings.onboardedUsers ?? [],
+      });
     }
   })();
 

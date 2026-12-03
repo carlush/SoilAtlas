@@ -24,6 +24,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       <button
         key={id}
         type="button"
+        data-tour={`nav-${id}`}
         onClick={() => onSelectTab(id)}
         className={`relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-1 rounded-instrument px-1 py-1.5 transition-colors ${
           active ? 'text-ink-primary' : 'text-ink-muted hover:text-ink-primary'
@@ -59,6 +60,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
         <button
           type="button"
+          data-tour="nav-capture"
           onClick={() => onSelectTab('capture')}
           className="flex h-[46px] min-w-[60px] items-center justify-center rounded-sheet bg-pine px-4 text-ink-onPine transition-transform active:scale-95"
           aria-current={activeTab === 'capture' ? 'page' : undefined}

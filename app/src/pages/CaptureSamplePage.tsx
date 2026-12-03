@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  ChevronDown,
   Crosshair,
   Layers,
   Plus,
@@ -9,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { HelpTip } from '@/components/help/HelpTip';
 import { KachinskyRibbonPicker } from '@/components/instruments/KachinskyRibbonPicker';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
 import { VernierPhScale } from '@/components/instruments/VernierPhScale';
@@ -24,6 +26,7 @@ import {
   STRUCTURE_LABELS,
   type AppSettings,
   type EffervescenceLevel,
+  type ExperienceLevel,
   type GranulometryType,
   type HorizonCode,
   type HorizonLayer,
@@ -38,8 +41,11 @@ interface CaptureSamplePageProps {
   plot: Plot | null;
   samples: SoilSample[];
   settings: AppSettings | undefined;
+  experienceLevel: ExperienceLevel;
+  activeUserId?: string;
   editingSample: SoilSample | null;
   onClearEditing: () => void;
+  onAskAiWithPhoto: (photoDataUrl: string, suggestedPrompt: string) => void;
   onNavigate: (tab: NavTab) => void;
 }
 
@@ -78,8 +84,11 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   plot,
   samples,
   settings,
+  experienceLevel,
+  activeUserId,
   editingSample,
   onClearEditing,
+  onAskAiWithPhoto,
   onNavigate,
 }) => {
   const nextNumber =
@@ -144,8 +153,15 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   const [horizons, setHorizons] = useState<HorizonLayer[]>(
     editingSample?.horizons ?? createDefaultHorizons(),
   );
+  const [advancedOpen, setAdvancedOpen] = useState<boolean>(
+    experienceLevel === 'pro',
+  );
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAdvancedOpen(experienceLevel === 'pro');
+  }, [experienceLevel]);
 
   const a1Horizon = horizons.find((h) => h.code === 'A1');
   const a1ThicknessCm = a1Horizon
@@ -283,6 +299,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
       const sample: SoilSample = {
         id: editingSample?.id ?? `sample-${Date.now()}`,
         plotId: plot.id,
+        userId: editingSample?.userId ?? activeUserId,
         sampleNumber: editingSample?.sampleNumber ?? nextNumber,
         title: title.trim() || `Точка №${nextNumber}`,
         collectedAt: editingSample?.collectedAt ?? now,
@@ -348,7 +365,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
 
   return (
     <form onSubmit={handleSaveSample} className="space-y-5">
-      {/* Header + Live Dokuchaev Diagnosis Banner */}
+      {/* Header + Live Diagnosis */}
       <section className="atlas-surface p-5 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
@@ -360,10 +377,17 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
             <h1 className="mt-1 text-2xl font-bold text-ink-primary sm:text-3xl">
               {liveDiagnosis.soilType}
             </h1>
-            <p className="mt-1 text-xs text-ink-secondary">
-              Бонитет {liveDiagnosis.bonitetScore}/100 · {GRANULOMETRY_LABELS[granulometry]} ·{' '}
-              Смыв USLE {liveUsle.soilLossTPerHaYr.toFixed(2)} т/га·год
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
+              <span className="inline-flex items-center gap-1">
+                Бонитет {liveDiagnosis.bonitetScore}/100
+                <HelpTip topic="bonitet" />
+              </span>
+              <span>· {GRANULOMETRY_LABELS[granulometry]} ·</span>
+              <span className="inline-flex items-center gap-1">
+                Смыв USLE {liveUsle.soilLossTPerHaYr.toFixed(2)} т/га·год
+                <HelpTip topic="usle" />
+              </span>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -403,12 +427,13 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
       </section>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left Column: Scanner + GPS + Tactile Scales */}
         <div className="space-y-5 lg:col-span-7">
           <SoilLensScanner
             settings={settings}
+            experienceLevel={experienceLevel}
             initialPhotoDataUrl={photoDataUrl}
             onApplyResult={handleApplyScanner}
+            onAskAiWithPhoto={onAskAiWithPhoto}
           />
 
           {/* GPS & Metadata */}
@@ -436,7 +461,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
 
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                НАЗВАНИЕ ТОЧКИ РАЗРЕЗА
+                НАЗВАНИЕ ТОЧКИ / ГРЯДКИ
               </label>
               <input
                 type="text"
@@ -501,14 +526,15 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
             )}
           </div>
 
-          {/* Chemical, Physical & Morphological Inputs */}
+          {/* Core Physical & Chemical Inputs */}
           <div className="atlas-surface space-y-4 p-5">
             <VernierPhScale value={ph} onChange={setPh} />
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div>
-                <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                  ГУМУС (%)
+                <label className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
+                  <span>ГУМУС (%)</span>
+                  <HelpTip topic="humus" />
                 </label>
                 <input
                   type="number"
@@ -521,8 +547,9 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                  ВЛАЖНОСТЬ (%)
+                <label className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
+                  <span>ВЛАЖН. (%)</span>
+                  <HelpTip topic="moisture" />
                 </label>
                 <input
                   type="number"
@@ -535,8 +562,9 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                  УКЛОН (°)
+                <label className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
+                  <span>УКЛОН (°)</span>
+                  <HelpTip topic="clinometer" />
                 </label>
                 <input
                   type="number"
@@ -569,8 +597,9 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
             {/* Moisture & Structure */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <span className="mb-1.5 block font-mono text-[10px] uppercase text-ink-muted">
-                  ПОЛЕВОЕ УВЛАЖНЕНИЕ
+                <span className="mb-1.5 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
+                  <span>ПОЛЕВОЕ УВЛАЖНЕНИЕ</span>
+                  <HelpTip topic="moisture" />
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {(Object.keys(MOISTURE_LABELS) as MoistureState[]).map((m) => (
@@ -591,8 +620,9 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
               </div>
 
               <div>
-                <span className="mb-1.5 block font-mono text-[10px] uppercase text-ink-muted">
-                  СТРУКТУРА ПОЧВЫ
+                <span className="mb-1.5 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
+                  <span>СТРУКТУРА ПОЧВЫ</span>
+                  <HelpTip topic="structure" />
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {(Object.keys(STRUCTURE_LABELS) as SoilStructure[]).map((st) => (
@@ -613,243 +643,278 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
               </div>
             </div>
 
-            {/* Effervescence + Genetic Flags */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <span className="mb-1.5 block font-mono text-[10px] uppercase text-ink-muted">
-                  ВСКИПАНИЕ (10% HCl) И КАРБОНАТЫ (СМ)
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(
-                    [
-                      { id: 'none', label: 'Нет' },
-                      { id: 'weak', label: 'Слабое' },
-                      { id: 'strong', label: 'Бурное' },
-                    ] as const
-                  ).map((ef) => (
-                    <button
-                      key={ef.id}
-                      type="button"
-                      onClick={() => setEffervescence(ef.id)}
-                      className={`min-h-[36px] rounded-instrument border px-2.5 text-xs ${
-                        effervescence === ef.id
-                          ? 'border-pine bg-pine text-ink-onPine font-semibold'
-                          : 'border-hairline bg-recessed text-ink-secondary'
-                      }`}
-                    >
-                      {ef.label}
-                    </button>
-                  ))}
-                  <input
-                    type="number"
-                    placeholder="см"
-                    value={carbonatesDepthCm}
-                    onChange={(e) => setCarbonatesDepthCm(e.target.value)}
-                    className="tabular-mono h-[36px] w-20 rounded-instrument border border-hairline bg-recessed px-2 text-xs text-ink-primary focus:border-pine focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="font-mono text-[10px] uppercase text-ink-muted">
-                  ДИАГНОСТИЧЕСКИЕ ПРИЗНАКИ
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setHasPodzolDusting((v) => !v)}
-                    className={`min-h-[36px] rounded-instrument border px-2.5 text-xs ${
-                      hasPodzolDusting
-                        ? 'border-pine bg-recessed font-semibold text-pine'
-                        : 'border-hairline bg-paper text-ink-secondary'
-                    }`}
-                  >
-                    Присыпка SiO₂ (A₂)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsFloodplain((v) => !v)}
-                    className={`min-h-[36px] rounded-instrument border px-2.5 text-xs ${
-                      isFloodplain
-                        ? 'border-pine bg-recessed font-semibold text-pine'
-                        : 'border-hairline bg-paper text-ink-secondary'
-                    }`}
-                  >
-                    Пойма / слоистость
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHasGleying((v) => !v)}
-                    className={`min-h-[36px] rounded-instrument border px-2.5 text-xs ${
-                      hasGleying
-                        ? 'border-pine bg-recessed font-semibold text-pine'
-                        : 'border-hairline bg-paper text-ink-secondary'
-                    }`}
-                  >
-                    Оглеение (G)
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                  РЕЛЬЕФ И ПОЗИЦИЯ
-                </label>
-                <input
-                  type="text"
-                  value={reliefPosition}
-                  onChange={(e) => setReliefPosition(e.target.value)}
-                  className="min-h-[40px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-xs text-ink-primary focus:border-pine focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                  РАСТИТЕЛЬНОСТЬ / УГОДЬЕ
-                </label>
-                <input
-                  type="text"
-                  value={vegetation}
-                  onChange={(e) => setVegetation(e.target.value)}
-                  className="min-h-[40px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-xs text-ink-primary focus:border-pine focus:outline-none"
-                />
-              </div>
-            </div>
-
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
                 ПОЛЕВЫЕ ЗАМЕТКИ
               </label>
               <textarea
-                rows={3}
+                rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Включения, ходы корней, червороины, новообразования, степень смытости..."
+                placeholder="Что посажено сейчас, червороины, корка, наблюдения..."
                 className="w-full rounded-instrument border border-hairline bg-recessed px-3 py-2 text-xs text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none"
               />
             </div>
           </div>
         </div>
 
-        {/* Right Column: Live Horizon Constructor & SoilProfileCutaway */}
+        {/* Right Column: Live Cutaway + Collapsible Advanced Scientific Parameters */}
         <div className="space-y-5 lg:col-span-5">
           <div className="atlas-surface p-4 sm:p-5">
             <div className="mb-2 flex items-center justify-between">
               <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
                 <Layers size={13} strokeWidth={1.75} className="text-pine" />
                 <span>ЖИВОЙ РАЗРЕЗ ПРОФИЛЯ</span>
+                <HelpTip topic="horizons" />
               </span>
               <span className="font-mono text-[10px] text-pine">
-                A₁ = {a1ThicknessCm} СМ · MUNSELL {munsellCode}
+                A₁ = {a1ThicknessCm} СМ · {munsellCode}
               </span>
             </div>
             <SoilProfileCutaway horizons={horizons} />
           </div>
 
-          {/* Horizon Layers Editor */}
-          <div className="atlas-surface p-4 sm:p-5">
-            <div className="flex items-center justify-between border-b border-hairline pb-3">
-              <span className="specimen-line">КОНСТРУКТОР ГОРИЗОНТОВ</span>
-              <button
-                type="button"
-                onClick={addHorizon}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-instrument bg-pine px-2.5 text-xs font-semibold text-ink-onPine"
-              >
-                <Plus size={13} strokeWidth={2} />
-                <span>Слой</span>
-              </button>
-            </div>
+          {/* Collapsible Advanced Scientific Panel for beginner/hobbyist */}
+          <div className="atlas-surface overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((v) => !v)}
+              className="flex min-h-[48px] w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-recessed/60 sm:px-5"
+              aria-expanded={advancedOpen}
+            >
+              <div>
+                <div className="font-mono text-[10px] uppercase text-pine">
+                  НАУЧНЫЕ ПАРАМЕТРЫ
+                </div>
+                <div className="text-xs font-bold text-ink-primary">
+                  Расширенные научные параметры (горизонты A₀–G, HCl, SiO₂)
+                </div>
+              </div>
+              <ChevronDown
+                size={16}
+                strokeWidth={1.75}
+                className={`shrink-0 text-ink-muted transition-transform ${
+                  advancedOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
 
-            <div className="mt-3 space-y-2.5">
-              {horizons.map((h) => (
-                <div
-                  key={h.id}
-                  className="rounded-instrument border border-hairline bg-recessed p-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap gap-1">
-                      {HORIZON_CODES.map((code) => (
+            {advancedOpen && (
+              <div className="space-y-4 border-t border-hairline p-4 sm:p-5">
+                {/* Effervescence + Genetic Flags */}
+                <div className="space-y-3">
+                  <div>
+                    <span className="mb-1.5 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
+                      <span>ВСКИПАНИЕ (HCl / УКСУС) И КАРБОНАТЫ (СМ)</span>
+                      <HelpTip topic="effervescence" />
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'none', label: 'Нет' },
+                          { id: 'weak', label: 'Слабое' },
+                          { id: 'strong', label: 'Бурное' },
+                        ] as const
+                      ).map((ef) => (
                         <button
-                          key={code}
+                          key={ef.id}
                           type="button"
-                          onClick={() =>
-                            updateHorizon(h.id, {
-                              code,
-                              colorHex: DEFAULT_HORIZON_COLORS[code],
-                            })
-                          }
-                          className={`h-7 rounded-[4px] border px-2 font-mono text-[11px] font-bold ${
-                            h.code === code
-                              ? 'border-pine bg-pine text-ink-onPine'
-                              : 'border-hairline bg-card text-ink-secondary'
+                          onClick={() => setEffervescence(ef.id)}
+                          className={`min-h-[36px] rounded-instrument border px-2.5 text-xs ${
+                            effervescence === ef.id
+                              ? 'border-pine bg-pine text-ink-onPine font-semibold'
+                              : 'border-hairline bg-recessed text-ink-secondary'
                           }`}
                         >
-                          {code}
+                          {ef.label}
                         </button>
                       ))}
+                      <input
+                        type="number"
+                        placeholder="см"
+                        value={carbonatesDepthCm}
+                        onChange={(e) => setCarbonatesDepthCm(e.target.value)}
+                        className="tabular-mono h-[36px] w-20 rounded-instrument border border-hairline bg-recessed px-2 text-xs text-ink-primary focus:border-pine focus:outline-none"
+                      />
                     </div>
+                  </div>
+
+                  <div>
+                    <span className="mb-1.5 block font-mono text-[10px] uppercase text-ink-muted">
+                      ГЕНЕТИЧЕСКИЕ ПРИЗНАКИ
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setHasPodzolDusting((v) => !v)}
+                        className={`min-h-[34px] rounded-instrument border px-2.5 text-xs ${
+                          hasPodzolDusting
+                            ? 'border-pine bg-recessed font-semibold text-pine'
+                            : 'border-hairline bg-paper text-ink-secondary'
+                        }`}
+                      >
+                        Присыпка SiO₂ (A₂)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsFloodplain((v) => !v)}
+                        className={`min-h-[34px] rounded-instrument border px-2.5 text-xs ${
+                          isFloodplain
+                            ? 'border-pine bg-recessed font-semibold text-pine'
+                            : 'border-hairline bg-paper text-ink-secondary'
+                        }`}
+                      >
+                        Пойма / слоистость
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHasGleying((v) => !v)}
+                        className={`min-h-[34px] rounded-instrument border px-2.5 text-xs ${
+                          hasGleying
+                            ? 'border-pine bg-recessed font-semibold text-pine'
+                            : 'border-hairline bg-paper text-ink-secondary'
+                        }`}
+                      >
+                        Оглеение (G)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
+                        РЕЛЬЕФ
+                      </label>
+                      <input
+                        type="text"
+                        value={reliefPosition}
+                        onChange={(e) => setReliefPosition(e.target.value)}
+                        className="min-h-[38px] w-full rounded-instrument border border-hairline bg-recessed px-2.5 text-xs text-ink-primary focus:border-pine focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
+                        РАСТИТЕЛЬНОСТЬ
+                      </label>
+                      <input
+                        type="text"
+                        value={vegetation}
+                        onChange={(e) => setVegetation(e.target.value)}
+                        className="min-h-[38px] w-full rounded-instrument border border-hairline bg-recessed px-2.5 text-xs text-ink-primary focus:border-pine focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Horizon Layers Editor */}
+                <div className="border-t border-hairline pt-3">
+                  <div className="flex items-center justify-between pb-2.5">
+                    <span className="flex items-center gap-1.5 specimen-line">
+                      <span>КОНСТРУКТОР ГОРИЗОНТОВ</span>
+                      <HelpTip topic="horizons" />
+                    </span>
                     <button
                       type="button"
-                      onClick={() => removeHorizon(h.id)}
-                      disabled={horizons.length <= 1}
-                      className="text-ink-muted hover:text-status-danger disabled:opacity-30"
-                      aria-label="Удалить горизонт"
+                      onClick={addHorizon}
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-instrument bg-pine px-2.5 text-xs font-semibold text-ink-onPine"
                     >
-                      <Trash2 size={14} strokeWidth={1.75} />
+                      <Plus size={13} strokeWidth={2} />
+                      <span>Слой</span>
                     </button>
                   </div>
 
-                  <div className="mt-2.5 grid grid-cols-12 gap-2">
-                    <input
-                      type="text"
-                      value={h.label}
-                      onChange={(e) => updateHorizon(h.id, { label: e.target.value })}
-                      className="col-span-6 min-h-[36px] rounded-instrument border border-hairline bg-card px-2.5 text-xs text-ink-primary focus:border-pine focus:outline-none"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      max={200}
-                      value={h.topCm}
-                      onChange={(e) =>
-                        updateHorizon(h.id, { topCm: Math.max(0, Number(e.target.value) || 0) })
-                      }
-                      className="tabular-mono col-span-3 min-h-[36px] rounded-instrument border border-hairline bg-card px-2 text-xs text-ink-primary focus:border-pine focus:outline-none"
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      max={250}
-                      value={h.bottomCm}
-                      onChange={(e) =>
-                        updateHorizon(h.id, {
-                          bottomCm: Math.max(h.topCm + 1, Number(e.target.value) || 10),
-                        })
-                      }
-                      className="tabular-mono col-span-3 min-h-[36px] rounded-instrument border border-hairline bg-card px-2 text-xs text-ink-primary focus:border-pine focus:outline-none"
-                    />
-                  </div>
+                  <div className="space-y-2.5">
+                    {horizons.map((h) => (
+                      <div
+                        key={h.id}
+                        className="rounded-instrument border border-hairline bg-recessed p-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap gap-1">
+                            {HORIZON_CODES.map((code) => (
+                              <button
+                                key={code}
+                                type="button"
+                                onClick={() =>
+                                  updateHorizon(h.id, {
+                                    code,
+                                    colorHex: DEFAULT_HORIZON_COLORS[code],
+                                  })
+                                }
+                                className={`h-7 rounded-[4px] border px-2 font-mono text-[11px] font-bold ${
+                                  h.code === code
+                                    ? 'border-pine bg-pine text-ink-onPine'
+                                    : 'border-hairline bg-card text-ink-secondary'
+                                }`}
+                              >
+                                {code}
+                              </button>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeHorizon(h.id)}
+                            disabled={horizons.length <= 1}
+                            className="text-ink-muted hover:text-status-danger disabled:opacity-30"
+                            aria-label="Удалить горизонт"
+                          >
+                            <Trash2 size={14} strokeWidth={1.75} />
+                          </button>
+                        </div>
 
-                  <div className="mt-2 flex items-center gap-1.5">
-                    {HORIZON_COLOR_SWATCHES.map((hex) => (
-                      <button
-                        key={hex}
-                        type="button"
-                        onClick={() => updateHorizon(h.id, { colorHex: hex })}
-                        aria-label={`Цвет ${hex}`}
-                        style={{ backgroundColor: hex }}
-                        className={`h-5 w-5 rounded-[3px] border ${
-                          h.colorHex === hex
-                            ? 'scale-110 border-pine ring-1 ring-pine'
-                            : 'border-black/25'
-                        }`}
-                      />
+                        <div className="mt-2.5 grid grid-cols-12 gap-2">
+                          <input
+                            type="text"
+                            value={h.label}
+                            onChange={(e) => updateHorizon(h.id, { label: e.target.value })}
+                            className="col-span-6 min-h-[36px] rounded-instrument border border-hairline bg-card px-2.5 text-xs text-ink-primary focus:border-pine focus:outline-none"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            max={200}
+                            value={h.topCm}
+                            onChange={(e) =>
+                              updateHorizon(h.id, { topCm: Math.max(0, Number(e.target.value) || 0) })
+                            }
+                            className="tabular-mono col-span-3 min-h-[36px] rounded-instrument border border-hairline bg-card px-2 text-xs text-ink-primary focus:border-pine focus:outline-none"
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            max={250}
+                            value={h.bottomCm}
+                            onChange={(e) =>
+                              updateHorizon(h.id, {
+                                bottomCm: Math.max(h.topCm + 1, Number(e.target.value) || 10),
+                              })
+                            }
+                            className="tabular-mono col-span-3 min-h-[36px] rounded-instrument border border-hairline bg-card px-2 text-xs text-ink-primary focus:border-pine focus:outline-none"
+                          />
+                        </div>
+
+                        <div className="mt-2 flex items-center gap-1.5">
+                          {HORIZON_COLOR_SWATCHES.map((hex) => (
+                            <button
+                              key={hex}
+                              type="button"
+                              onClick={() => updateHorizon(h.id, { colorHex: hex })}
+                              aria-label={`Цвет ${hex}`}
+                              style={{ backgroundColor: hex }}
+                              className={`h-5 w-5 rounded-[3px] border ${
+                                h.colorHex === hex
+                                  ? 'scale-110 border-pine ring-1 ring-pine'
+                                  : 'border-black/25'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
