@@ -4,7 +4,11 @@ import { VitePWA } from 'vite-plugin-pwa';
 import path from 'node:path';
 
 export default defineConfig(({ mode }) => {
-  const base = process.env.VITE_BASE_PATH || './';
+  const base =
+    process.env.VITE_BASE_PATH ||
+    (mode === 'pages' || process.env.GITHUB_PAGES === 'true'
+      ? '/SoilAtlas/app/'
+      : './');
 
   return {
     base,
@@ -12,7 +16,13 @@ export default defineConfig(({ mode }) => {
       react(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.svg', 'icon-192.svg', 'icon-512.svg', 'apple-touch-icon.svg'],
+        includeAssets: [
+          'favicon.svg',
+          'icon-192.svg',
+          'icon-512.svg',
+          'apple-touch-icon.svg',
+          'assets/qr-code.png',
+        ],
         manifest: {
           name: 'Почвовед — Полевой почвенный атлас',
           short_name: 'Почвовед',

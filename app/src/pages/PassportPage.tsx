@@ -13,6 +13,7 @@ import {
   BarChart3,
   Download,
   FileSpreadsheet,
+  HelpCircle,
   ImagePlus,
   LogOut,
   Printer,
@@ -26,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { ApiKeyGuideModal } from '@/components/help/ApiKeyGuideModal';
 import { HelpTip } from '@/components/help/HelpTip';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
 import { soilDb } from '@/db/soilDb';
@@ -159,6 +161,7 @@ export const PassportPage: React.FC<PassportPageProps> = ({
   const [serverUrl, setServerUrl] = useState(
     settings?.serverUrl ?? 'http://localhost:5080',
   );
+  const [guideOpen, setGuideOpen] = useState(false);
   const [researcherName, setResearcherName] = useState(
     settings?.researcherName ?? 'М. А. Морозов, Д. Н. Самсонова',
   );
@@ -847,16 +850,36 @@ export const PassportPage: React.FC<PassportPageProps> = ({
             </div>
 
             <div>
-              <span className="mb-1.5 block font-mono text-[10px] uppercase text-ink-muted">
-                РЕЖИМ ИИ-ПОЧВОВЕДА И СКАНЕРА
-              </span>
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[10px] uppercase text-ink-muted">
+                  РЕЖИМ ИИ-ПОЧВОВЕДА И СКАНЕРА
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setGuideOpen(true)}
+                  className="inline-flex items-center gap-1 rounded-[4px] border border-pine/40 bg-recessed px-2.5 py-1 text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+                >
+                  <HelpCircle size={12} strokeWidth={1.75} />
+                  <span>Где взять ключ? (Гайд)</span>
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {(
                   [
-                    { id: 'offline', label: 'Офлайн', defModel: 'gemini-2.5-flash' },
-                    { id: 'gemini', label: 'Gemini', defModel: 'gemini-2.5-flash' },
-                    { id: 'openrouter', label: 'OpenRouter', defModel: 'google/gemini-2.5-flash' },
-                    { id: 'custom', label: 'OpenAI API', defModel: 'gpt-4o-mini' },
+                    { id: 'offline', label: 'Офлайн', defModel: 'gemini-2.5-flash', defUrl: '' },
+                    { id: 'gemini', label: 'Gemini', defModel: 'gemini-2.5-flash', defUrl: '' },
+                    {
+                      id: 'openrouter',
+                      label: 'OpenRouter',
+                      defModel: 'google/gemini-2.5-flash',
+                      defUrl: 'https://openrouter.ai/api/v1',
+                    },
+                    {
+                      id: 'custom',
+                      label: 'OpenAI API / РФ',
+                      defModel: 'gpt-4o-mini',
+                      defUrl: 'https://api.proxyapi.ru/openai/v1',
+                    },
                   ] as const
                 ).map((p) => (
                   <button
@@ -865,6 +888,7 @@ export const PassportPage: React.FC<PassportPageProps> = ({
                     onClick={() => {
                       setAiProvider(p.id);
                       setAiModel(p.defModel);
+                      if (p.defUrl) setAiBaseUrl(p.defUrl);
                     }}
                     className={`min-h-[38px] rounded-instrument border px-2 text-xs font-semibold ${
                       aiProvider === p.id
@@ -881,9 +905,18 @@ export const PassportPage: React.FC<PassportPageProps> = ({
             {aiProvider !== 'offline' && (
               <div className="space-y-3">
                 <div>
-                  <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                    API-КЛЮЧ
-                  </label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="font-mono text-[10px] uppercase text-ink-muted">
+                      API-КЛЮЧ
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setGuideOpen(true)}
+                      className="font-mono text-[10px] font-semibold text-pine underline"
+                    >
+                      Инструкция без VPN
+                    </button>
+                  </div>
                   <input
                     type="password"
                     value={aiApiKey}
@@ -1119,6 +1152,19 @@ export const PassportPage: React.FC<PassportPageProps> = ({
           <span>Подпись исследователя: ______________________</span>
         </div>
       </section>
+
+      <ApiKeyGuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onApplyPreset={(preset) => {
+          setAiProvider(preset.provider);
+          setAiModel(preset.model);
+          if (preset.baseUrl) setAiBaseUrl(preset.baseUrl);
+          if (preset.provider === 'offline') {
+            setAiApiKey('');
+          }
+        }}
+      />
     </div>
   );
 };

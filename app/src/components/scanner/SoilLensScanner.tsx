@@ -5,6 +5,7 @@ import {
   Camera,
   Check,
   Cpu,
+  HelpCircle,
   Image as ImageIcon,
   KeyRound,
   MessageSquarePlus,
@@ -13,6 +14,7 @@ import {
   VideoOff,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { ApiKeyGuideModal } from '@/components/help/ApiKeyGuideModal';
 import { HelpTip } from '@/components/help/HelpTip';
 import { soilDb } from '@/db/soilDb';
 import { MUNSELL_SOIL_SWATCHES } from '@/science/munsellAnalyzer';
@@ -92,16 +94,21 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
   const [appliedFlash, setAppliedFlash] = useState(false);
 
   const [showKeyConfig, setShowKeyConfig] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [quickProvider, setQuickProvider] = useState<AppSettings['aiProvider']>(
     settings?.aiProvider ?? 'gemini',
   );
   const [quickKey, setQuickKey] = useState(settings?.aiApiKey ?? '');
+  const [quickBaseUrl, setQuickBaseUrl] = useState(
+    settings?.aiBaseUrl ?? 'https://openrouter.ai/api/v1',
+  );
   const [quickModel, setQuickModel] = useState(settings?.aiModel ?? 'gemini-2.5-flash');
 
   useEffect(() => {
     if (!settings) return;
     setQuickProvider(settings.aiProvider === 'offline' ? 'gemini' : settings.aiProvider);
     setQuickKey(settings.aiApiKey);
+    setQuickBaseUrl(settings.aiBaseUrl);
     setQuickModel(settings.aiModel);
   }, [settings]);
 
@@ -188,7 +195,9 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
     const nextBase =
       nextProvider === 'openrouter'
         ? 'https://openrouter.ai/api/v1'
-        : settings?.aiBaseUrl || 'https://openrouter.ai/api/v1';
+        : nextProvider === 'custom'
+          ? quickBaseUrl.trim() || 'https://api.proxyapi.ru/openai/v1'
+          : settings?.aiBaseUrl || 'https://openrouter.ai/api/v1';
 
     await soilDb.settings.update('default', {
       aiProvider: nextProvider,
@@ -198,7 +207,9 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
         quickModel.trim() ||
         (nextProvider === 'openrouter'
           ? 'google/gemini-2.5-flash'
-          : 'gemini-2.5-flash'),
+          : nextProvider === 'custom'
+            ? 'gpt-4o-mini'
+            : 'gemini-2.5-flash'),
     });
     setShowKeyConfig(false);
     if (photoDataUrl) {
@@ -305,32 +316,53 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-[10px] uppercase text-ink-muted">
-              ПОДКЛЮЧИТЬ ОБЛАЧНУЮ VISION-МОДЕЛЬ (GEMINI / OPENROUTER)
+              ПОДКЛЮЧИТЬ ОБЛАЧНУЮ VISION-МОДЕЛЬ
             </span>
-            <div className="flex gap-1">
-              {(
-                [
-                  { id: 'gemini', label: 'Gemini', defModel: 'gemini-2.5-flash' },
-                  { id: 'openrouter', label: 'OpenRouter', defModel: 'google/gemini-2.5-flash' },
-                ] as const
-              ).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    setQuickProvider(p.id);
-                    setQuickModel(p.defModel);
-                  }}
-                  className={`rounded-[4px] border px-2 py-1 text-[11px] font-semibold ${
-                    quickProvider === p.id
-                      ? 'border-pine bg-pine text-ink-onPine'
-                      : 'border-hairline bg-card text-ink-secondary'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              className="inline-flex items-center gap-1 rounded-[4px] border border-pine/40 bg-card px-2.5 py-1 text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+            >
+              <HelpCircle size={12} strokeWidth={1.75} />
+              <span>Где взять ключ? (Гайд)</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1">
+            {(
+              [
+                { id: 'gemini', label: 'Gemini', defModel: 'gemini-2.5-flash', url: '' },
+                {
+                  id: 'openrouter',
+                  label: 'OpenRouter',
+                  defModel: 'google/gemini-2.5-flash',
+                  url: 'https://openrouter.ai/api/v1',
+                },
+                {
+                  id: 'custom',
+                  label: 'OpenAI API / РФ',
+                  defModel: 'gpt-4o-mini',
+                  url: 'https://api.proxyapi.ru/openai/v1',
+                },
+              ] as const
+            ).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setQuickProvider(p.id);
+                  setQuickModel(p.defModel);
+                  if (p.url) setQuickBaseUrl(p.url);
+                }}
+                className={`rounded-[4px] border px-2 py-1 text-[11px] font-semibold ${
+                  quickProvider === p.id
+                    ? 'border-pine bg-pine text-ink-onPine'
+                    : 'border-hairline bg-card text-ink-secondary'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
           </div>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
@@ -338,7 +370,7 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
               type="password"
               value={quickKey}
               onChange={(e) => setQuickKey(e.target.value)}
-              placeholder="API-ключ (Gemini AIza... или OpenRouter sk-or-...)"
+              placeholder="API-ключ (Gemini AIza..., OpenRouter sk-or-... или ProxyAPI)"
               className="min-h-[38px] rounded-instrument border border-hairline bg-card px-2.5 font-mono text-xs text-ink-primary sm:col-span-7 focus:border-pine focus:outline-none"
             />
             <input
@@ -355,6 +387,16 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
               Применить
             </button>
           </div>
+
+          {quickProvider === 'custom' && (
+            <input
+              type="text"
+              value={quickBaseUrl}
+              onChange={(e) => setQuickBaseUrl(e.target.value)}
+              placeholder="Base URL (напр. https://api.proxyapi.ru/openai/v1)"
+              className="min-h-[36px] w-full rounded-instrument border border-hairline bg-card px-2.5 font-mono text-[11px] text-ink-primary focus:border-pine focus:outline-none"
+            />
+          )}
         </form>
       )}
 
@@ -671,6 +713,25 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
           </button>
         </div>
       )}
+
+      <ApiKeyGuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onApplyPreset={async (preset) => {
+          if (preset.provider === 'offline') {
+            setQuickKey('');
+            await soilDb.settings.update('default', {
+              aiProvider: 'offline',
+              aiApiKey: '',
+            });
+            setShowKeyConfig(false);
+            return;
+          }
+          setQuickProvider(preset.provider);
+          setQuickModel(preset.model);
+          if (preset.baseUrl) setQuickBaseUrl(preset.baseUrl);
+        }}
+      />
     </div>
   );
 };

@@ -5,11 +5,13 @@ import {
   Camera,
   Check,
   Compass,
+  HelpCircle,
   KeyRound,
   Sparkles,
   WifiOff,
   X,
 } from 'lucide-react';
+import { ApiKeyGuideModal } from '@/components/help/ApiKeyGuideModal';
 import { soilDb } from '@/db/soilDb';
 import {
   EXPERIENCE_LEVEL_META,
@@ -41,7 +43,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       : 'gemini',
   );
   const [aiKey, setAiKey] = useState(settings?.aiApiKey ?? '');
+  const [aiBaseUrl, setAiBaseUrl] = useState(
+    settings?.aiBaseUrl ?? 'https://openrouter.ai/api/v1',
+  );
   const [aiModel, setAiModel] = useState(settings?.aiModel ?? 'gemini-2.5-flash');
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const totalSteps = 4;
   const progressPct = ((step + 1) / totalSteps) * 100;
@@ -49,18 +55,24 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const saveAiChoice = async (offline: boolean) => {
     const cleanKey = offline ? '' : aiKey.trim();
     const finalProvider = offline || !cleanKey ? 'offline' : aiProvider;
+    const resolvedBaseUrl =
+      finalProvider === 'openrouter'
+        ? 'https://openrouter.ai/api/v1'
+        : finalProvider === 'custom'
+          ? aiBaseUrl.trim() || 'https://api.proxyapi.ru/openai/v1'
+          : settings?.aiBaseUrl || 'https://openrouter.ai/api/v1';
+
     await soilDb.settings.update('default', {
       aiProvider: finalProvider,
       aiApiKey: cleanKey,
-      aiBaseUrl:
-        finalProvider === 'openrouter'
-          ? 'https://openrouter.ai/api/v1'
-          : settings?.aiBaseUrl || 'https://openrouter.ai/api/v1',
+      aiBaseUrl: resolvedBaseUrl,
       aiModel:
         aiModel.trim() ||
         (finalProvider === 'openrouter'
           ? 'google/gemini-2.5-flash'
-          : 'gemini-2.5-flash'),
+          : finalProvider === 'custom'
+            ? 'gpt-4o-mini'
+            : 'gemini-2.5-flash'),
     });
   };
 
@@ -178,45 +190,84 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               </div>
 
               <div className="space-y-3 rounded-instrument border border-hairline bg-recessed p-3.5">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
                     <KeyRound size={12} strokeWidth={1.75} className="text-pine" />
                     <span>API-КЛЮЧ (ПО ЖЕЛАНИЮ)</span>
                   </span>
-                  <div className="flex gap-1">
-                    {(
-                      [
-                        { id: 'gemini', label: 'Gemini', def: 'gemini-2.5-flash' },
-                        { id: 'openrouter', label: 'OpenRouter', def: 'google/gemini-2.5-flash' },
-                        { id: 'custom', label: 'OpenAI', def: 'gpt-4o-mini' },
-                      ] as const
-                    ).map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => {
-                          setAiProvider(p.id);
-                          setAiModel(p.def);
-                        }}
-                        className={`rounded-[4px] border px-2 py-1 text-[11px] font-semibold ${
-                          aiProvider === p.id
-                            ? 'border-pine bg-pine text-ink-onPine'
-                            : 'border-hairline bg-card text-ink-secondary'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setGuideOpen(true)}
+                    className="inline-flex items-center gap-1 rounded-[4px] border border-pine/40 bg-card px-2.5 py-1 text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+                  >
+                    <HelpCircle size={12} strokeWidth={1.75} />
+                    <span>Где взять ключ? (Гайд)</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1">
+                  {(
+                    [
+                      { id: 'gemini', label: 'Gemini', def: 'gemini-2.5-flash', url: '' },
+                      {
+                        id: 'openrouter',
+                        label: 'OpenRouter',
+                        def: 'google/gemini-2.5-flash',
+                        url: 'https://openrouter.ai/api/v1',
+                      },
+                      {
+                        id: 'custom',
+                        label: 'OpenAI API / РФ',
+                        def: 'gpt-4o-mini',
+                        url: 'https://api.proxyapi.ru/openai/v1',
+                      },
+                    ] as const
+                  ).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setAiProvider(p.id);
+                        setAiModel(p.def);
+                        if (p.url) setAiBaseUrl(p.url);
+                      }}
+                      className={`rounded-[4px] border px-2 py-1 text-[11px] font-semibold ${
+                        aiProvider === p.id
+                          ? 'border-pine bg-pine text-ink-onPine'
+                          : 'border-hairline bg-card text-ink-secondary'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
                 </div>
 
                 <input
                   type="password"
                   value={aiKey}
                   onChange={(e) => setAiKey(e.target.value)}
-                  placeholder="Вставьте ключ (AIza... или sk-or-...) либо оставьте пустым"
+                  placeholder="Вставьте ключ (AIza..., sk-or-... или ключ ProxyAPI) либо оставьте пустым"
                   className="min-h-[40px] w-full rounded-instrument border border-hairline bg-card px-3 font-mono text-xs text-ink-primary focus:border-pine focus:outline-none"
                 />
+
+                {aiProvider === 'custom' && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={aiBaseUrl}
+                      onChange={(e) => setAiBaseUrl(e.target.value)}
+                      placeholder="Base URL (напр. https://api.proxyapi.ru/openai/v1)"
+                      className="min-h-[38px] w-full rounded-instrument border border-hairline bg-card px-2.5 font-mono text-[11px] text-ink-primary focus:border-pine focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={aiModel}
+                      onChange={(e) => setAiModel(e.target.value)}
+                      placeholder="Модель (gpt-4o-mini)"
+                      className="min-h-[38px] w-full rounded-instrument border border-hairline bg-card px-2.5 font-mono text-[11px] text-ink-primary focus:border-pine focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
 
               <button
@@ -373,6 +424,21 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           )}
         </div>
       </div>
+
+      <ApiKeyGuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onApplyPreset={(preset) => {
+          if (preset.provider === 'offline') {
+            setAiKey('');
+            setAiProvider('gemini');
+            return;
+          }
+          setAiProvider(preset.provider);
+          setAiModel(preset.model);
+          if (preset.baseUrl) setAiBaseUrl(preset.baseUrl);
+        }}
+      />
     </div>
   );
 };
