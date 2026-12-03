@@ -188,8 +188,7 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
     }
   };
 
-  const handleSaveQuickVisionKey = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveQuickVisionKey = async () => {
     const trimmedKey = quickKey.trim();
     const nextProvider = trimmedKey ? quickProvider : 'offline';
     const nextBase =
@@ -310,8 +309,7 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
       </div>
 
       {showKeyConfig && (
-        <form
-          onSubmit={handleSaveQuickVisionKey}
+        <div
           className="mt-3 space-y-2.5 rounded-instrument border border-hairline bg-recessed p-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -381,7 +379,8 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
               className="min-h-[38px] rounded-instrument border border-hairline bg-card px-2.5 font-mono text-xs text-ink-primary sm:col-span-3 focus:border-pine focus:outline-none"
             />
             <button
-              type="submit"
+              type="button"
+              onClick={handleSaveQuickVisionKey}
               className="min-h-[38px] rounded-instrument bg-pine px-3 text-xs font-semibold text-ink-onPine sm:col-span-2"
             >
               Применить
@@ -397,7 +396,7 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
               className="min-h-[36px] w-full rounded-instrument border border-hairline bg-card px-2.5 font-mono text-[11px] text-ink-primary focus:border-pine focus:outline-none"
             />
           )}
-        </form>
+        </div>
       )}
 
       {/* Viewfinder Frame + Munsell Reference Strip */}
