@@ -18,6 +18,8 @@
     "@capacitor/filesystem": "^6.0.2",
     "@capacitor/geolocation": "^6.0.1",
     "@capacitor/motion": "^6.0.1",
+    "@tensorflow-models/mobilenet": "^2.1.1",
+    "@tensorflow/tfjs": "^4.22.0",
     "dexie": "^4.0.10",
     "dexie-react-hooks": "^1.1.7",
     "framer-motion": "^11.15.0",

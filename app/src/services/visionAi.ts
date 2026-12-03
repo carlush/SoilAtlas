@@ -1,11 +1,11 @@
 import {
-  analyzeSoilImageData,
-  type OfflineColorAnalysis,
-} from '@/science/munsellAnalyzer';
+  analyzeSoilWithNeuralNet,
+  type SoilNeuralPrediction,
+} from '@/science/soilNeuralEngine';
 import type { AppSettings, MoistureState, SoilStructure } from '@/types/soil';
 
 export interface VisionSoilAnalysis {
-  source: 'vision-ai' | 'offline-cv';
+  source: 'vision-ai' | 'tfjs-neural';
   munsellCode: string;
   estimatedHumusRange: string;
   humusMidpointPct: number;
@@ -14,7 +14,7 @@ export interface VisionSoilAnalysis {
   suggestedSoilType: string;
   moistureState: MoistureState;
   observation: string;
-  offlineColor?: OfflineColorAnalysis;
+  neural?: SoilNeuralPrediction;
 }
 
 const VISION_SYSTEM_PROMPT = `Ты — опытный почвовед-морфолог. Проанализируй фотографию почвенного разреза, пахотного горизонта или образца в руке.
@@ -70,18 +70,21 @@ function parseHumusMidpoint(rangeText: string, numFallback: unknown): number {
   return 3.5;
 }
 
-export async function runOfflineCanvasSoilScan(
+/**
+ * Runs multi-modal TensorFlow.js neural network + Sobel/texture/moisture CV pipeline in-browser.
+ */
+export async function runNeuralSoilScan(
   dataUrl: string,
 ): Promise<VisionSoilAnalysis> {
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
     el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('Не удалось загрузить изображение в Canvas.'));
+    el.onerror = () => reject(new Error('Не удалось загрузить изображение для нейросети.'));
     el.src = dataUrl;
   });
 
   const canvas = document.createElement('canvas');
-  const targetSize = 180;
+  const targetSize = 192;
   canvas.width = targetSize;
   canvas.height = targetSize;
   const ctx = canvas.getContext('2d');
@@ -90,43 +93,20 @@ export async function runOfflineCanvasSoilScan(
   }
   ctx.drawImage(img, 0, 0, targetSize, targetSize);
   const imageData = ctx.getImageData(0, 0, targetSize, targetSize);
-  const offline = analyzeSoilImageData(imageData);
 
-  const l = offline.lab.l;
-  const estimatedStructure: SoilStructure =
-    l < 26 ? 'granular' : l < 38 ? 'crumb' : l < 50 ? 'nutty' : 'silty';
-
-  const moistureState: MoistureState =
-    offline.bestMatch.moistureHint.includes('Мокрая')
-      ? 'wet'
-      : offline.bestMatch.moistureHint.includes('Сырая')
-        ? 'damp'
-        : offline.bestMatch.moistureHint.includes('Влажная')
-          ? 'moist'
-          : offline.bestMatch.moistureHint.includes('Сухая')
-            ? 'dry'
-            : 'fresh';
-
-  const suggestedSoilType =
-    l < 24
-      ? 'Чернозём выщелоченный / типичный'
-      : l < 33
-        ? 'Чернозём оподзоленный / Тёмно-серая лесная'
-        : l < 44
-          ? 'Серая лесная'
-          : 'Дерново-подзолистая / светлый суглинок';
+  const neural = await analyzeSoilWithNeuralNet(canvas, imageData);
 
   return {
-    source: 'offline-cv',
-    munsellCode: offline.bestMatch.code,
-    estimatedHumusRange: offline.bestMatch.humusRange,
-    humusMidpointPct: parseHumusMidpoint(offline.bestMatch.humusRange, undefined),
-    visibleStructure: estimatedStructure,
-    surfaceState: offline.confidenceLabel,
-    suggestedSoilType,
-    moistureState,
-    observation: `${offline.bestMatch.nameRu} (${offline.bestMatch.code}), L*=${offline.lab.l}. ${offline.bestMatch.diagnosticNote}.`,
-    offlineColor: offline,
+    source: 'tfjs-neural',
+    munsellCode: neural.colorMatch.bestMatch.code,
+    estimatedHumusRange: neural.humusRange,
+    humusMidpointPct: neural.humusPct,
+    visibleStructure: neural.structure,
+    surfaceState: neural.surfaceState,
+    suggestedSoilType: neural.soilType,
+    moistureState: neural.moistureState,
+    observation: `${neural.sceneHint}. Поверхность: ${neural.surfaceState}. Цвет Munsell ${neural.colorMatch.bestMatch.code} (${neural.colorMatch.bestMatch.nameRu}).`,
+    neural,
   };
 }
 
@@ -135,7 +115,7 @@ export async function runVisionAiSoilScan(
   settings: AppSettings,
 ): Promise<VisionSoilAnalysis> {
   if (settings.aiProvider === 'offline' || !settings.aiApiKey.trim()) {
-    throw new Error('API-ключ не задан — используется офлайн-анализ CIELAB.');
+    throw new Error('API-ключ не задан — работает локальная нейросеть TF.js.');
   }
 
   const [meta, base64Data] = dataUrl.split(',');
@@ -145,7 +125,9 @@ export async function runVisionAiSoilScan(
   let rawText = '';
 
   if (settings.aiProvider === 'gemini') {
-    const model = settings.aiModel.trim() || 'gemini-2.5-flash';
+    const rawModel = settings.aiModel.trim();
+    const model =
+      !rawModel || rawModel.includes('/') ? 'gemini-2.5-flash' : rawModel;
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model,
     )}:generateContent?key=${encodeURIComponent(settings.aiApiKey.trim())}`;
@@ -186,7 +168,12 @@ export async function runVisionAiSoilScan(
     const baseUrl = (
       settings.aiBaseUrl.trim() || 'https://openrouter.ai/api/v1'
     ).replace(/\/+$/, '');
-    const model = settings.aiModel.trim() || 'google/gemini-2.5-flash';
+    let model = settings.aiModel.trim();
+    if (settings.aiProvider === 'openrouter' && (!model || model === 'gemini-2.5-flash')) {
+      model = 'google/gemini-2.5-flash';
+    } else if (!model) {
+      model = 'gpt-4o-mini';
+    }
 
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
@@ -229,11 +216,11 @@ export async function runVisionAiSoilScan(
     estimatedHumusRange: rangeStr,
     humusMidpointPct: parseHumusMidpoint(rangeStr, parsed.humusMidpointPct),
     visibleStructure: normalizeStructure(parsed.visibleStructure),
-    surfaceState: String(parsed.surfaceState ?? 'Оценка выполнена по фото'),
+    surfaceState: String(parsed.surfaceState ?? 'Оценка выполнена моделью Vision AI'),
     suggestedSoilType: String(parsed.suggestedSoilType ?? 'Суглинистая почва'),
     moistureState: normalizeMoisture(parsed.moistureState),
     observation: String(
-      parsed.observation ?? 'Анализ выполнен моделью компьютерного зрения.',
+      parsed.observation ?? 'Анализ выполнен мультимодальной моделью компьютерного зрения.',
     ),
   };
 }

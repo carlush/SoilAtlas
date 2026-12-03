@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Bar,
@@ -90,6 +90,17 @@ export const PassportPage: React.FC<PassportPageProps> = ({
     settings?.institutionName ?? 'МОУ «Самарская СОШ» (Куркинский МО)',
   );
   const [syncing, setSyncing] = useState(false);
+
+  useEffect(() => {
+    if (!settings) return;
+    setAiProvider(settings.aiProvider);
+    setAiApiKey(settings.aiApiKey);
+    setAiBaseUrl(settings.aiBaseUrl);
+    setAiModel(settings.aiModel);
+    setServerUrl(settings.serverUrl);
+    setResearcherName(settings.researcherName);
+    setInstitutionName(settings.institutionName);
+  }, [settings]);
 
   const aiHistory = useLiveQuery(
     () =>
@@ -610,16 +621,19 @@ export const PassportPage: React.FC<PassportPageProps> = ({
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {(
                   [
-                    { id: 'offline', label: 'Офлайн' },
-                    { id: 'gemini', label: 'Gemini' },
-                    { id: 'openrouter', label: 'OpenRouter' },
-                    { id: 'custom', label: 'OpenAI API' },
+                    { id: 'offline', label: 'Офлайн', defModel: 'gemini-2.5-flash' },
+                    { id: 'gemini', label: 'Gemini', defModel: 'gemini-2.5-flash' },
+                    { id: 'openrouter', label: 'OpenRouter', defModel: 'google/gemini-2.5-flash' },
+                    { id: 'custom', label: 'OpenAI API', defModel: 'gpt-4o-mini' },
                   ] as const
                 ).map((p) => (
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => setAiProvider(p.id)}
+                    onClick={() => {
+                      setAiProvider(p.id);
+                      setAiModel(p.defModel);
+                    }}
                     className={`min-h-[38px] rounded-instrument border px-2 text-xs font-semibold ${
                       aiProvider === p.id
                         ? 'border-pine bg-pine text-ink-onPine'
