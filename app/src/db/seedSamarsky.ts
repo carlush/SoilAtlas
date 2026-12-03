@@ -1,0 +1,369 @@
+import { soilDb } from './soilDb';
+import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
+import { calculateUsle } from '@/science/usleCalculator';
+import type { AppSettings, Plot, SoilSample } from '@/types/soil';
+
+export const DEMO_PLOT_ID = 'plot-samarsky-school';
+
+export const DEMO_PLOT_SAMARSKY: Plot = {
+  id: DEMO_PLOT_ID,
+  name: 'Пришкольный учебно-опытный участок (п. Самарский)',
+  locationLabel: 'Тульская обл., Куркинский МО, п. Самарский',
+  areaHa: 4.8,
+  regionKey: 'tula_cfo',
+  description:
+    'Учебный полигон МОУ «Самарская СОШ» на водоразделе рек Дона и Непрядвы. Включает плакорную пашню, склон балки южной экспозиции, старый плодовый сад, опушку лесополосы и пойму ручья.',
+  isDemo: true,
+  createdAt: '2026-10-10T08:00:00.000Z',
+  updatedAt: '2026-10-16T14:20:00.000Z',
+};
+
+function buildSample(
+  base: Omit<SoilSample, 'usle' | 'diagnosis'> & {
+    usleInput: {
+      regionKey: string;
+      rFactor: number;
+      slopeDeg: number;
+      slopeLengthM: number;
+      cFactorKey: string;
+      cFactor: number;
+      pFactorKey: string;
+      pFactor: number;
+    };
+  },
+): SoilSample {
+  const usle = calculateUsle({
+    ...base.usleInput,
+    granulometry: base.granulometry,
+    humusPct: base.humusPct,
+  });
+  const dok = classifySoilDokuchaev({
+    humusPct: base.humusPct,
+    a1ThicknessCm: base.a1ThicknessCm,
+    ph: base.ph,
+    granulometry: base.granulometry,
+    structure: base.structure,
+    effervescence: base.effervescence,
+    carbonatesDepthCm: base.carbonatesDepthCm,
+    hasPodzolDusting: base.hasPodzolDusting,
+    isFloodplain: base.isFloodplain,
+    hasGleying: base.hasGleying,
+    moistureState: base.moistureState,
+    usleLossTPerHaYr: usle.soilLossTPerHaYr,
+  });
+
+  const { usleInput: _unused, ...rest } = base;
+  return {
+    ...rest,
+    usle: {
+      regionKey: usle.regionKey,
+      rFactor: usle.rFactor,
+      slopeDeg: usle.slopeDeg,
+      slopeLengthM: usle.slopeLengthM,
+      cFactorKey: usle.cFactorKey,
+      cFactor: usle.cFactor,
+      pFactorKey: usle.pFactorKey,
+      pFactor: usle.pFactor,
+      kFactor: usle.kFactor,
+      lsFactor: usle.lsFactor,
+      soilLossTPerHaYr: usle.soilLossTPerHaYr,
+      riskClass: usle.riskClass,
+    },
+    diagnosis: {
+      soilType: dok.soilType,
+      bonitetScore: dok.bonitetScore,
+      confidence: dok.confidence,
+      stampLabel: dok.stampLabel,
+      stampTone: dok.stampTone,
+      summary: dok.summary,
+    },
+  };
+}
+
+export const DEMO_SAMPLES_SAMARSKY: SoilSample[] = [
+  buildSample({
+    id: 'sample-samarsky-01',
+    plotId: DEMO_PLOT_ID,
+    sampleNumber: 1,
+    title: 'Водораздельное плато · Опытная делянка №1',
+    collectedAt: '2026-10-14T09:15:00.000Z',
+    latitude: 53.4168,
+    longitude: 38.6422,
+    altitudeM: 214,
+    gpsAccuracyM: 3.4,
+    ph: 6.2,
+    humusPct: 6.8,
+    moisturePct: 24,
+    moistureState: 'fresh',
+    granulometry: 'medium_loam',
+    a1ThicknessCm: 54,
+    structure: 'granular',
+    effervescence: 'none',
+    carbonatesDepthCm: 92,
+    hasPodzolDusting: false,
+    isFloodplain: false,
+    hasGleying: false,
+    reliefPosition: 'Ровное водораздельное плато (уклон 1.5°)',
+    vegetation: 'Стерня озимой пшеницы с пожнивными остатками',
+    notes:
+      'Хорошо оструктуренный тёмно-серый почти чёрный гумусовый горизонт A₁ с обилием ходов дождевых червей. Переход в иллювиальный горизонт постепенный, карбонаты в форме псевдомицелия обнаружены на 92 см.',
+    munsellCode: '10YR 2/1',
+    horizons: [
+      { id: 'h-01-a0', code: 'A0', label: 'Пожнивный слой', topCm: 0, bottomCm: 4, colorHex: '#4E4436' },
+      { id: 'h-01-a1', code: 'A1', label: 'Гумусовый', topCm: 4, bottomCm: 58, colorHex: '#2C2722', munsellCode: '10YR 2/1' },
+      { id: 'h-01-b', code: 'B', label: 'Переходный иллювиальный', topCm: 58, bottomCm: 92, colorHex: '#6E553B', munsellCode: '10YR 4/3' },
+      { id: 'h-01-c', code: 'C', label: 'Лёссовидный суглинок', topCm: 92, bottomCm: 120, colorHex: '#B1966C', munsellCode: '10YR 6/4' },
+    ],
+    usleInput: {
+      regionKey: 'tula_cfo',
+      rFactor: 120,
+      slopeDeg: 1.5,
+      slopeLengthM: 90,
+      cFactorKey: 'winter_cereals',
+      cFactor: 0.15,
+      pFactorKey: 'contour',
+      pFactor: 0.55,
+    },
+    updatedAt: '2026-10-14T09:40:00.000Z',
+    syncStatus: 'local',
+  }),
+  buildSample({
+    id: 'sample-samarsky-02',
+    plotId: DEMO_PLOT_ID,
+    sampleNumber: 2,
+    title: 'Южный склон балки · Пахотный клин',
+    collectedAt: '2026-10-14T11:05:00.000Z',
+    latitude: 53.4159,
+    longitude: 38.6448,
+    altitudeM: 198,
+    gpsAccuracyM: 4.1,
+    ph: 5.9,
+    humusPct: 4.4,
+    moisturePct: 16,
+    moistureState: 'dry',
+    granulometry: 'light_loam',
+    a1ThicknessCm: 31,
+    structure: 'silty',
+    effervescence: 'none',
+    carbonatesDepthCm: null,
+    hasPodzolDusting: false,
+    isFloodplain: false,
+    hasGleying: false,
+    reliefPosition: 'Выпуклый склон южной экспозиции (уклон 7.5°)',
+    vegetation: 'Вспашка вдоль склона под пропашные культуры',
+    notes:
+      'Заметны следы плоскостного смыва и микропромоины после осенних дождей. Пахотный слой распылён, при высыхании образует тонкую корку.',
+    munsellCode: '10YR 3/2',
+    horizons: [
+      { id: 'h-02-a1', code: 'A1', label: 'Пахотный (смытый)', topCm: 0, bottomCm: 31, colorHex: '#494137', munsellCode: '10YR 3/2' },
+      { id: 'h-02-b', code: 'B', label: 'Ореховатый иллювиальный', topCm: 31, bottomCm: 76, colorHex: '#7A5B3C', munsellCode: '7.5YR 4/4' },
+      { id: 'h-02-c', code: 'C', label: 'Покровный суглинок', topCm: 76, bottomCm: 120, colorHex: '#A58B65', munsellCode: '10YR 5/4' },
+    ],
+    usleInput: {
+      regionKey: 'tula_cfo',
+      rFactor: 120,
+      slopeDeg: 7.5,
+      slopeLengthM: 165,
+      cFactorKey: 'row_crops',
+      cFactor: 0.45,
+      pFactorKey: 'up_down',
+      pFactor: 1.0,
+    },
+    updatedAt: '2026-10-14T11:30:00.000Z',
+    syncStatus: 'local',
+  }),
+  buildSample({
+    id: 'sample-samarsky-03',
+    plotId: DEMO_PLOT_ID,
+    sampleNumber: 3,
+    title: 'Пришкольный плодовый сад · Междурядье',
+    collectedAt: '2026-10-14T13:20:00.000Z',
+    latitude: 53.4146,
+    longitude: 38.6414,
+    altitudeM: 207,
+    gpsAccuracyM: 3.8,
+    ph: 4.9,
+    humusPct: 5.1,
+    moisturePct: 27,
+    moistureState: 'moist',
+    granulometry: 'heavy_loam',
+    a1ThicknessCm: 36,
+    structure: 'crumb',
+    effervescence: 'none',
+    carbonatesDepthCm: null,
+    hasPodzolDusting: true,
+    isFloodplain: false,
+    hasGleying: false,
+    reliefPosition: 'Пологий склон (уклон 2.2°)',
+    vegetation: 'Старые яблони, разреженное разнотравье и клевер',
+    notes:
+      'В нижней части гумусового горизонта на гранях структурных отдельностей прослеживается белёсая кремнезёмистая присыпка. Сильная обменная кислотность сдерживает усвоение фосфора.',
+    munsellCode: '10YR 3/1',
+    horizons: [
+      { id: 'h-03-a0', code: 'A0', label: 'Садовая дернина', topCm: 0, bottomCm: 5, colorHex: '#433C2E' },
+      { id: 'h-03-a1', code: 'A1', label: 'Гумусово-элювиальный', topCm: 5, bottomCm: 41, colorHex: '#3B342D', munsellCode: '10YR 3/1' },
+      { id: 'h-03-a2', code: 'A2', label: 'Присыпка SiO₂', topCm: 41, bottomCm: 52, colorHex: '#948C7E', munsellCode: '10YR 6/2' },
+      { id: 'h-03-b', code: 'B', label: 'Плотный глинистый', topCm: 52, bottomCm: 95, colorHex: '#735338', munsellCode: '7.5YR 4/4' },
+      { id: 'h-03-c', code: 'C', label: 'Материнская порода', topCm: 95, bottomCm: 120, colorHex: '#9F8660', munsellCode: '10YR 5/4' },
+    ],
+    usleInput: {
+      regionKey: 'tula_cfo',
+      rFactor: 120,
+      slopeDeg: 2.2,
+      slopeLengthM: 75,
+      cFactorKey: 'perennial_grass',
+      cFactor: 0.02,
+      pFactorKey: 'contour',
+      pFactor: 0.55,
+    },
+    updatedAt: '2026-10-14T13:55:00.000Z',
+    syncStatus: 'local',
+  }),
+  buildSample({
+    id: 'sample-samarsky-04',
+    plotId: DEMO_PLOT_ID,
+    sampleNumber: 4,
+    title: 'Северная лесополоса · Опушечная проба',
+    collectedAt: '2026-10-15T10:10:00.000Z',
+    latitude: 53.4176,
+    longitude: 38.6463,
+    altitudeM: 211,
+    gpsAccuracyM: 5.0,
+    ph: 5.4,
+    humusPct: 3.3,
+    moisturePct: 29,
+    moistureState: 'moist',
+    granulometry: 'medium_loam',
+    a1ThicknessCm: 23,
+    structure: 'nutty',
+    effervescence: 'none',
+    carbonatesDepthCm: null,
+    hasPodzolDusting: true,
+    isFloodplain: false,
+    hasGleying: false,
+    reliefPosition: 'Приводораздельный пологий склон (уклон 3.4°)',
+    vegetation: 'Берёзово-дубовая полоса, сныть, лесное разнотравье',
+    notes:
+      'Выражена лесная подстилка 4 см. Горизонт B чёткой ореховатой структуры с глянцевыми тёмными плёнками по граням агрегатов.',
+    munsellCode: '10YR 4/2',
+    horizons: [
+      { id: 'h-04-a0', code: 'A0', label: 'Лесной опад', topCm: 0, bottomCm: 4, colorHex: '#4F402E' },
+      { id: 'h-04-a1', code: 'A1', label: 'Серый гумусовый', topCm: 4, bottomCm: 27, colorHex: '#595146', munsellCode: '10YR 4/2' },
+      { id: 'h-04-a2', code: 'A2', label: 'Оподзоленный', topCm: 27, bottomCm: 42, colorHex: '#9C9486', munsellCode: '10YR 6/2' },
+      { id: 'h-04-b', code: 'B', label: 'Ореховатый иллювиальный', topCm: 42, bottomCm: 92, colorHex: '#7E5D3E', munsellCode: '7.5YR 4/4' },
+      { id: 'h-04-c', code: 'C', label: 'Покровный суглинок', topCm: 92, bottomCm: 120, colorHex: '#A68D67', munsellCode: '10YR 5/4' },
+    ],
+    usleInput: {
+      regionKey: 'tula_cfo',
+      rFactor: 120,
+      slopeDeg: 3.4,
+      slopeLengthM: 60,
+      cFactorKey: 'forest_sod',
+      cFactor: 0.005,
+      pFactorKey: 'contour',
+      pFactor: 0.55,
+    },
+    updatedAt: '2026-10-15T10:40:00.000Z',
+    syncStatus: 'local',
+  }),
+  buildSample({
+    id: 'sample-samarsky-05',
+    plotId: DEMO_PLOT_ID,
+    sampleNumber: 5,
+    title: 'Низина у ручья · Пойменный луг',
+    collectedAt: '2026-10-15T14:35:00.000Z',
+    latitude: 53.4134,
+    longitude: 38.6479,
+    altitudeM: 184,
+    gpsAccuracyM: 4.5,
+    ph: 6.7,
+    humusPct: 5.2,
+    moisturePct: 68,
+    moistureState: 'damp',
+    granulometry: 'heavy_loam',
+    a1ThicknessCm: 39,
+    structure: 'crumb',
+    effervescence: 'weak',
+    carbonatesDepthCm: 74,
+    hasPodzolDusting: false,
+    isFloodplain: true,
+    hasGleying: true,
+    reliefPosition: 'Центральная пойма безымянного ручья (уклон 0.5°)',
+    vegetation: 'Осоково-злаковое луговое разнотравье, кострец',
+    notes:
+      'Грунтовые воды вскрыты шурфом на глубине 96 см. В нижней части профиля наблюдаются ржаво-охристые примазки и сизоватые пятна оглеения.',
+    munsellCode: '10YR 3/1',
+    horizons: [
+      { id: 'h-05-a0', code: 'A0', label: 'Плотная луговая дернина', topCm: 0, bottomCm: 6, colorHex: '#3B3A2C' },
+      { id: 'h-05-a1', code: 'A1', label: 'Аллювиальный гумусовый', topCm: 6, bottomCm: 45, colorHex: '#33302B', munsellCode: '10YR 3/1' },
+      { id: 'h-05-b', code: 'B', label: 'Слоистый аллювий', topCm: 45, bottomCm: 84, colorHex: '#635B4C', munsellCode: '2.5Y 4/2' },
+      { id: 'h-05-g', code: 'G', label: 'Глеевый горизонт', topCm: 84, bottomCm: 120, colorHex: '#5B6765', munsellCode: '5GY 4/1' },
+    ],
+    usleInput: {
+      regionKey: 'tula_cfo',
+      rFactor: 120,
+      slopeDeg: 0.5,
+      slopeLengthM: 45,
+      cFactorKey: 'perennial_grass',
+      cFactor: 0.02,
+      pFactorKey: 'strip_cropping',
+      pFactor: 0.3,
+    },
+    updatedAt: '2026-10-15T15:00:00.000Z',
+    syncStatus: 'local',
+  }),
+];
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  id: 'default',
+  theme: 'light',
+  activePlotId: DEMO_PLOT_ID,
+  aiProvider: 'offline',
+  aiApiKey: '',
+  aiBaseUrl: 'https://openrouter.ai/api/v1',
+  aiModel: 'gemini-2.5-flash',
+  serverUrl: 'http://localhost:5080',
+  researcherName: 'М. А. Морозов, Д. Н. Самсонова',
+  institutionName: 'МОУ «Самарская СОШ» (Куркинский МО)',
+};
+
+let seedingPromise: Promise<void> | null = null;
+
+/**
+ * Ensures Dexie IndexedDB contains default settings and the Samarsky demo plot
+ * with 5 realistic samples on initial cold boot (100% offline-ready).
+ */
+export async function ensureSeedData(): Promise<void> {
+  if (seedingPromise) {
+    return seedingPromise;
+  }
+
+  seedingPromise = (async () => {
+    const [plotCount, existingSettings] = await Promise.all([
+      soilDb.plots.count(),
+      soilDb.settings.get('default'),
+    ]);
+
+    if (plotCount === 0) {
+      await soilDb.transaction('rw', soilDb.plots, soilDb.samples, async () => {
+        await soilDb.plots.put(DEMO_PLOT_SAMARSKY);
+        await soilDb.samples.bulkPut(DEMO_SAMPLES_SAMARSKY);
+      });
+    }
+
+    if (!existingSettings) {
+      await soilDb.settings.put(DEFAULT_SETTINGS);
+    }
+  })();
+
+  return seedingPromise;
+}
+
+export async function restoreSamarskyDemo(): Promise<void> {
+  await soilDb.transaction('rw', soilDb.plots, soilDb.samples, soilDb.settings, async () => {
+    await soilDb.plots.put(DEMO_PLOT_SAMARSKY);
+    await soilDb.samples.where('plotId').equals(DEMO_PLOT_ID).delete();
+    await soilDb.samples.bulkPut(DEMO_SAMPLES_SAMARSKY);
+    await soilDb.settings.update('default', { activePlotId: DEMO_PLOT_ID });
+  });
+}

@@ -1,0 +1,644 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Droplets,
+  MapPin,
+  Pencil,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { StatusBadge } from '@/components/brand/StatusBadge';
+import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
+import { VernierPhScale, describePhLevel } from '@/components/instruments/VernierPhScale';
+import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
+import {
+  EFFERVESCENCE_LABELS,
+  GRANULOMETRY_LABELS,
+  MOISTURE_LABELS,
+  STRUCTURE_LABELS,
+  formatSpecimenHeader,
+  type HorizonLayer,
+  type NavTab,
+  type Plot,
+  type SoilSample,
+} from '@/types/soil';
+
+interface JournalPageProps {
+  plot: Plot | null;
+  samples: SoilSample[];
+  initialSampleId?: string | null;
+  onClearInitialSampleId?: () => void;
+  onEditSample: (sample: SoilSample) => void;
+  onNavigate: (tab: NavTab) => void;
+}
+
+type FilterMode = 'all' | 'ok' | 'warn' | 'danger';
+
+export const JournalPage: React.FC<JournalPageProps> = ({
+  plot,
+  samples,
+  initialSampleId,
+  onClearInitialSampleId,
+  onEditSample,
+  onNavigate,
+}) => {
+  const [filter, setFilter] = useState<FilterMode>('all');
+  const [query, setQuery] = useState('');
+  const [selectedSample, setSelectedSample] = useState<SoilSample | null>(null);
+  const [selectedHorizon, setSelectedHorizon] = useState<HorizonLayer | null>(null);
+
+  useEffect(() => {
+    if (!initialSampleId) return;
+    const target = samples.find((s) => s.id === initialSampleId);
+    if (target) {
+      setSelectedSample(target);
+      setSelectedHorizon(target.horizons[1] ?? target.horizons[0] ?? null);
+      onClearInitialSampleId?.();
+    }
+  }, [initialSampleId, samples, onClearInitialSampleId]);
+
+  const stats = useMemo(() => {
+    if (samples.length === 0) {
+      return { avgPh: '—', avgHumus: '—', avgBonitet: '—', maxErosion: '—' };
+    }
+    const avgPh = (
+      samples.reduce((acc, s) => acc + s.ph, 0) / samples.length
+    ).toFixed(1);
+    const avgHumus = (
+      samples.reduce((acc, s) => acc + s.humusPct, 0) / samples.length
+    ).toFixed(1);
+    const avgBonitet = Math.round(
+      samples.reduce((acc, s) => acc + s.diagnosis.bonitetScore, 0) /
+        samples.length,
+    );
+    const maxErosion = Math.max(
+      ...samples.map((s) => s.usle.soilLossTPerHaYr),
+    ).toFixed(1);
+    return { avgPh, avgHumus, avgBonitet: String(avgBonitet), maxErosion };
+  }, [samples]);
+
+  const filteredSamples = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return samples.filter((s) => {
+      if (filter !== 'all' && s.diagnosis.stampTone !== filter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        s.title.toLowerCase().includes(q) ||
+        s.diagnosis.soilType.toLowerCase().includes(q) ||
+        s.notes.toLowerCase().includes(q) ||
+        String(s.sampleNumber).includes(q)
+      );
+    });
+  }, [samples, filter, query]);
+
+  const openSample = (sample: SoilSample) => {
+    setSelectedSample(sample);
+    setSelectedHorizon(sample.horizons[1] ?? sample.horizons[0] ?? null);
+  };
+
+  const detailDiagnosis = useMemo(() => {
+    if (!selectedSample) return null;
+    return classifySoilDokuchaev({
+      humusPct: selectedSample.humusPct,
+      a1ThicknessCm: selectedSample.a1ThicknessCm,
+      ph: selectedSample.ph,
+      granulometry: selectedSample.granulometry,
+      structure: selectedSample.structure,
+      effervescence: selectedSample.effervescence,
+      carbonatesDepthCm: selectedSample.carbonatesDepthCm,
+      hasPodzolDusting: selectedSample.hasPodzolDusting,
+      isFloodplain: selectedSample.isFloodplain,
+      hasGleying: selectedSample.hasGleying,
+      moistureState: selectedSample.moistureState,
+      usleLossTPerHaYr: selectedSample.usle.soilLossTPerHaYr,
+    });
+  }, [selectedSample]);
+
+  return (
+    <div className="space-y-5">
+      {/* Clean High-Contrast Plot Header */}
+      <section className="atlas-surface p-5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-2xl">
+            <div className="specimen-line">
+              ПОЛЕВОЙ ЖУРНАЛ · {plot?.locationLabel ?? 'ЛОКАЛЬНАЯ БАЗА'}
+            </div>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink-primary sm:text-3xl">
+              {plot?.name ?? 'Участок не выбран'}
+            </h1>
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+              {plot?.description ??
+                'Реестр почвенных разрезов, морфологических признаков и расчётов плодородия.'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('capture')}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-instrument bg-pine px-4 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98]"
+          >
+            <span>Заложить разрез</span>
+            <ArrowUpRight size={16} strokeWidth={2} />
+          </button>
+        </div>
+
+        {/* 4-Column Tabular Summary Grid */}
+        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="atlas-recessed p-3">
+            <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+              ПЛОЩАДЬ / ПРОБ
+            </div>
+            <div className="tabular-mono mt-1 text-xl font-bold text-ink-primary">
+              {plot ? `${plot.areaHa.toFixed(1)}` : '—'}{' '}
+              <span className="text-xs font-medium text-ink-secondary">
+                га · {samples.length} т.
+              </span>
+            </div>
+          </div>
+          <div className="atlas-recessed p-3">
+            <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+              СРЕДНИЙ pH
+            </div>
+            <div className="tabular-mono mt-1 text-xl font-bold text-pine">
+              {stats.avgPh}
+            </div>
+          </div>
+          <div className="atlas-recessed p-3">
+            <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+              ГУМУС (СРЕДН.)
+            </div>
+            <div className="tabular-mono mt-1 text-xl font-bold text-ink-primary">
+              {stats.avgHumus}%
+            </div>
+          </div>
+          <div className="atlas-recessed p-3">
+            <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+              БОНИТЕТ / ПИК СМЫВА
+            </div>
+            <div className="tabular-mono mt-1 text-xl font-bold text-ink-primary">
+              {stats.avgBonitet}
+              <span className="text-xs font-medium text-ink-secondary">
+                /100 · {stats.maxErosion} т/га
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Filter Pills + Search */}
+      <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Фильтр проб">
+          {(
+            [
+              { id: 'all', label: `Все (${samples.length})` },
+              { id: 'ok', label: 'Норма' },
+              { id: 'warn', label: 'Внимание' },
+              { id: 'danger', label: 'Риск эрозии' },
+            ] as const
+          ).map((item) => {
+            const active = filter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setFilter(item.id)}
+                className={`min-h-[40px] rounded-full border px-3.5 text-xs font-medium transition-colors ${
+                  active
+                    ? 'border-ink-primary bg-ink-primary text-paper'
+                    : 'border-hairline bg-card text-ink-secondary hover:border-ink-muted hover:text-ink-primary'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative w-full sm:w-80">
+          <Search
+            size={15}
+            strokeWidth={1.75}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Поиск по почве, №, заметке..."
+            className="min-h-[42px] w-full rounded-instrument border border-hairline bg-card pl-9 pr-3 text-sm text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none"
+          />
+        </div>
+      </section>
+
+      {/* Whole-Card Clickable Specimen Grid */}
+      {filteredSamples.length === 0 ? (
+        <div className="atlas-surface p-8 text-center">
+          <div className="specimen-line">СОВПАДЕНИЙ НЕТ</div>
+          <p className="mt-2 text-lg font-bold text-ink-primary">
+            По данному фильтру пробы не найдены
+          </p>
+          <p className="mt-1 text-sm text-ink-secondary">
+            Сбросьте фильтр или добавьте новую точку разреза.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {filteredSamples.map((sample) => {
+            const totalDepth = Math.max(
+              100,
+              sample.horizons[sample.horizons.length - 1]?.bottomCm ?? 120,
+            );
+            const phInfo = describePhLevel(sample.ph);
+
+            return (
+              <button
+                key={sample.id}
+                type="button"
+                onClick={() => openSample(sample)}
+                className="atlas-surface group flex w-full flex-col justify-between p-4 text-left transition-all hover:border-pine active:scale-[0.99] sm:p-5"
+              >
+                <div className="w-full">
+                  {/* Top Metadata Line */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="specimen-line">
+                      {formatSpecimenHeader(sample)}
+                    </span>
+                    {sample.munsellCode && (
+                      <span className="font-mono text-[10px] font-medium text-ink-secondary">
+                        {sample.munsellCode}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Title + Subtitle */}
+                  <div className="mt-2">
+                    <h2 className="text-xl font-bold leading-snug text-ink-primary group-hover:text-pine transition-colors">
+                      {sample.diagnosis.soilType}
+                    </h2>
+                    <p className="mt-0.5 text-xs font-medium text-ink-secondary">
+                      {sample.title}
+                    </p>
+                  </div>
+
+                  {/* Prominent KPI Row */}
+                  <div className="mt-4 grid grid-cols-3 gap-3">
+                    <div>
+                      <div className="font-mono text-[10px] uppercase text-ink-muted">
+                        pH
+                      </div>
+                      <div
+                        className="tabular-mono mt-0.5 text-2xl font-bold leading-none"
+                        style={{ color: phInfo.color }}
+                      >
+                        {sample.ph.toFixed(1)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="font-mono text-[10px] uppercase text-ink-muted">
+                        гумус
+                      </div>
+                      <div className="tabular-mono mt-0.5 text-2xl font-bold leading-none text-ink-primary">
+                        {sample.humusPct.toFixed(1)}%
+                      </div>
+                    </div>
+                    <div>
+                      <div className="font-mono text-[10px] uppercase text-ink-muted">
+                        смыв USLE
+                      </div>
+                      <div
+                        className={`tabular-mono mt-0.5 text-2xl font-bold leading-none ${
+                          sample.usle.soilLossTPerHaYr >= 12
+                            ? 'text-status-danger'
+                            : sample.usle.soilLossTPerHaYr >= 5
+                              ? 'text-status-warn'
+                              : 'text-ink-primary'
+                        }`}
+                      >
+                        {sample.usle.soilLossTPerHaYr.toFixed(1)}
+                        <span className="ml-0.5 text-[11px] font-normal text-ink-muted">
+                          т/га
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Status Pill + Vivid CTA Pill ("Открыть →") */}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
+                    <StatusBadge
+                      label={sample.diagnosis.stampLabel}
+                      tone={sample.diagnosis.stampTone}
+                    />
+                    <span className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[6px] bg-pine px-3.5 py-1.5 text-xs font-bold text-ink-onPine transition-transform group-hover:translate-x-0.5">
+                      <span>Открыть</span>
+                      <ArrowRight size={14} strokeWidth={2.25} />
+                    </span>
+                  </div>
+                </div>
+
+                {/* Geometric Horizon Strip */}
+                <div className="mt-4 w-full rounded-instrument border border-hairline bg-recessed p-2.5">
+                  <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-ink-muted">
+                    <span>ГОРИЗОНТЫ · {GRANULOMETRY_LABELS[sample.granulometry]}</span>
+                    <span>0–{totalDepth} СМ</span>
+                  </div>
+                  <div className="flex h-3 w-full overflow-hidden rounded-[3px] border border-hairline/70">
+                    {sample.horizons.map((h) => {
+                      const pct = Math.max(
+                        4,
+                        ((h.bottomCm - h.topCm) / totalDepth) * 100,
+                      );
+                      return (
+                        <div
+                          key={h.id}
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: h.colorHex,
+                          }}
+                          className="h-full border-r border-black/20 last:border-r-0"
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Specimen Detail Sheet with Live SoilProfileCutaway & VernierPhScale */}
+      <AnimatePresence>
+        {selectedSample && (
+          <div className="fixed inset-0 z-50 flex justify-end bg-black/55">
+            <div
+              className="flex-1"
+              onClick={() => setSelectedSample(null)}
+              aria-hidden="true"
+            />
+            <motion.aside
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 36 }}
+              className="flex h-full w-full max-w-2xl flex-col border-l border-hairline bg-paper"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Разрез №${selectedSample.sampleNumber}`}
+            >
+              <div className="flex items-start justify-between border-b border-hairline bg-card px-5 py-4">
+                <div>
+                  <div className="specimen-line">
+                    {formatSpecimenHeader(selectedSample)}
+                  </div>
+                  <h2 className="mt-1 text-2xl font-bold text-ink-primary">
+                    {selectedSample.diagnosis.soilType}
+                  </h2>
+                  <p className="text-xs font-medium text-ink-secondary">
+                    {selectedSample.title}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSample(null)}
+                  className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-instrument border border-hairline bg-paper text-ink-secondary hover:border-pine hover:text-ink-primary"
+                  aria-label="Закрыть карточку"
+                >
+                  <X size={18} strokeWidth={1.75} />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-5 overflow-y-auto p-5">
+                {/* Split Hardware View: Cutaway Profile (left) + KPI Stack (right) */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+                  <div className="atlas-surface p-3.5 sm:col-span-7">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                        ВЕРТИКАЛЬНЫЙ РАЗРЕЗ (КЛИК ПО СЛОЮ)
+                      </span>
+                      {selectedHorizon && (
+                        <span className="font-mono text-[10px] font-semibold text-pine">
+                          {selectedHorizon.code}: {selectedHorizon.topCm}–
+                          {selectedHorizon.bottomCm} см
+                        </span>
+                      )}
+                    </div>
+                    <SoilProfileCutaway
+                      horizons={selectedSample.horizons}
+                      selectedHorizonId={selectedHorizon?.id}
+                      onSelectHorizon={setSelectedHorizon}
+                    />
+                    {selectedHorizon && (
+                      <div className="mt-2 rounded-instrument border border-hairline bg-recessed px-3 py-2 text-xs text-ink-secondary">
+                        <strong className="font-mono text-ink-primary">
+                          {selectedHorizon.code}
+                        </strong>{' '}
+                        · {selectedHorizon.label} ({selectedHorizon.topCm}–
+                        {selectedHorizon.bottomCm} см
+                        {selectedHorizon.munsellCode
+                          ? `, Munsell ${selectedHorizon.munsellCode}`
+                          : ''}
+                        )
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right KPI Metric Stack */}
+                  <div className="flex flex-col gap-3 sm:col-span-5">
+                    <div className="atlas-surface p-4">
+                      <div className="font-mono text-[10px] uppercase text-ink-muted">
+                        КИСЛОТНОСТЬ pH
+                      </div>
+                      <div
+                        className="tabular-mono mt-1 text-3xl font-bold"
+                        style={{ color: describePhLevel(selectedSample.ph).color }}
+                      >
+                        {selectedSample.ph.toFixed(1)}
+                      </div>
+                      <div className="mt-0.5 text-xs text-ink-secondary">
+                        {describePhLevel(selectedSample.ph).label}
+                      </div>
+                    </div>
+
+                    <div className="atlas-surface p-4">
+                      <div className="font-mono text-[10px] uppercase text-ink-muted">
+                        ГУМУС / МОЩНОСТЬ A₁
+                      </div>
+                      <div className="tabular-mono mt-1 text-3xl font-bold text-ink-primary">
+                        {selectedSample.humusPct.toFixed(1)}%
+                      </div>
+                      <div className="mt-0.5 font-mono text-xs text-ink-secondary">
+                        A₁ = {selectedSample.a1ThicknessCm} см · Бонитет{' '}
+                        {selectedSample.diagnosis.bonitetScore}/100
+                      </div>
+                    </div>
+
+                    <div className="atlas-surface p-4">
+                      <div className="font-mono text-[10px] uppercase text-ink-muted">
+                        ЭРОЗИЯ (USLE)
+                      </div>
+                      <div
+                        className={`tabular-mono mt-1 text-3xl font-bold ${
+                          selectedSample.usle.soilLossTPerHaYr >= 12
+                            ? 'text-status-danger'
+                            : selectedSample.usle.soilLossTPerHaYr >= 5
+                              ? 'text-status-warn'
+                              : 'text-ink-primary'
+                        }`}
+                      >
+                        {selectedSample.usle.soilLossTPerHaYr.toFixed(1)}{' '}
+                        <span className="text-sm font-normal text-ink-muted">
+                          т/га
+                        </span>
+                      </div>
+                      <div className="mt-1">
+                        <StatusBadge
+                          label={selectedSample.diagnosis.stampLabel}
+                          tone={selectedSample.diagnosis.stampTone}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Read-Only Vernier Scale Visual */}
+                <VernierPhScale value={selectedSample.ph} readOnly />
+
+                {/* Dokuchaev Genetic Diagnostic Criteria */}
+                {detailDiagnosis && (
+                  <div className="atlas-surface p-4">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                      КЛАССИФИКАЦИЯ ПО В. В. ДОКУЧАЕВУ
+                    </div>
+                    <p className="mt-1.5 text-sm leading-relaxed text-ink-primary">
+                      {detailDiagnosis.summary}
+                    </p>
+                    <ul className="mt-2.5 space-y-1 text-xs text-ink-secondary">
+                      {detailDiagnosis.matchedCriteria.map((c) => (
+                        <li key={c} className="flex items-start gap-2">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-pine" />
+                          <span>{c}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Morphological Details */}
+                <div className="atlas-surface overflow-hidden">
+                  <div className="border-b border-hairline px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                    МОРФОЛОГИЧЕСКИЕ СВОЙСТВА
+                  </div>
+                  <dl className="grid grid-cols-2 divide-y divide-hairline text-xs sm:text-sm">
+                    <div className="p-3.5">
+                      <dt className="font-mono text-[10px] text-ink-muted">
+                        ГРАНУЛОМЕТРИЯ (КАЧИНСКИЙ)
+                      </dt>
+                      <dd className="mt-0.5 font-semibold text-ink-primary">
+                        {GRANULOMETRY_LABELS[selectedSample.granulometry]}
+                      </dd>
+                    </div>
+                    <div className="border-l border-hairline p-3.5">
+                      <dt className="font-mono text-[10px] text-ink-muted">
+                        СТРУКТУРА
+                      </dt>
+                      <dd className="mt-0.5 font-semibold text-ink-primary">
+                        {STRUCTURE_LABELS[selectedSample.structure]}
+                      </dd>
+                    </div>
+                    <div className="p-3.5">
+                      <dt className="font-mono text-[10px] text-ink-muted">
+                        ВЛАЖНОСТЬ
+                      </dt>
+                      <dd className="mt-0.5 flex items-center gap-1.5 font-semibold text-ink-primary">
+                        <Droplets size={13} strokeWidth={1.75} className="text-pine" />
+                        <span>
+                          {MOISTURE_LABELS[selectedSample.moistureState]} (
+                          {selectedSample.moisturePct}%)
+                        </span>
+                      </dd>
+                    </div>
+                    <div className="border-l border-hairline p-3.5">
+                      <dt className="font-mono text-[10px] text-ink-muted">
+                        ВСКИПАНИЕ (10% HCl)
+                      </dt>
+                      <dd className="mt-0.5 font-semibold text-ink-primary">
+                        {EFFERVESCENCE_LABELS[selectedSample.effervescence]}
+                        {selectedSample.carbonatesDepthCm
+                          ? ` (${selectedSample.carbonatesDepthCm} см)`
+                          : ''}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                {/* Notes */}
+                <div className="atlas-recessed space-y-2 p-4 text-xs leading-relaxed text-ink-secondary">
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                    <MapPin size={12} strokeWidth={1.75} />
+                    <span>{selectedSample.reliefPosition}</span>
+                  </div>
+                  <div>
+                    <strong className="text-ink-primary">Растительность:</strong>{' '}
+                    {selectedSample.vegetation}
+                  </div>
+                  <div>
+                    <strong className="text-ink-primary">Описание:</strong>{' '}
+                    {selectedSample.notes}
+                  </div>
+                </div>
+
+                {selectedSample.photoDataUrl && (
+                  <img
+                    src={selectedSample.photoDataUrl}
+                    alt={selectedSample.title}
+                    className="h-44 w-full rounded-instrument border border-hairline object-cover"
+                  />
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-card px-5 py-3">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedSample;
+                      setSelectedSample(null);
+                      onEditSample(target);
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-primary hover:border-pine"
+                  >
+                    <Pencil size={14} strokeWidth={1.75} />
+                    <span>Редактировать</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedSample(null);
+                      onNavigate('instruments');
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-primary hover:border-pine"
+                  >
+                    <Sparkles size={14} strokeWidth={1.75} className="text-pine" />
+                    <span>В приборах</span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSample(null)}
+                  className="min-h-[42px] rounded-instrument bg-pine px-5 text-xs font-semibold text-ink-onPine"
+                >
+                  Готово
+                </button>
+              </div>
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};

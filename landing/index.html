@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0C0D0C" />
+    <title>Почвовед (SoilAtlas) — Полевой мониторинг плодородия почв</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0C0D0C;
+        --card: #151716;
+        --recessed: #1D201E;
+        --border: #282B29;
+        --ink: #F4F5F4;
+        --muted: #9CA39F;
+        --dim: #727975;
+        --green: #22C55E;
+        --on-green: #08110B;
+        --warn: #FBBF24;
+        --danger: #F87171;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'Golos Text', system-ui, -apple-system, sans-serif;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+      .mono {
+        font-family: 'JetBrains Mono', ui-monospace, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      .container {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+      header {
+        border-bottom: 1px solid var(--border);
+        background: rgba(12, 13, 12, 0.92);
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        backdrop-filter: blur(10px);
+      }
+      .nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 64px;
+        gap: 16px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--ink);
+        font-weight: 700;
+        font-size: 18px;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--green);
+      }
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+        border: 1px solid var(--border);
+        cursor: pointer;
+        transition: border-color 0.15s, transform 0.12s;
+      }
+      .btn:active { transform: scale(0.98); }
+      .btn-primary {
+        background: var(--green);
+        border-color: var(--green);
+        color: var(--on-green);
+      }
+      .btn-secondary {
+        background: var(--card);
+        color: var(--ink);
+      }
+      .btn-secondary:hover { border-color: var(--green); }
+      .hero {
+        padding: 56px 0 48px;
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 32px;
+        align-items: center;
+      }
+      @media (max-width: 860px) {
+        .hero { grid-template-columns: 1fr; padding: 36px 0; }
+      }
+      .kicker {
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--green);
+        margin-bottom: 12px;
+      }
+      h1 {
+        font-size: clamp(32px, 5vw, 50px);
+        line-height: 1.08;
+        letter-spacing: -0.025em;
+        margin-bottom: 16px;
+      }
+      .lead {
+        color: var(--muted);
+        font-size: 16px;
+        max-width: 560px;
+        margin-bottom: 26px;
+      }
+      .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 20px;
+      }
+      .demo-switcher {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 14px;
+        flex-wrap: wrap;
+      }
+      .chip {
+        background: var(--recessed);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        border-radius: 5px;
+        padding: 6px 10px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .chip.active {
+        background: var(--green);
+        border-color: var(--green);
+        color: var(--on-green);
+        font-weight: 700;
+      }
+      .demo-grid {
+        display: grid;
+        grid-template-columns: 1fr 130px;
+        gap: 16px;
+        align-items: center;
+      }
+      .kpi-box {
+        background: var(--recessed);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+      }
+      .kpi-label { font-size: 10px; color: var(--dim); text-transform: uppercase; }
+      .kpi-val { font-size: 20px; font-weight: 700; margin-top: 2px; }
+      section.block {
+        padding: 48px 0;
+        border-top: 1px solid var(--border);
+      }
+      .section-title {
+        font-size: 26px;
+        letter-spacing: -0.02em;
+        margin-bottom: 24px;
+      }
+      .bento {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+      @media (max-width: 860px) {
+        .bento { grid-template-columns: 1fr; }
+      }
+      .bento h3 { font-size: 16px; margin: 8px 0 6px; }
+      .bento p { font-size: 13px; color: var(--muted); }
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+      }
+      @media (max-width: 860px) {
+        .steps { grid-template-columns: 1fr 1fr; }
+      }
+      @media (max-width: 520px) {
+        .steps { grid-template-columns: 1fr; }
+      }
+      .step-num { color: var(--green); font-size: 12px; font-weight: 700; }
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 36px 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="container nav">
+        <a href="#" class="brand">
+          <svg width="28" height="28" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="32" height="32" rx="7" fill="#1D201E" stroke="#282B29" stroke-width="1.5" />
+            <line x1="9" y1="12" x2="27" y2="12" stroke="#22C55E" stroke-width="2.2" stroke-linecap="round" />
+            <line x1="9" y1="18" x2="27" y2="18" stroke="#F4F5F4" stroke-width="2.2" stroke-linecap="round" />
+            <line x1="9" y1="24" x2="21" y2="24" stroke="#727975" stroke-width="2.2" stroke-linecap="round" />
+            <circle cx="26" cy="24" r="2.2" fill="#22C55E" />
+          </svg>
+          <span>Почвовед</span>
+          <span class="dot"></span>
+        </a>
+        <div class="nav-links">
+          <a href="./app/" class="btn btn-secondary">Веб-версия</a>
+          <a href="https://github.com/carlush/SoilAtlas/releases/latest" class="btn btn-primary">Скачать APK</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="hero">
+        <div>
+          <div class="kicker mono">SOILATLAS · ANDROID APK + LOCAL-FIRST PWA</div>
+          <h1>От почвенного разреза до агрохимического паспорта</h1>
+          <p class="lead">
+            Полевая информационная система для мониторинга плодородия почв:
+            классификация по В. В. Докучаеву, определение цвета Манселла по фото,
+            оценка водной эрозии USLE с живым уклономером, расчёт туков NPK и экспорт
+            4-листового Excel-паспорта — полностью автономно в поле без интернета.
+          </p>
+          <div class="hero-actions">
+            <a
+              href="https://github.com/carlush/SoilAtlas/releases/latest"
+              class="btn btn-primary"
+            >
+              Скачать APK (Android)
+            </a>
+            <a href="./app/" class="btn btn-secondary">
+              Открыть веб-версию →
+            </a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="kicker mono" style="margin-bottom:8px;">ЖИВОЙ ПРОФИЛЬ · П. САМАРСКИЙ</div>
+          <div class="demo-switcher" id="demo-tabs">
+            <button type="button" class="chip active" data-idx="0">№01 Плато</button>
+            <button type="button" class="chip" data-idx="1">№02 Склон 7.5°</button>
+            <button type="button" class="chip" data-idx="2">№03 Сад (pH 4.9)</button>
+          </div>
+          <div class="demo-grid">
+            <svg id="cutaway-svg" viewBox="0 0 210 250" width="100%" aria-label="Схема почвенного профиля"></svg>
+            <div>
+              <div class="kpi-box">
+                <div class="kpi-label mono">Почва</div>
+                <div id="kpi-type" style="font-size:13px;font-weight:700;margin-top:3px;">Чернозём выщелоченный</div>
+              </div>
+              <div class="kpi-box">
+                <div class="kpi-label mono">pH (KCl)</div>
+                <div id="kpi-ph" class="kpi-val mono" style="color:var(--green);">6.2</div>
+              </div>
+              <div class="kpi-box">
+                <div class="kpi-label mono">Гумус / USLE</div>
+                <div id="kpi-humus" class="kpi-val mono" style="font-size:15px;">6.8% · 0.9 т/га</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section class="block">
+        <div class="kicker mono">АРХИТЕКТУРА ИНСТРУМЕНТОВ</div>
+        <h2 class="section-title">Шесть модулей для поля и камеральной обработки</h2>
+        <div class="bento">
+          <div class="card">
+            <span class="mono" style="font-size:11px;color:var(--green);">01 / LOCAL-FIRST</span>
+            <h3>Полевой дневник без связи</h3>
+            <p>База IndexedDB (Dexie.js) + GPS-привязка разрезов и конструктор горизонтов A₀–C работают в чистом поле без интернета.</p>
+          </div>
+          <div class="card">
+            <span class="mono" style="font-size:11px;color:var(--green);">02 / CIELAB + AI</span>
+            <h3>Видоискатель Манселла</h3>
+            <p>Офлайн-распознавание цвета почвы по 30 эталонам Munsell (Canvas CIELAB) и поддержка Vision AI (Gemini / OpenRouter).</p>
+          </div>
+          <div class="card">
+            <span class="mono" style="font-size:11px;color:var(--green);">03 / ДОКУЧАЕВ</span>
+            <h3>Генетический определитель</h3>
+            <p>Детерминированная диагностика 8 типов почв и интегральный балл бонитета (0–100) по гумусу, A₁, pH и гранулометрии Качинского.</p>
+          </div>
+          <div class="card">
+            <span class="mono" style="font-size:11px;color:var(--green);">04 / USLE + ГИРОСКОП</span>
+            <h3>Уклономер и смыв почвы</h3>
+            <p>Круговой прибор 0°–45° с подключением датчиков смартфона и расчётом годовой эрозии A = R · K · LS · C · P.</p>
+          </div>
+          <div class="card">
+            <span class="mono" style="font-size:11px;color:var(--green);">05 / АГРОХИМИЯ</span>
+            <h3>Калькулятор туков и извести</h3>
+            <p>Пересчёт N, P₂O₅, K₂O в физический вес селитры, суперфосфата, хлористого калия, нитроаммофоски и доломитовой муки.</p>
+          </div>
+          <div class="card">
+            <span class="mono" style="font-size:11px;color:var(--green);">06 / ПАСПОРТ</span>
+            <h3>Карта Leaflet, Excel и PDF</h3>
+            <p>Спутниковая и топо-карта со слоями бонитета/pH/USLE, графики Recharts, выгрузка 4-листового .xlsx и печатный отчёт.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="block">
+        <div class="kicker mono">МЕТОДИКА РАБОТЫ В ПОЛЕ</div>
+        <h2 class="section-title">Четыре шага от прикопки до отчёта</h2>
+        <div class="steps">
+          <div class="card">
+            <div class="step-num mono">ШАГ 01</div>
+            <h3 style="margin:6px 0;font-size:15px;">Точка и фото</h3>
+            <p style="font-size:13px;color:var(--muted);">Фиксация GPS-координат, съёмка разреза через видоискатель и подбор цвета Munsell.</p>
+          </div>
+          <div class="card">
+            <div class="step-num mono">ШАГ 02</div>
+            <h3 style="margin:6px 0;font-size:15px;">Пробы и приборы</h3>
+            <p style="font-size:13px;color:var(--muted);">Измерение pH шкалой-нониусом, тест шнура по Качинскому и замер уклона клинометром.</p>
+          </div>
+          <div class="card">
+            <div class="step-num mono">ШАГ 03</div>
+            <h3 style="margin:6px 0;font-size:15px;">Диагноз и риски</h3>
+            <p style="font-size:13px;color:var(--muted);">Расчёт бонитета, потерь почвы USLE, норм удобрений и заключение «Цифрового почвоведа».</p>
+          </div>
+          <div class="card">
+            <div class="step-num mono">ШАГ 04</div>
+            <h3 style="margin:6px 0;font-size:15px;">Паспорт полигона</h3>
+            <p style="font-size:13px;color:var(--muted);">Выгрузка 4-листового Excel, печать PDF-паспорта и синхронизация с сервером .NET 8.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="block">
+        <div class="kicker mono">НАУЧНАЯ БАЗА И АВТОРЫ ПРОЕКТА</div>
+        <div class="card" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px;align-items:center;">
+          <div>
+            <h2 style="font-size:22px;margin-bottom:8px;">МОУ «Самарская СОШ»</h2>
+            <p style="color:var(--muted);font-size:14px;">
+              Тульская область, Куркинский муниципальный округ, п. Самарский
+            </p>
+            <p style="margin-top:10px;font-size:14px;">
+              Авторы: <strong>М. А. Морозов</strong>, <strong>Д. Н. Самсонова</strong> ·
+              Руководитель: <strong>К. А. Дудина</strong>
+            </p>
+          </div>
+          <a
+            href="https://github.com/carlush/SoilAtlas"
+            class="btn btn-secondary"
+          >
+            Исходный код на GitHub →
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;">
+        <span>Почвовед (SoilAtlas) · Полевой мониторинг плодородия почв</span>
+        <span class="mono">React 18 · Capacitor Android · ASP.NET Core 8 · SQLite</span>
+      </div>
+    </footer>
+
+    <script>
+      const profiles = [
+        {
+          type: 'Чернозём выщелоченный',
+          ph: '6.2',
+          phColor: '#22C55E',
+          humus: '6.8% · 0.9 т/га',
+          layers: [
+            { code: 'A0', h: 12, color: '#4E4436' },
+            { code: 'A1', h: 98, color: '#2C2722' },
+            { code: 'B', h: 64, color: '#6E553B' },
+            { code: 'C', h: 56, color: '#B1966C' }
+          ]
+        },
+        {
+          type: 'Тёмно-серая лесная',
+          ph: '5.9',
+          phColor: '#FBBF24',
+          humus: '4.4% · 62.6 т/га',
+          layers: [
+            { code: 'A1', h: 58, color: '#494137' },
+            { code: 'B', h: 86, color: '#7A5B3C' },
+            { code: 'C', h: 86, color: '#A58B65' }
+          ]
+        },
+        {
+          type: 'Чернозём оподзоленный',
+          ph: '4.9',
+          phColor: '#F87171',
+          humus: '5.1% · 0.1 т/га',
+          layers: [
+            { code: 'A0', h: 12, color: '#433C2E' },
+            { code: 'A1', h: 68, color: '#3B342D' },
+            { code: 'A2', h: 24, color: '#948C7E' },
+            { code: 'B', h: 76, color: '#735338' },
+            { code: 'C', h: 50, color: '#9F8660' }
+          ]
+        }
+      ];
+
+      function renderProfile(idx) {
+        const p = profiles[idx];
+        document.getElementById('kpi-type').textContent = p.type;
+        const phEl = document.getElementById('kpi-ph');
+        phEl.textContent = p.ph;
+        phEl.style.color = p.phColor;
+        document.getElementById('kpi-humus').textContent = p.humus;
+
+        const svg = document.getElementById('cutaway-svg');
+        let y = 10;
+        let parts = `<line x1="28" y1="10" x2="28" y2="240" stroke="#282B29" stroke-width="1"/>`;
+        for (let cm = 0; cm <= 120; cm += 30) {
+          const ty = 10 + (cm / 120) * 230;
+          parts += `<line x1="22" y1="${ty}" x2="28" y2="${ty}" stroke="#727975" stroke-width="1"/>`;
+          parts += `<text x="19" y="${ty + 3}" text-anchor="end" fill="#727975" font-size="9" font-family="JetBrains Mono, monospace">${cm}</text>`;
+        }
+        p.layers.forEach((l) => {
+          parts += `<rect x="34" y="${y}" width="166" height="${l.h}" fill="${l.color}" stroke="#0C0D0C" stroke-width="1"/>`;
+          parts += `<text x="46" y="${y + l.h / 2 + 4}" fill="#F4F5F4" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">${l.code}</text>`;
+          y += l.h;
+        });
+        svg.innerHTML = parts;
+      }
+
+      document.getElementById('demo-tabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-idx]');
+        if (!btn) return;
+        document.querySelectorAll('#demo-tabs .chip').forEach((c) => c.classList.remove('active'));
+        btn.classList.add('active');
+        renderProfile(Number(btn.dataset.idx));
+      });
+      renderProfile(0);
+    </script>
+  </body>
+</html>

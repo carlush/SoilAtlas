@@ -1,0 +1,37 @@
+# Dependencies & Build Artifacts
+node_modules/
+app/node_modules/
+app/dist/
+app/dev-dist/
+landing/dist/
+landing/node_modules/
+
+# Capacitor Native Builds (generated during CI or local Android sync)
+app/android/app/build/
+app/android/.gradle/
+app/android/build/
+*.apk
+*.aab
+*.keystore
+
+# .NET Server Build & Local SQLite DB
+server/bin/
+server/obj/
+server/*.db
+server/*.db-shm
+server/*.db-wal
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+appsettings.Development.json
+
+# IDE & OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.tsbuildinfo

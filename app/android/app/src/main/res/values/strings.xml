@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Почвовед</string>
+    <string name="title_activity_main">Почвовед</string>
+    <string name="package_name">ru.samarskaya.soilatlas</string>
+    <string name="custom_url_scheme">ru.samarskaya.soilatlas</string>
+</resources>

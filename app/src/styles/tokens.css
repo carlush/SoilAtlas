@@ -1,0 +1,75 @@
+/* Почвовед (SoilAtlas) — High-Contrast Technical Minimalism Tokens */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --bg-paper: #F8F8F6;
+  --bg-card: #FFFFFF;
+  --bg-recessed: #EFEFED;
+
+  --ink-primary: #111211;
+  --ink-secondary: #4D5350;
+  --ink-muted: #78807C;
+  --ink-on-pine: #FFFFFF;
+
+  --border-hairline: #E4E4E0;
+
+  --accent-pine: #16A34A;
+  --accent-terracotta: #EF4444;
+  --accent-ochre: #F59E0B;
+
+  --status-ok: #16A34A;
+  --status-ok-bg: rgba(34, 197, 94, 0.14);
+  --status-warn: #D97706;
+  --status-warn-bg: rgba(245, 158, 11, 0.16);
+  --status-danger: #DC2626;
+  --status-danger-bg: rgba(239, 68, 68, 0.14);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-paper: #0C0D0C;
+  --bg-card: #151716;
+  --bg-recessed: #1D201E;
+
+  --ink-primary: #F4F5F4;
+  --ink-secondary: #9CA39F;
+  --ink-muted: #727975;
+  --ink-on-pine: #08110B;
+
+  --border-hairline: #282B29;
+
+  --accent-pine: #22C55E;
+  --accent-terracotta: #F87171;
+  --accent-ochre: #FBBF24;
+
+  --status-ok: #34D399;
+  --status-ok-bg: rgba(34, 197, 94, 0.16);
+  --status-warn: #FBBF24;
+  --status-warn-bg: rgba(245, 158, 11, 0.18);
+  --status-danger: #F87171;
+  --status-danger-bg: rgba(239, 68, 68, 0.18);
+}
+
+@media print {
+  :root,
+  [data-theme='dark'] {
+    color-scheme: light;
+    --bg-paper: #FFFFFF;
+    --bg-card: #FFFFFF;
+    --bg-recessed: #F4F4F2;
+    --ink-primary: #111211;
+    --ink-secondary: #4D5350;
+    --ink-muted: #78807C;
+    --ink-on-pine: #FFFFFF;
+    --border-hairline: #D4D4D0;
+    --accent-pine: #16A34A;
+    --accent-terracotta: #DC2626;
+    --accent-ochre: #D97706;
+  }
+}

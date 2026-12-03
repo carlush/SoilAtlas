@@ -1,0 +1,878 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  BarChart3,
+  Download,
+  FileSpreadsheet,
+  Printer,
+  RefreshCw,
+  RotateCcw,
+  Send,
+  Settings,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import { StatusBadge } from '@/components/brand/StatusBadge';
+import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
+import { soilDb } from '@/db/soilDb';
+import {
+  generateOfflinePlotSummary,
+  generateOfflineSampleReport,
+} from '@/science/offlineAgroExpert';
+import { askDigitalSoilScientist } from '@/services/agroChatAi';
+import { exportAgrochemicalPassportExcel } from '@/services/excelExport';
+import { syncWithServer } from '@/services/syncClient';
+import {
+  GRANULOMETRY_LABELS,
+  type AiReportRecord,
+  type AppSettings,
+  type Plot,
+  type SoilSample,
+} from '@/types/soil';
+
+interface PassportPageProps {
+  plot: Plot | null;
+  samples: SoilSample[];
+  settings: AppSettings | undefined;
+  onResetDemo: () => Promise<void>;
+}
+
+type PassportSubTab = 'analytics' | 'ai' | 'settings';
+
+const QUICK_QUESTIONS = [
+  'Что делать с кислотностью на участке?',
+  'Как остановить смыв на склоне?',
+  'Какой севооборот и сидераты выбрать?',
+];
+
+export const PassportPage: React.FC<PassportPageProps> = ({
+  plot,
+  samples,
+  settings,
+  onResetDemo,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [subTab, setSubTab] = useState<PassportSubTab>('analytics');
+  const [selectedSampleId, setSelectedSampleId] = useState<string>(
+    samples[0]?.id ?? '',
+  );
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // AI Chat State
+  const [question, setQuestion] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+
+  // Settings Local Draft
+  const [aiProvider, setAiProvider] = useState<AppSettings['aiProvider']>(
+    settings?.aiProvider ?? 'offline',
+  );
+  const [aiApiKey, setAiApiKey] = useState(settings?.aiApiKey ?? '');
+  const [aiBaseUrl, setAiBaseUrl] = useState(
+    settings?.aiBaseUrl ?? 'https://openrouter.ai/api/v1',
+  );
+  const [aiModel, setAiModel] = useState(settings?.aiModel ?? 'gemini-2.5-flash');
+  const [serverUrl, setServerUrl] = useState(
+    settings?.serverUrl ?? 'http://localhost:5080',
+  );
+  const [researcherName, setResearcherName] = useState(
+    settings?.researcherName ?? 'М. А. Морозов, Д. Н. Самсонова',
+  );
+  const [institutionName, setInstitutionName] = useState(
+    settings?.institutionName ?? 'МОУ «Самарская СОШ» (Куркинский МО)',
+  );
+  const [syncing, setSyncing] = useState(false);
+
+  const aiHistory = useLiveQuery(
+    () =>
+      plot
+        ? soilDb.aiReports
+            .where('plotId')
+            .equals(plot.id)
+            .reverse()
+            .sortBy('createdAt')
+        : Promise.resolve([] as AiReportRecord[]),
+    [plot?.id],
+    [] as AiReportRecord[],
+  );
+
+  const selectedSample =
+    samples.find((s) => s.id === selectedSampleId) ?? samples[0] ?? null;
+
+  const avgBonitet =
+    samples.length > 0
+      ? Math.round(
+          samples.reduce((sum, s) => sum + s.diagnosis.bonitetScore, 0) /
+            samples.length,
+        )
+      : 0;
+
+  const chartData = useMemo(
+    () =>
+      samples.map((s) => ({
+        name: `№${String(s.sampleNumber).padStart(2, '0')}`,
+        ph: s.ph,
+        humus: s.humusPct,
+        bonitet: s.diagnosis.bonitetScore,
+        usle: s.usle.soilLossTPerHaYr,
+      })),
+    [samples],
+  );
+
+  const plotSummaryReport = useMemo(
+    () => generateOfflinePlotSummary(plot, samples),
+    [plot, samples],
+  );
+
+  const sampleOfflineReport = useMemo(
+    () => (selectedSample ? generateOfflineSampleReport(selectedSample) : null),
+    [selectedSample],
+  );
+
+  const handleExportExcel = () => {
+    if (!plot) return;
+    exportAgrochemicalPassportExcel(plot, samples, settings);
+    setNotice('Выгружен 4-листовой файл Excel (.xlsx).');
+  };
+
+  const handlePrintPassport = () => {
+    window.print();
+  };
+
+  const handleAskQuestion = async (promptText?: string) => {
+    const q = (promptText ?? question).trim();
+    if (!q || !plot) return;
+    setChatLoading(true);
+    try {
+      const reply = await askDigitalSoilScientist(q, plot, selectedSample, settings);
+      await soilDb.aiReports.put({
+        id: `ai-${Date.now()}`,
+        plotId: plot.id,
+        sampleId: selectedSample?.id,
+        engine: reply.engine,
+        prompt: q,
+        response: reply.text,
+        createdAt: new Date().toISOString(),
+      });
+      if (!promptText) setQuestion('');
+    } finally {
+      setChatLoading(false);
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await soilDb.settings.update('default', {
+      aiProvider,
+      aiApiKey: aiApiKey.trim(),
+      aiBaseUrl: aiBaseUrl.trim(),
+      aiModel: aiModel.trim(),
+      serverUrl: serverUrl.trim(),
+      researcherName: researcherName.trim(),
+      institutionName: institutionName.trim(),
+    });
+    setNotice('Настройки сохранены в локальной базе.');
+  };
+
+  const handleServerSync = async () => {
+    setSyncing(true);
+    try {
+      const res = await syncWithServer(serverUrl);
+      setNotice(
+        `Синхронизировано с сервером: отправлено проб ${res.pushedSamples}, получено ${res.pulledSamples}.`,
+      );
+    } catch (err) {
+      setNotice(
+        err instanceof Error
+          ? `${err.message}. Приложение продолжает работать автономно.`
+          : 'Сервер недоступен.',
+      );
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleExportJson = async () => {
+    const [allPlots, allSamples] = await Promise.all([
+      soilDb.plots.toArray(),
+      soilDb.samples.toArray(),
+    ]);
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      schema: 'soilatlas-archive-v1',
+      plots: allPlots,
+      samples: allSamples,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `soilatlas_archive_${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setNotice('Локальный JSON-архив выгружен.');
+  };
+
+  const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as { plots?: Plot[]; samples?: SoilSample[] };
+      if (!Array.isArray(parsed.plots) || !Array.isArray(parsed.samples)) {
+        setNotice('Неверный формат файла архива.');
+        return;
+      }
+      await soilDb.transaction('rw', soilDb.plots, soilDb.samples, async () => {
+        if (parsed.plots && parsed.plots.length > 0) {
+          await soilDb.plots.bulkPut(parsed.plots);
+        }
+        if (parsed.samples && parsed.samples.length > 0) {
+          await soilDb.samples.bulkPut(parsed.samples);
+        }
+      });
+      setNotice(
+        `Импортировано участков: ${parsed.plots.length}, проб: ${parsed.samples.length}.`,
+      );
+    } catch {
+      setNotice('Ошибка чтения JSON-файла.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleResetDemo = async () => {
+    await onResetDemo();
+    setNotice('Эталонный полигон п. Самарский (5 проб) восстановлен.');
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Screen Header (Hidden on Print) */}
+      <section className="atlas-surface p-5 sm:p-6 no-print">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div className="specimen-line">КАМЕРАЛЬНЫЙ РЕЖИМ И ЭКСПОРТ</div>
+            <h1 className="mt-1 text-2xl font-bold text-ink-primary sm:text-3xl">
+              {plot?.name ?? 'Агрохимический паспорт'}
+            </h1>
+            <p className="mt-1 text-xs text-ink-secondary">
+              {settings?.researcherName ?? 'М. А. Морозов, Д. Н. Самсонова'} ·{' '}
+              {settings?.institutionName ?? 'МОУ «Самарская СОШ»'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge
+              label={`Бонитет ${avgBonitet}/100`}
+              tone={avgBonitet >= 75 ? 'ok' : avgBonitet >= 60 ? 'warn' : 'danger'}
+            />
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={!plot || samples.length === 0}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-instrument bg-pine px-3.5 text-xs font-semibold text-ink-onPine disabled:opacity-40"
+            >
+              <FileSpreadsheet size={15} strokeWidth={1.75} />
+              <span>Excel (.xlsx)</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintPassport}
+              disabled={!plot || samples.length === 0}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-instrument border border-hairline bg-recessed px-3.5 text-xs font-semibold text-ink-primary hover:border-pine disabled:opacity-40"
+            >
+              <Printer size={15} strokeWidth={1.75} />
+              <span>Печать / PDF</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Sub-Tabs */}
+        <div className="mt-4 flex flex-wrap gap-1.5 border-t border-hairline pt-3">
+          {(
+            [
+              { id: 'analytics', label: 'Аналитика и Графики', icon: BarChart3 },
+              { id: 'ai', label: 'Цифровой почвовед (ИИ)', icon: Sparkles },
+              { id: 'settings', label: 'Настройки и Бэкап', icon: Settings },
+            ] as const
+          ).map((t) => {
+            const Icon = t.icon;
+            const active = subTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSubTab(t.id)}
+                className={`inline-flex min-h-[40px] items-center gap-2 rounded-instrument border px-3.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'border-pine bg-pine text-ink-onPine'
+                    : 'border-hairline bg-recessed text-ink-secondary hover:text-ink-primary'
+                }`}
+              >
+                <Icon size={14} strokeWidth={1.75} />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {notice && (
+          <div className="mt-3 rounded-instrument border border-hairline bg-recessed px-3.5 py-2 font-mono text-xs text-ink-primary">
+            {notice}
+          </div>
+        )}
+      </section>
+
+      {/* SUBTAB 1: Recharts Analytics (Screen) */}
+      {subTab === 'analytics' && (
+        <div className="space-y-5 no-print">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <div className="atlas-surface p-5">
+              <div className="specimen-line">РАСПРЕДЕЛЕНИЕ pH И ГУМУСА (%) ПО ТОЧКАМ</div>
+              <div className="mt-4 h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData}>
+                    <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" vertical={false} />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fill: 'var(--ink-muted)', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                      axisLine={{ stroke: 'var(--border-hairline)' }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      tick={{ fill: 'var(--ink-muted)', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: 'var(--bg-card)',
+                        border: '1px solid var(--border-hairline)',
+                        borderRadius: '6px',
+                        fontSize: '12px',
+                        fontFamily: 'JetBrains Mono',
+                      }}
+                    />
+                    <Bar dataKey="ph" name="pH (KCl)" fill="var(--accent-pine)" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="humus" name="Гумус (%)" fill="var(--accent-ochre)" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="atlas-surface p-5">
+              <div className="specimen-line">БОНИТЕТ (0–100) И ЭРОЗИОННЫЙ СМЫВ USLE (Т/ГА)</div>
+              <div className="mt-4 h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData}>
+                    <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" vertical={false} />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fill: 'var(--ink-muted)', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                      axisLine={{ stroke: 'var(--border-hairline)' }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      tick={{ fill: 'var(--ink-muted)', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: 'var(--bg-card)',
+                        border: '1px solid var(--border-hairline)',
+                        borderRadius: '6px',
+                        fontSize: '12px',
+                        fontFamily: 'JetBrains Mono',
+                      }}
+                    />
+                    <Bar dataKey="bonitet" name="Бонитет" fill="var(--accent-pine)" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="usle" name="Смыв USLE (т/га)" fill="var(--accent-terracotta)" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* Plot-wide Summary Report */}
+          <div className="atlas-surface p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+              <div>
+                <div className="specimen-line">СВОДНОЕ ЗАКЛЮЧЕНИЕ ПО ПОЛИГОНУ</div>
+                <h2 className="mt-1 text-lg font-bold text-ink-primary">
+                  {plotSummaryReport.headline}
+                </h2>
+              </div>
+              <StatusBadge label={plotSummaryReport.engineBadge} tone="neutral" />
+            </div>
+            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="atlas-recessed p-4">
+                <div className="font-mono text-[10px] uppercase text-ink-muted">
+                  ВЫЯВЛЕННЫЕ РИСКИ
+                </div>
+                <ul className="mt-2 space-y-1.5 text-xs text-ink-primary">
+                  {plotSummaryReport.riskBullets.map((b) => (
+                    <li key={b} className="flex items-start gap-2">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-terracotta" />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="atlas-recessed p-4">
+                <div className="font-mono text-[10px] uppercase text-ink-muted">
+                  МЕРОПРИЯТИЯ И СЕВООБОРОТ
+                </div>
+                <ul className="mt-2 space-y-1.5 text-xs text-ink-primary">
+                  {plotSummaryReport.agrotechnicBullets.map((b) => (
+                    <li key={b} className="flex items-start gap-2">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-pine" />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2.5 border-t border-hairline pt-2 text-xs text-ink-secondary">
+                  {plotSummaryReport.rotationSuggestion}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUBTAB 2: Digital Soil Scientist AI + Offline Expert */}
+      {subTab === 'ai' && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 no-print">
+          <div className="space-y-4 lg:col-span-5">
+            <div className="atlas-surface p-5">
+              <div className="specimen-line">КОНТЕКСТ ПРОБЫ</div>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {samples.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSelectedSampleId(s.id)}
+                    className={`min-h-[36px] rounded-instrument border px-2.5 font-mono text-[11px] font-medium ${
+                      selectedSample?.id === s.id
+                        ? 'border-pine bg-pine text-ink-onPine'
+                        : 'border-hairline bg-recessed text-ink-secondary'
+                    }`}
+                  >
+                    №{String(s.sampleNumber).padStart(2, '0')} · {s.diagnosis.soilType.split(' ')[0]}
+                  </button>
+                ))}
+              </div>
+
+              {sampleOfflineReport && (
+                <div className="mt-4 space-y-3 border-t border-hairline pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-ink-primary">
+                      {sampleOfflineReport.headline}
+                    </span>
+                    <StatusBadge
+                      label={sampleOfflineReport.engineBadge}
+                      tone="neutral"
+                    />
+                  </div>
+                  <div className="space-y-1.5 text-xs text-ink-secondary">
+                    {sampleOfflineReport.riskBullets.map((r) => (
+                      <p key={r}>• {r}</p>
+                    ))}
+                  </div>
+                  <div className="space-y-1.5 rounded-instrument border border-hairline bg-recessed p-3 text-xs text-ink-primary">
+                    {sampleOfflineReport.agrotechnicBullets.map((a) => (
+                      <p key={a}>• {a}</p>
+                    ))}
+                    <p className="mt-2 border-t border-hairline pt-2 text-pine">
+                      {sampleOfflineReport.rotationSuggestion}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="atlas-surface flex flex-col justify-between p-5 lg:col-span-7">
+            <div>
+              <div className="flex items-center justify-between border-b border-hairline pb-3">
+                <div>
+                  <div className="specimen-line">КОНСУЛЬТАНТ ПОЧВОВЕДА</div>
+                  <h2 className="mt-0.5 text-lg font-bold text-ink-primary">
+                    Диалог по выбранной пробе
+                  </h2>
+                </div>
+                <StatusBadge
+                  label={
+                    settings?.aiProvider !== 'offline' && settings?.aiApiKey
+                      ? settings.aiProvider.toUpperCase()
+                      : 'Автономный алгоритм'
+                  }
+                  tone="ok"
+                />
+              </div>
+
+              {/* Quick Question Chips */}
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {QUICK_QUESTIONS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => handleAskQuestion(q)}
+                    className="min-h-[34px] rounded-full border border-hairline bg-recessed px-3 text-xs text-ink-secondary hover:border-pine hover:text-ink-primary"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+
+              {/* Chat Thread */}
+              <div className="mt-4 max-h-96 space-y-3 overflow-y-auto pr-1">
+                {aiHistory.length === 0 ? (
+                  <div className="atlas-recessed p-4 text-xs text-ink-secondary">
+                    Задайте вопрос по мелиорации, кислотности, защите от смыва или
+                    подбору культур — система ответит с учётом всех параметров пробы.
+                  </div>
+                ) : (
+                  aiHistory.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-instrument border border-hairline bg-recessed p-3.5"
+                    >
+                      <div className="flex items-center justify-between font-mono text-[10px] text-ink-muted">
+                        <span>ЗАПРОС ИССЛЕДОВАТЕЛЯ</span>
+                        <span>{item.engine === 'offline' ? 'OFFLINE EXPERT' : item.engine.toUpperCase()}</span>
+                      </div>
+                      <p className="mt-1 text-xs font-semibold text-ink-primary">
+                        {item.prompt}
+                      </p>
+                      <div className="mt-2 whitespace-pre-line border-t border-hairline pt-2 text-xs leading-relaxed text-ink-secondary">
+                        {item.response}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleAskQuestion();
+              }}
+              className="mt-4 flex gap-2 border-t border-hairline pt-3"
+            >
+              <input
+                type="text"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder="Спросить про дозы удобрений, сидераты, известкование..."
+                className="min-h-[44px] flex-1 rounded-instrument border border-hairline bg-recessed px-3 text-xs text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={chatLoading || !question.trim()}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine disabled:opacity-40"
+              >
+                <Send size={14} strokeWidth={2} />
+                <span>{chatLoading ? '...' : 'Отправить'}</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* SUBTAB 3: Settings, Sync & Backup */}
+      {subTab === 'settings' && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 no-print">
+          <form onSubmit={handleSaveSettings} className="atlas-surface space-y-4 p-5">
+            <div className="border-b border-hairline pb-3">
+              <div className="specimen-line">НАСТРОЙКИ ИИ И РЕКВИЗИТЫ</div>
+              <h2 className="mt-1 text-lg font-bold text-ink-primary">
+                Провайдер анализа и авторство
+              </h2>
+            </div>
+
+            <div>
+              <span className="mb-1.5 block font-mono text-[10px] uppercase text-ink-muted">
+                РЕЖИМ ИИ-ПОЧВОВЕДА И СКАНЕРА
+              </span>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {(
+                  [
+                    { id: 'offline', label: 'Офлайн' },
+                    { id: 'gemini', label: 'Gemini' },
+                    { id: 'openrouter', label: 'OpenRouter' },
+                    { id: 'custom', label: 'OpenAI API' },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setAiProvider(p.id)}
+                    className={`min-h-[38px] rounded-instrument border px-2 text-xs font-semibold ${
+                      aiProvider === p.id
+                        ? 'border-pine bg-pine text-ink-onPine'
+                        : 'border-hairline bg-recessed text-ink-secondary'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {aiProvider !== 'offline' && (
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
+                    API-КЛЮЧ
+                  </label>
+                  <input
+                    type="password"
+                    value={aiApiKey}
+                    onChange={(e) => setAiApiKey(e.target.value)}
+                    placeholder="Вставьте ключ API (хранится только локально)"
+                    className="min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 font-mono text-xs text-ink-primary focus:border-pine focus:outline-none"
+                  />
+                </div>
+                {aiProvider !== 'gemini' && (
+                  <div>
+                    <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
+                      BASE URL (OPENAI-СОВМЕСТИМЫЙ)
+                    </label>
+                    <input
+                      type="text"
+                      value={aiBaseUrl}
+                      onChange={(e) => setAiBaseUrl(e.target.value)}
+                      className="min-h-[40px] w-full rounded-instrument border border-hairline bg-recessed px-3 font-mono text-xs text-ink-primary focus:border-pine focus:outline-none"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
+                    МОДЕЛЬ
+                  </label>
+                  <input
+                    type="text"
+                    value={aiModel}
+                    onChange={(e) => setAiModel(e.target.value)}
+                    className="min-h-[40px] w-full rounded-instrument border border-hairline bg-recessed px-3 font-mono text-xs text-ink-primary focus:border-pine focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
+                  ИССЛЕДОВАТЕЛИ
+                </label>
+                <input
+                  type="text"
+                  value={researcherName}
+                  onChange={(e) => setResearcherName(e.target.value)}
+                  className="min-h-[40px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-xs text-ink-primary focus:border-pine focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
+                  УЧРЕЖДЕНИЕ
+                </label>
+                <input
+                  type="text"
+                  value={institutionName}
+                  onChange={(e) => setInstitutionName(e.target.value)}
+                  className="min-h-[40px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-xs text-ink-primary focus:border-pine focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="min-h-[44px] w-full rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
+            >
+              Сохранить настройки
+            </button>
+          </form>
+
+          <div className="space-y-4">
+            <section className="atlas-surface space-y-3 p-5">
+              <div className="specimen-line">СИНХРОНИЗАЦИЯ С СЕРВЕРОМ (.NET 8 + SQLITE)</div>
+              <p className="text-xs text-ink-secondary">
+                Приложение работает полностью автономно в поле, а при подключении
+                к локальному или удалённому серверу `/server` выполняет двусторонний обмен.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={serverUrl}
+                  onChange={(e) => setServerUrl(e.target.value)}
+                  className="min-h-[42px] flex-1 rounded-instrument border border-hairline bg-recessed px-3 font-mono text-xs text-ink-primary focus:border-pine focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleServerSync}
+                  disabled={syncing}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
+                >
+                  <RefreshCw size={14} strokeWidth={2} className={syncing ? 'animate-spin' : ''} />
+                  <span>Синхронизация</span>
+                </button>
+              </div>
+            </section>
+
+            <section className="atlas-surface p-5">
+              <div className="border-b border-hairline pb-3">
+                <div className="specimen-line">РЕЗЕРВНАЯ КОПИЯ INDEXEDDB</div>
+                <h2 className="mt-1 text-base font-bold text-ink-primary">
+                  JSON-архив и восстановление демо-полигона
+                </h2>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleExportJson}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
+                >
+                  <Download size={15} strokeWidth={1.75} />
+                  <span>Экспорт JSON</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-instrument border border-hairline bg-recessed px-4 text-xs font-medium text-ink-primary"
+                >
+                  <Upload size={15} strokeWidth={1.75} />
+                  <span>Импорт JSON</span>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json"
+                  onChange={handleImportJson}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={handleResetDemo}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-instrument border border-hairline bg-paper px-4 text-xs font-medium text-ink-secondary hover:border-terracotta hover:text-terracotta"
+                >
+                  <RotateCcw size={15} strokeWidth={1.75} />
+                  <span>Сбросить демо-участок</span>
+                </button>
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* PRINT-ONLY SCIENTIFIC AGROCHEMICAL PASSPORT (@media print) */}
+      <section className="hidden print:block space-y-6 text-[#111211]">
+        <div className="border-b-2 border-[#111211] pb-4">
+          <div className="font-mono text-[10px] uppercase tracking-widest">
+            АГРОХИМИЧЕСКИЙ ПАСПОРТ ПОЧВЕННОГО УЧАСТКА · SOILATLAS
+          </div>
+          <h1 className="mt-1 text-2xl font-bold">{plot?.name}</h1>
+          <div className="mt-1 font-mono text-xs">
+            Локация: {plot?.locationLabel} · Площадь: {plot?.areaHa.toFixed(1)} га ·
+            Проб: {samples.length} · Средний бонитет: {avgBonitet}/100
+          </div>
+          <div className="mt-1 text-xs">
+            Исполнители: {settings?.researcherName ?? 'М. А. Морозов, Д. Н. Самсонова'} ·{' '}
+            {settings?.institutionName ?? 'МОУ «Самарская СОШ»'}
+          </div>
+        </div>
+
+        <table className="w-full border-collapse border border-[#111211] text-left text-[11px]">
+          <thead>
+            <tr className="bg-[#EFEFED]">
+              <th className="border border-[#111211] px-2 py-1.5">№</th>
+              <th className="border border-[#111211] px-2 py-1.5">Тип почвы (Докучаев)</th>
+              <th className="border border-[#111211] px-2 py-1.5">pH</th>
+              <th className="border border-[#111211] px-2 py-1.5">Гумус</th>
+              <th className="border border-[#111211] px-2 py-1.5">A₁</th>
+              <th className="border border-[#111211] px-2 py-1.5">Мехсостав</th>
+              <th className="border border-[#111211] px-2 py-1.5">USLE т/га</th>
+              <th className="border border-[#111211] px-2 py-1.5">Бонитет</th>
+            </tr>
+          </thead>
+          <tbody>
+            {samples.map((s) => (
+              <tr key={s.id}>
+                <td className="border border-[#111211] px-2 py-1 font-mono">
+                  {String(s.sampleNumber).padStart(2, '0')}
+                </td>
+                <td className="border border-[#111211] px-2 py-1 font-semibold">
+                  {s.diagnosis.soilType}
+                </td>
+                <td className="border border-[#111211] px-2 py-1 font-mono">
+                  {s.ph.toFixed(1)}
+                </td>
+                <td className="border border-[#111211] px-2 py-1 font-mono">
+                  {s.humusPct.toFixed(1)}%
+                </td>
+                <td className="border border-[#111211] px-2 py-1 font-mono">
+                  {s.a1ThicknessCm} см
+                </td>
+                <td className="border border-[#111211] px-2 py-1">
+                  {GRANULOMETRY_LABELS[s.granulometry]}
+                </td>
+                <td className="border border-[#111211] px-2 py-1 font-mono">
+                  {s.usle.soilLossTPerHaYr.toFixed(2)}
+                </td>
+                <td className="border border-[#111211] px-2 py-1 font-mono">
+                  {s.diagnosis.bonitetScore}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {/* SVG Cutaways Grid for Print */}
+        <div className="grid grid-cols-3 gap-4">
+          {samples.slice(0, 3).map((s) => (
+            <div key={s.id} className="border border-[#D4D4D0] p-2">
+              <div className="mb-1 font-mono text-[10px] font-bold">
+                Проба №{String(s.sampleNumber).padStart(2, '0')} · {s.diagnosis.soilType}
+              </div>
+              <SoilProfileCutaway horizons={s.horizons} />
+            </div>
+          ))}
+        </div>
+
+        <div className="border border-[#111211] p-3 text-xs">
+          <div className="font-mono text-[10px] font-bold uppercase">
+            РЕКОМЕНДАЦИИ СИСТЕМЫ «ЦИФРОВОЙ ПОЧВОВЕД»
+          </div>
+          <p className="mt-1 font-semibold">{plotSummaryReport.headline}</p>
+          <ul className="mt-1 list-disc pl-4">
+            {plotSummaryReport.riskBullets.map((b) => (
+              <li key={b}>{b}</li>
+            ))}
+            {plotSummaryReport.agrotechnicBullets.map((b) => (
+              <li key={b}>{b}</li>
+            ))}
+          </ul>
+          <p className="mt-1.5">{plotSummaryReport.rotationSuggestion}</p>
+        </div>
+
+        <div className="flex justify-between pt-6 font-mono text-xs">
+          <span>Дата формирования: {new Date().toLocaleDateString('ru-RU')}</span>
+          <span>Подпись исследователя: ______________________</span>
+        </div>
+      </section>
+    </div>
+  );
+};
