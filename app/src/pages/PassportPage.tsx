@@ -30,6 +30,7 @@ import { StatusBadge } from '@/components/brand/StatusBadge';
 import { ApiKeyGuideModal } from '@/components/help/ApiKeyGuideModal';
 import { HelpTip } from '@/components/help/HelpTip';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
+import { APP_VERSION } from '@/config/appVersion';
 import { soilDb } from '@/db/soilDb';
 import {
   generateOfflinePlotSummary,
@@ -461,6 +462,26 @@ export const PassportPage: React.FC<PassportPageProps> = ({
                       ? 'Гостевой режим'
                       : 'Локальный профиль'}
               </div>
+              {activeUser.mode === 'supabase' && (
+                <div className="mt-1">
+                  <StatusBadge
+                    label={
+                      settings?.lastSyncError
+                        ? 'Ошибка облака'
+                        : settings?.lastSyncAt
+                          ? 'Облако подключено'
+                          : 'Ожидает синхр.'
+                    }
+                    tone={
+                      settings?.lastSyncError
+                        ? 'danger'
+                        : settings?.lastSyncAt
+                          ? 'ok'
+                          : 'warn'
+                    }
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -1005,24 +1026,77 @@ export const PassportPage: React.FC<PassportPageProps> = ({
 
           <div className="space-y-4">
             <section className="atlas-surface space-y-3 p-5">
-              <div className="specimen-line">ОБЛАЧНАЯ СИНХРОНИЗАЦИЯ SUPABASE</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="specimen-line">ОБЛАЧНАЯ СИНХРОНИЗАЦИЯ SUPABASE</div>
+                <span className="font-mono text-[10px] text-ink-muted">
+                  v{APP_VERSION}
+                </span>
+              </div>
               {!isNativePlatform() ? (
-                <div className="rounded-instrument border border-hairline bg-recessed p-3.5 text-xs leading-relaxed text-ink-secondary">
-                  <strong className="text-ink-primary">Веб-версия:</strong>{' '}
-                  работает в быстром гостевом режиме без обязательной регистрации.
-                  Облачная синхронизация аккаунтов через <strong className="text-ink-primary">Supabase</strong>{' '}
-                  (вход по Email и паролю, изоляция баз по <code className="font-mono">user_id</code> и перенос
-                  проб между телефонами) доступна в Android-приложении (<code className="font-mono">.apk</code>).
+                <div className="space-y-2.5">
+                  <div className="rounded-instrument border border-hairline bg-recessed p-3.5 text-xs leading-relaxed text-ink-secondary">
+                    <strong className="text-ink-primary">Веб-версия:</strong>{' '}
+                    работает в быстром гостевом режиме без обязательной регистрации.
+                    Облачная синхронизация аккаунтов через <strong className="text-ink-primary">Supabase</strong>{' '}
+                    (вход по Email и паролю, изоляция баз по <code className="font-mono">user_id</code> и перенос
+                    проб между телефонами) доступна в Android-приложении (<code className="font-mono">.apk</code>).
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-ink-muted">
+                    <span>СТАТУС СБОРКИ SUPABASE</span>
+                    <StatusBadge
+                      label={
+                        isSupabaseConfigured()
+                          ? 'Ключи Supabase подключены'
+                          : 'Ключи не заданы'
+                      }
+                      tone={isSupabaseConfigured() ? 'ok' : 'warn'}
+                    />
+                  </div>
                 </div>
               ) : (
                 <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <StatusBadge
+                      label={
+                        activeUser.mode !== 'supabase'
+                          ? 'Локальный режим'
+                          : settings?.lastSyncError
+                            ? 'Ошибка синхронизации'
+                            : settings?.lastSyncAt
+                              ? 'Облако Supabase: подключено'
+                              : 'Готово к синхронизации'
+                      }
+                      tone={
+                        activeUser.mode !== 'supabase'
+                          ? 'warn'
+                          : settings?.lastSyncError
+                            ? 'danger'
+                            : 'ok'
+                      }
+                    />
+                    {activeUser.mode === 'supabase' && (
+                      <span className="font-mono text-[10px] text-ink-muted">
+                        Синхронизировано проб:{' '}
+                        {samples.filter((s) => s.syncStatus === 'synced').length} /{' '}
+                        {samples.length}
+                      </span>
+                    )}
+                  </div>
+
                   <p className="text-xs leading-relaxed text-ink-secondary">
                     {activeUser.mode === 'supabase'
-                      ? `Аккаунт ${activeUser.email}: пробы сохраняются локально в поле без интернета и автоматически синхронизируются с Supabase при появлении сети.`
+                      ? `Аккаунт ${activeUser.email}: пробы сохраняются локально в поле без интернета и автоматически синхронизируются с таблицами profiles, sites, samples и ai_reports в Supabase.`
                       : isSupabaseConfigured()
                         ? 'Вы находитесь в локальном гостевом режиме. Войдите в аккаунт Supabase для облачной синхронизации.'
-                        : 'Ключи Supabase не заданы в сборке APK. Приложение работает полностью автономно в локальной базе.'}
+                        : 'Ключи Supabase не заданы в сборке APK. Приложение работает автономно в локальной базе.'}
                   </p>
+
+                  {settings?.lastSyncError && (
+                    <div className="rounded-instrument border border-status-danger/50 bg-recessed px-3 py-2 font-mono text-[11px] text-status-danger">
+                      Ошибка Supabase: {settings.lastSyncError}
+                    </div>
+                  )}
+
                   {settings?.lastSyncAt && (
                     <div className="font-mono text-[10px] text-ink-muted">
                       ПОСЛЕДНЯЯ СИНХРОНИЗАЦИЯ:{' '}

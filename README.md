@@ -12,7 +12,7 @@
 
 - **Лендинг и быстрый вход:** https://carlush.github.io/SoilAtlas/
 - **Веб-версия (PWA):** https://carlush.github.io/SoilAtlas/app/
-- **Скачать Android `.apk` (v1.0.0):** https://github.com/carlush/SoilAtlas/releases/latest
+- **Скачать Android `.apk` (v1.1.0):** https://github.com/carlush/SoilAtlas/releases/latest/download/SoilAtlas-v1.1.0.apk
 - **Репозиторий:** https://github.com/carlush/SoilAtlas
 
 ## Как подключить ИИ (и работать без VPN)

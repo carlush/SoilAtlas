@@ -164,6 +164,16 @@ create trigger on_auth_user_created
   for each row execute function public.handle_new_user();
 
 -- =============================================================================
+-- Привилегии схемы public и таблиц для ролей Supabase (обязательно для PostgREST)
+-- =============================================================================
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.profiles to authenticated;
+grant select, insert, update, delete on table public.sites to authenticated;
+grant select, insert, update, delete on table public.samples to authenticated;
+grant select, insert, update, delete on table public.ai_reports to authenticated;
+
+-- =============================================================================
 -- Строгая изоляция аккаунтов: Row Level Security (RLS)
 -- Каждый пользователь видит и редактирует только свои записи (auth.uid())
 -- =============================================================================

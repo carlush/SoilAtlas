@@ -178,6 +178,7 @@ export interface AppSettings {
   researcherName: string;
   institutionName: string;
   lastSyncAt?: string;
+  lastSyncError?: string;
 }
 
 export const GRANULOMETRY_LABELS: Record<GranulometryType, string> = {

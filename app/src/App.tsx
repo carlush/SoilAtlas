@@ -4,6 +4,7 @@ import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
 import { GuidedTourOverlay } from '@/components/help/GuidedTourOverlay';
 import { OnboardingWizard } from '@/components/help/OnboardingWizard';
 import { AppShell } from '@/components/layout/AppShell';
+import { ForceUpdateModal } from '@/components/system/ForceUpdateModal';
 import { useSoilStore } from '@/hooks/useSoilStore';
 import { useTheme } from '@/hooks/useTheme';
 import { AtlasPage } from '@/pages/AtlasPage';
@@ -11,6 +12,10 @@ import { CaptureSamplePage } from '@/pages/CaptureSamplePage';
 import { InstrumentsPage } from '@/pages/InstrumentsPage';
 import { JournalPage } from '@/pages/JournalPage';
 import { PassportPage, type PassportChatDraft } from '@/pages/PassportPage';
+import {
+  checkForAndroidAppUpdate,
+  type AppUpdateInfo,
+} from '@/services/appUpdater';
 import {
   isUserOnboarded,
   logoutUser,
@@ -36,6 +41,7 @@ export const App: React.FC = () => {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [tourActive, setTourActive] = useState(false);
   const [exitToast, setExitToast] = useState<string | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
   const [passportChatDraft, setPassportChatDraft] =
     useState<PassportChatDraft | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -70,8 +76,28 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  const showToast = useCallback((message: string) => {
+    setExitToast(message);
+    window.setTimeout(() => {
+      setExitToast((prev) => (prev === message ? null : prev));
+    }, 2200);
+  }, []);
+
   useEffect(() => {
-    let toastTimer: number | undefined;
+    let active = true;
+    checkForAndroidAppUpdate()
+      .then((info) => {
+        if (active && info) {
+          setUpdateInfo(info);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const uninstall = installSystemBackHandler({
       getActiveTab: () => activeTabRef.current,
       setActiveTabFromBack: (tab) => {
@@ -81,17 +107,14 @@ export const App: React.FC = () => {
         setActiveTab(tab);
       },
       onShowExitToast: (message) => {
-        setExitToast(message);
-        if (toastTimer) window.clearTimeout(toastTimer);
-        toastTimer = window.setTimeout(() => setExitToast(null), 2000);
+        showToast(message);
       },
     });
 
     return () => {
       uninstall();
-      if (toastTimer) window.clearTimeout(toastTimer);
     };
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
     if (!ready || !activeUser || !settings) return;
@@ -314,6 +337,13 @@ export const App: React.FC = () => {
         active={tourActive}
         onEnsureTab={navigateToTab}
         onClose={() => setTourActive(false)}
+      />
+
+      <ForceUpdateModal
+        updateInfo={updateInfo}
+        onLockedBackPress={() =>
+          showToast('Обновите приложение через кнопку «Скачать и обновить»')
+        }
       />
 
       {showToastOverlay}

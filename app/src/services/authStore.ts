@@ -64,6 +64,7 @@ export async function clearLocalWorkspaceData(): Promise<void> {
           activeUserId: undefined,
           activePlotId: '',
           lastSyncAt: undefined,
+          lastSyncError: '',
         });
       }
     },
@@ -131,7 +132,7 @@ export async function registerUser(input: RegisterInput): Promise<UserProfile> {
   await activateUserSession(profile);
 
   // Guarantee clean profile row exists in Supabase (empty journal: 0 plots, 0 samples)
-  await supabase.from('profiles').upsert(
+  const { error: profileUpsertErr } = await supabase.from('profiles').upsert(
     {
       id: profile.id,
       email: profile.email,
@@ -143,6 +144,11 @@ export async function registerUser(input: RegisterInput): Promise<UserProfile> {
     },
     { onConflict: 'id' },
   );
+
+  await soilDb.settings.update('default', {
+    lastSyncAt: profileUpsertErr ? undefined : new Date().toISOString(),
+    lastSyncError: profileUpsertErr ? `profiles: ${profileUpsertErr.message}` : '',
+  });
 
   return profile;
 }
@@ -171,11 +177,17 @@ export async function loginUser(input: LoginInput): Promise<UserProfile> {
   // Strictly clear previous user's local IndexedDB data before hydrating new account
   await clearLocalWorkspaceData();
 
-  const { data: cloudProfile } = await supabase
+  const { data: cloudProfile, error: profileErr } = await supabase
     .from('profiles')
     .select('full_name, organization, experience_level')
     .eq('id', data.user.id)
     .maybeSingle();
+
+  if (profileErr) {
+    await soilDb.settings
+      .update('default', { lastSyncError: `profiles read: ${profileErr.message}` })
+      .catch(() => undefined);
+  }
 
   const meta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
   const rawLevel =

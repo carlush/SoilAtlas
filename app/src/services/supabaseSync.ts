@@ -253,154 +253,174 @@ export async function syncWithSupabase(): Promise<{
     const userId = await getVerifiedSupabaseUserId();
     if (!userId) return null;
 
-    const [localUser, localSettings, localPlots, localSamples, localReports] =
-      await Promise.all([
-        soilDb.users.get(userId),
-        soilDb.settings.get('default'),
-        soilDb.plots.toArray(),
-        soilDb.samples.toArray(),
-        soilDb.aiReports.toArray(),
+    try {
+      const [localUser, localSettings, localPlots, localSamples, localReports] =
+        await Promise.all([
+          soilDb.users.get(userId),
+          soilDb.settings.get('default'),
+          soilDb.plots.toArray(),
+          soilDb.samples.toArray(),
+          soilDb.aiReports.toArray(),
+        ]);
+
+      const ownPlots = localPlots.filter((p) => !p.userId || p.userId === userId);
+      const ownPlotIds = new Set(ownPlots.map((p) => p.id));
+      const unsyncedSamples = localSamples.filter(
+        (s) =>
+          (!s.userId || s.userId === userId) &&
+          s.syncStatus !== 'synced' &&
+          ownPlotIds.has(s.plotId),
+      );
+      const ownReports = localReports.filter(
+        (r) => (!r.userId || r.userId === userId) && ownPlotIds.has(r.plotId),
+      );
+
+      if (localUser) {
+        const { error: profileUpsertErr } = await supabase.from('profiles').upsert(
+          {
+            id: userId,
+            email: localUser.email,
+            full_name: localUser.fullName,
+            organization: localUser.organization,
+            experience_level: localUser.experienceLevel,
+            ai_provider: localSettings?.aiProvider ?? 'offline',
+            ai_model: localSettings?.aiModel ?? 'gemini-2.5-flash',
+            researcher_name: localSettings?.researcherName ?? localUser.fullName,
+            institution_name: localSettings?.institutionName ?? localUser.organization,
+          },
+          { onConflict: 'id' },
+        );
+        if (profileUpsertErr) {
+          throw new Error(`profiles: ${profileUpsertErr.message}`);
+        }
+      }
+
+      if (ownPlots.length > 0) {
+        const { error: siteErr } = await supabase
+          .from('sites')
+          .upsert(
+            ownPlots.map((p) => mapPlotToRow(p, userId)),
+            { onConflict: 'id' },
+          );
+        if (siteErr) throw new Error(`sites: ${siteErr.message}`);
+      }
+
+      if (unsyncedSamples.length > 0) {
+        const { error: sampleErr } = await supabase
+          .from('samples')
+          .upsert(
+            unsyncedSamples.map((s) => mapSampleToRow(s, userId)),
+            { onConflict: 'id' },
+          );
+        if (sampleErr) throw new Error(`samples: ${sampleErr.message}`);
+
+        await soilDb.samples.bulkPut(
+          unsyncedSamples.map((s) => ({ ...s, syncStatus: 'synced' })),
+        );
+      }
+
+      if (ownReports.length > 0) {
+        const { error: reportErr } = await supabase
+          .from('ai_reports')
+          .upsert(
+            ownReports.map((r) => mapReportToRow(r, userId)),
+            { onConflict: 'id' },
+          );
+        if (reportErr) throw new Error(`ai_reports: ${reportErr.message}`);
+      }
+
+      const [profileRes, sitesRes, samplesRes, reportsRes] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+        supabase
+          .from('sites')
+          .select('*')
+          .eq('user_id', userId)
+          .order('updated_at', { ascending: false }),
+        supabase
+          .from('samples')
+          .select('*')
+          .eq('user_id', userId)
+          .order('sample_number', { ascending: true }),
+        supabase
+          .from('ai_reports')
+          .select('*')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false }),
       ]);
 
-    const ownPlots = localPlots.filter((p) => !p.userId || p.userId === userId);
-    const ownPlotIds = new Set(ownPlots.map((p) => p.id));
-    const unsyncedSamples = localSamples.filter(
-      (s) =>
-        (!s.userId || s.userId === userId) &&
-        s.syncStatus !== 'synced' &&
-        ownPlotIds.has(s.plotId),
-    );
-    const ownReports = localReports.filter(
-      (r) => (!r.userId || r.userId === userId) && ownPlotIds.has(r.plotId),
-    );
+      if (profileRes.error) throw new Error(`profiles read: ${profileRes.error.message}`);
+      if (sitesRes.error) throw new Error(`sites read: ${sitesRes.error.message}`);
+      if (samplesRes.error) throw new Error(`samples read: ${samplesRes.error.message}`);
+      if (reportsRes.error) throw new Error(`ai_reports read: ${reportsRes.error.message}`);
 
-    if (localUser) {
-      await supabase.from('profiles').upsert(
-        {
-          id: userId,
-          email: localUser.email,
-          full_name: localUser.fullName,
-          organization: localUser.organization,
-          experience_level: localUser.experienceLevel,
-          ai_provider: localSettings?.aiProvider ?? 'offline',
-          ai_model: localSettings?.aiModel ?? 'gemini-2.5-flash',
-          researcher_name: localSettings?.researcherName ?? localUser.fullName,
-          institution_name: localSettings?.institutionName ?? localUser.organization,
-        },
-        { onConflict: 'id' },
+      // Re-verify active user did not sign out while network calls were running
+      const stillActive = await getVerifiedSupabaseUserId();
+      if (stillActive !== userId) return null;
+
+      const pulledPlots = ((sitesRes.data ?? []) as SupabaseSiteRow[]).map(mapRowToPlot);
+      const pulledSamples = ((samplesRes.data ?? []) as SupabaseSampleRow[]).map(
+        mapRowToSample,
       );
+      const pulledReports = ((reportsRes.data ?? []) as SupabaseAiReportRow[]).map(
+        mapRowToReport,
+      );
+      const cloudProfile = profileRes.data as SupabaseProfileRow | null;
+
+      await soilDb.transaction(
+        'rw',
+        [soilDb.plots, soilDb.samples, soilDb.aiReports, soilDb.users, soilDb.settings],
+        async () => {
+          if (pulledPlots.length > 0) {
+            await soilDb.plots.bulkPut(pulledPlots);
+          }
+          if (pulledSamples.length > 0) {
+            await soilDb.samples.bulkPut(pulledSamples);
+          }
+          if (pulledReports.length > 0) {
+            await soilDb.aiReports.bulkPut(pulledReports);
+          }
+
+          const currentSettings = await soilDb.settings.get('default');
+          const nextActivePlotId =
+            currentSettings?.activePlotId &&
+            pulledPlots.some((p) => p.id === currentSettings.activePlotId)
+              ? currentSettings.activePlotId
+              : pulledPlots[0]?.id ?? currentSettings?.activePlotId ?? '';
+
+          if (cloudProfile && localUser) {
+            const mergedUser: UserProfile = {
+              ...localUser,
+              fullName: cloudProfile.full_name || localUser.fullName,
+              organization: cloudProfile.organization || localUser.organization,
+              experienceLevel:
+                cloudProfile.experience_level || localUser.experienceLevel,
+            };
+            await soilDb.users.put(mergedUser);
+          }
+
+          await soilDb.settings.update('default', {
+            activePlotId: nextActivePlotId,
+            showHints: (cloudProfile?.experience_level ?? localUser?.experienceLevel) !== 'pro',
+            lastSyncAt: new Date().toISOString(),
+            lastSyncError: '',
+          });
+        },
+      );
+
+      return {
+        pushedPlots: ownPlots.length,
+        pushedSamples: unsyncedSamples.length,
+        pulledPlots: pulledPlots.length,
+        pulledSamples: pulledSamples.length,
+      };
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Ошибка синхронизации с Supabase.';
+      await soilDb.settings
+        .update('default', { lastSyncError: msg })
+        .catch(() => undefined);
+      throw new Error(msg);
     }
-
-    if (ownPlots.length > 0) {
-      const { error: siteErr } = await supabase
-        .from('sites')
-        .upsert(
-          ownPlots.map((p) => mapPlotToRow(p, userId)),
-          { onConflict: 'id' },
-        );
-      if (siteErr) throw new Error(siteErr.message);
-    }
-
-    if (unsyncedSamples.length > 0) {
-      const { error: sampleErr } = await supabase
-        .from('samples')
-        .upsert(
-          unsyncedSamples.map((s) => mapSampleToRow(s, userId)),
-          { onConflict: 'id' },
-        );
-      if (sampleErr) throw new Error(sampleErr.message);
-    }
-
-    if (ownReports.length > 0) {
-      await supabase
-        .from('ai_reports')
-        .upsert(
-          ownReports.map((r) => mapReportToRow(r, userId)),
-          { onConflict: 'id' },
-        );
-    }
-
-    const [profileRes, sitesRes, samplesRes, reportsRes] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
-      supabase
-        .from('sites')
-        .select('*')
-        .eq('user_id', userId)
-        .order('updated_at', { ascending: false }),
-      supabase
-        .from('samples')
-        .select('*')
-        .eq('user_id', userId)
-        .order('sample_number', { ascending: true }),
-      supabase
-        .from('ai_reports')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false }),
-    ]);
-
-    if (sitesRes.error) throw new Error(sitesRes.error.message);
-    if (samplesRes.error) throw new Error(samplesRes.error.message);
-
-    // Re-verify active user did not sign out while network calls were running
-    const stillActive = await getVerifiedSupabaseUserId();
-    if (stillActive !== userId) return null;
-
-    const pulledPlots = ((sitesRes.data ?? []) as SupabaseSiteRow[]).map(mapRowToPlot);
-    const pulledSamples = ((samplesRes.data ?? []) as SupabaseSampleRow[]).map(
-      mapRowToSample,
-    );
-    const pulledReports = ((reportsRes.data ?? []) as SupabaseAiReportRow[]).map(
-      mapRowToReport,
-    );
-    const cloudProfile = profileRes.data as SupabaseProfileRow | null;
-
-    await soilDb.transaction(
-      'rw',
-      [soilDb.plots, soilDb.samples, soilDb.aiReports, soilDb.users, soilDb.settings],
-      async () => {
-        if (pulledPlots.length > 0) {
-          await soilDb.plots.bulkPut(pulledPlots);
-        }
-        if (pulledSamples.length > 0) {
-          await soilDb.samples.bulkPut(pulledSamples);
-        }
-        if (pulledReports.length > 0) {
-          await soilDb.aiReports.bulkPut(pulledReports);
-        }
-
-        const currentSettings = await soilDb.settings.get('default');
-        const nextActivePlotId =
-          currentSettings?.activePlotId &&
-          pulledPlots.some((p) => p.id === currentSettings.activePlotId)
-            ? currentSettings.activePlotId
-            : pulledPlots[0]?.id ?? currentSettings?.activePlotId ?? '';
-
-        if (cloudProfile && localUser) {
-          const mergedUser: UserProfile = {
-            ...localUser,
-            fullName: cloudProfile.full_name || localUser.fullName,
-            organization: cloudProfile.organization || localUser.organization,
-            experienceLevel:
-              cloudProfile.experience_level || localUser.experienceLevel,
-          };
-          await soilDb.users.put(mergedUser);
-        }
-
-        await soilDb.settings.update('default', {
-          activePlotId: nextActivePlotId,
-          showHints: (cloudProfile?.experience_level ?? localUser?.experienceLevel) !== 'pro',
-          lastSyncAt: new Date().toISOString(),
-        });
-      },
-    );
-
-    return {
-      pushedPlots: ownPlots.length,
-      pushedSamples: unsyncedSamples.length,
-      pulledPlots: pulledPlots.length,
-      pulledSamples: pulledSamples.length,
-    };
   })().finally(() => {
     activeSyncPromise = null;
   });
