@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { HelpCircle, X } from 'lucide-react';
 import { HELP_GLOSSARY, type HelpTopicId } from '@/data/helpGlossary';
+import { useRegisterBackLayer } from '@/services/backNavigation';
 
 interface HelpTipProps {
   topic?: HelpTopicId;
@@ -24,6 +25,9 @@ export const HelpTip: React.FC<HelpTipProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
+  const tipId = useId();
+
+  useRegisterBackLayer(open, () => setOpen(false), `help-tip-${tipId}`);
 
   const entry = topic ? HELP_GLOSSARY[topic] : undefined;
   const finalTitle = title ?? entry?.title ?? 'Справка';

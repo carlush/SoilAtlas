@@ -19,6 +19,7 @@ import { HelpTip } from '@/components/help/HelpTip';
 import { soilDb } from '@/db/soilDb';
 import { MUNSELL_SOIL_SWATCHES } from '@/science/munsellAnalyzer';
 import { generateScannerBreakdown } from '@/science/offlineAgroExpert';
+import { useRegisterBackLayer } from '@/services/backNavigation';
 import {
   runNeuralSoilScan,
   runVisionAiSoilScan,
@@ -119,6 +120,9 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
     }
     setCameraActive(false);
   };
+
+  useRegisterBackLayer(showKeyConfig, () => setShowKeyConfig(false), 'scanner-key-config');
+  useRegisterBackLayer(cameraActive, stopCamera, 'scanner-camera');
 
   useEffect(() => {
     return () => {

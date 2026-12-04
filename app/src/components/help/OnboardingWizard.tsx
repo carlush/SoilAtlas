@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { ApiKeyGuideModal } from '@/components/help/ApiKeyGuideModal';
 import { soilDb } from '@/db/soilDb';
+import { useRegisterBackLayer } from '@/services/backNavigation';
+import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import {
   EXPERIENCE_LEVEL_META,
   type AppSettings,
@@ -49,6 +51,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [aiModel, setAiModel] = useState(settings?.aiModel ?? 'gemini-2.5-flash');
   const [guideOpen, setGuideOpen] = useState(false);
 
+  useRegisterBackLayer(true, onClose, 'onboarding-wizard');
+
   const totalSteps = 4;
   const progressPct = ((step + 1) / totalSteps) * 100;
 
@@ -74,6 +78,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             ? 'gpt-4o-mini'
             : 'gemini-2.5-flash'),
     });
+    triggerBackgroundSupabaseSync();
   };
 
   return (

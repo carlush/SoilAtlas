@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import L from 'leaflet';
 import { ArrowRight, Compass, Layers, MapPin, Pencil, X } from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { useRegisterBackLayer } from '@/services/backNavigation';
 import {
   GRANULOMETRY_LABELS,
   formatSpecimenHeader,
@@ -59,6 +60,12 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
   const [basemap, setBasemap] = useState<BasemapId>('scheme');
   const [metricLayer, setMetricLayer] = useState<MetricLayerId>('bonitet');
   const [selectedSample, setSelectedSample] = useState<SoilSample | null>(null);
+
+  useRegisterBackLayer(
+    selectedSample !== null,
+    () => setSelectedSample(null),
+    'atlas-sample-sheet',
+  );
 
   const center = useMemo<[number, number]>(() => {
     if (samples.length === 0) return [53.4154, 38.6431];
@@ -301,7 +308,12 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
         </div>
 
         <div className="divide-y divide-hairline">
-          {samples.map((s) => (
+          {samples.length === 0 ? (
+            <div className="p-6 text-center text-xs text-ink-secondary">
+              На карте пока нет точек. Добавьте первую пробу через кнопку «+» или загрузите демо-примеры в Дневнике.
+            </div>
+          ) : (
+            samples.map((s) => (
             <button
               key={s.id}
               type="button"
@@ -347,7 +359,8 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                 />
               </div>
             </button>
-          ))}
+          ))
+          )}
         </div>
       </section>
 

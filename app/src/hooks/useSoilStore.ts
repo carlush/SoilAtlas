@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { soilDb } from '@/db/soilDb';
-import { DEMO_PLOT_ID, ensureSeedData, restoreSamarskyDemo } from '@/db/seedSamarsky';
+import { ensureSeedData, restoreSamarskyDemo } from '@/db/seedSamarsky';
+import { ensureWebGuestSession } from '@/services/authStore';
+import { isNativePlatform } from '@/services/supabaseClient';
+import { syncWithSupabase, triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import type { AppSettings, Plot, SoilSample, UserProfile } from '@/types/soil';
 
 export function useSoilStore() {
@@ -9,21 +12,33 @@ export function useSoilStore() {
 
   useEffect(() => {
     let mounted = true;
-    ensureSeedData()
-      .then(() => {
-        if (mounted) setReady(true);
-      })
-      .catch((err) => {
-        console.error('Failed to initialize local SoilAtlas IndexedDB:', err);
-        if (mounted) setReady(true);
-      });
+    (async () => {
+      await ensureSeedData();
+      if (!isNativePlatform()) {
+        await ensureWebGuestSession();
+      } else {
+        await syncWithSupabase().catch(() => undefined);
+      }
+      if (mounted) setReady(true);
+    })().catch((err) => {
+      console.error('Failed to initialize local SoilAtlas IndexedDB:', err);
+      if (mounted) setReady(true);
+    });
     return () => {
       mounted = false;
     };
   }, []);
 
-  const plots = useLiveQuery(() => soilDb.plots.orderBy('updatedAt').reverse().toArray(), [], [] as Plot[]);
-  const settings = useLiveQuery(() => soilDb.settings.get('default'), [], undefined as AppSettings | undefined);
+  const plots = useLiveQuery(
+    () => soilDb.plots.orderBy('updatedAt').reverse().toArray(),
+    [],
+    [] as Plot[],
+  );
+  const settings = useLiveQuery(
+    () => soilDb.settings.get('default'),
+    [],
+    undefined as AppSettings | undefined,
+  );
 
   const activeUserId = settings?.activeUserId;
   const activeUser = useLiveQuery(
@@ -36,7 +51,7 @@ export function useSoilStore() {
     undefined as UserProfile | null | undefined,
   );
 
-  const activePlotId = settings?.activePlotId || plots[0]?.id || DEMO_PLOT_ID;
+  const activePlotId = settings?.activePlotId || plots[0]?.id || '';
   const activePlot = plots.find((p) => p.id === activePlotId) ?? plots[0] ?? null;
 
   const samples = useLiveQuery(
@@ -53,7 +68,9 @@ export function useSoilStore() {
   }, []);
 
   const createPlot = useCallback(
-    async (input: Pick<Plot, 'name' | 'locationLabel' | 'areaHa' | 'regionKey' | 'description'>) => {
+    async (
+      input: Pick<Plot, 'name' | 'locationLabel' | 'areaHa' | 'regionKey' | 'description'>,
+    ) => {
       const now = new Date().toISOString();
       const id = `plot-${Date.now()}`;
       const curSettings = await soilDb.settings.get('default');
@@ -66,13 +83,16 @@ export function useSoilStore() {
       };
       await soilDb.plots.put(plot);
       await soilDb.settings.update('default', { activePlotId: id });
+      triggerBackgroundSupabaseSync();
       return plot;
     },
     [],
   );
 
   const resetDemo = useCallback(async () => {
-    await restoreSamarskyDemo();
+    const curSettings = await soilDb.settings.get('default');
+    await restoreSamarskyDemo(curSettings?.activeUserId);
+    triggerBackgroundSupabaseSync();
   }, []);
 
   return {

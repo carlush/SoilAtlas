@@ -13,11 +13,13 @@
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",
+    "@capacitor/app": "^6.0.3",
     "@capacitor/camera": "^6.0.3",
     "@capacitor/core": "^6.2.0",
     "@capacitor/filesystem": "^6.0.2",
     "@capacitor/geolocation": "^6.0.1",
     "@capacitor/motion": "^6.0.1",
+    "@supabase/supabase-js": "^2.120.0",
     "@tensorflow-models/mobilenet": "^2.1.1",
     "@tensorflow/tfjs": "^4.22.0",
     "dexie": "^4.0.10",

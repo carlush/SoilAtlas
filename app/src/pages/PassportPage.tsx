@@ -37,7 +37,12 @@ import {
 } from '@/science/offlineAgroExpert';
 import { askDigitalSoilScientist } from '@/services/agroChatAi';
 import { exportAgrochemicalPassportExcel } from '@/services/excelExport';
-import { syncWithServer } from '@/services/syncClient';
+import { isNativePlatform, isSupabaseConfigured } from '@/services/supabaseClient';
+import {
+  pushProfileSettingsToSupabase,
+  syncWithSupabase,
+  triggerBackgroundSupabaseSync,
+} from '@/services/supabaseSync';
 import {
   EXPERIENCE_LEVEL_META,
   GRANULOMETRY_LABELS,
@@ -158,15 +163,12 @@ export const PassportPage: React.FC<PassportPageProps> = ({
     settings?.aiBaseUrl ?? 'https://openrouter.ai/api/v1',
   );
   const [aiModel, setAiModel] = useState(settings?.aiModel ?? 'gemini-2.5-flash');
-  const [serverUrl, setServerUrl] = useState(
-    settings?.serverUrl ?? 'http://localhost:5080',
-  );
   const [guideOpen, setGuideOpen] = useState(false);
   const [researcherName, setResearcherName] = useState(
-    settings?.researcherName ?? 'М. А. Морозов, Д. Н. Самсонова',
+    settings?.researcherName ?? 'Исследователь',
   );
   const [institutionName, setInstitutionName] = useState(
-    settings?.institutionName ?? 'МОУ «Самарская СОШ» (Куркинский МО)',
+    settings?.institutionName ?? 'Полевой участок',
   );
   const [syncing, setSyncing] = useState(false);
 
@@ -176,20 +178,19 @@ export const PassportPage: React.FC<PassportPageProps> = ({
     setAiApiKey(settings.aiApiKey);
     setAiBaseUrl(settings.aiBaseUrl);
     setAiModel(settings.aiModel);
-    setServerUrl(settings.serverUrl);
     setResearcherName(settings.researcherName);
     setInstitutionName(settings.institutionName);
   }, [settings]);
 
   const aiHistory = useLiveQuery(
-    () =>
-      plot
-        ? soilDb.aiReports
-            .where('plotId')
-            .equals(plot.id)
-            .reverse()
-            .sortBy('createdAt')
-        : Promise.resolve([] as AiReportRecord[]),
+    () => {
+      const targetId = plot?.id ?? 'general';
+      return soilDb.aiReports
+        .where('plotId')
+        .equals(targetId)
+        .reverse()
+        .sortBy('createdAt');
+    },
     [plot?.id],
     [] as AiReportRecord[],
   );
@@ -265,7 +266,7 @@ export const PassportPage: React.FC<PassportPageProps> = ({
       (attachedPhoto
         ? 'Проанализируй прикреплённое фото почвы и дай агрономические рекомендации.'
         : '');
-    if (!q || !plot) return;
+    if (!q) return;
     setChatLoading(true);
     try {
       const reply = await askDigitalSoilScientist(
@@ -278,7 +279,8 @@ export const PassportPage: React.FC<PassportPageProps> = ({
       );
       await soilDb.aiReports.put({
         id: `ai-${Date.now()}`,
-        plotId: plot.id,
+        plotId: plot?.id ?? 'general',
+        userId: activeUser.id,
         sampleId: selectedSample?.id,
         engine: reply.engine,
         experienceLevel,
@@ -289,6 +291,7 @@ export const PassportPage: React.FC<PassportPageProps> = ({
       });
       if (!promptText) setQuestion('');
       setChatPhotoDataUrl(undefined);
+      triggerBackgroundSupabaseSync();
     } finally {
       setChatLoading(false);
     }
@@ -301,25 +304,36 @@ export const PassportPage: React.FC<PassportPageProps> = ({
       aiApiKey: aiApiKey.trim(),
       aiBaseUrl: aiBaseUrl.trim(),
       aiModel: aiModel.trim(),
-      serverUrl: serverUrl.trim(),
       researcherName: researcherName.trim(),
       institutionName: institutionName.trim(),
     });
+    await pushProfileSettingsToSupabase({
+      aiProvider,
+      aiModel: aiModel.trim(),
+      researcherName: researcherName.trim(),
+      institutionName: institutionName.trim(),
+    }).catch(() => undefined);
     setNotice('Настройки сохранены в локальной базе.');
   };
 
-  const handleServerSync = async () => {
+  const handleCloudSync = async () => {
     setSyncing(true);
     try {
-      const res = await syncWithServer(serverUrl);
-      setNotice(
-        `Синхронизировано с сервером: отправлено проб ${res.pushedSamples}, получено ${res.pulledSamples}.`,
-      );
+      const res = await syncWithSupabase();
+      if (!res) {
+        setNotice(
+          'Облачная синхронизация доступна при входе в аккаунт Supabase на Android и подключении к интернету.',
+        );
+      } else {
+        setNotice(
+          `Синхронизировано с Supabase: отправлено проб ${res.pushedSamples}, получено участков ${res.pulledPlots}, проб ${res.pulledSamples}.`,
+        );
+      }
     } catch (err) {
       setNotice(
         err instanceof Error
           ? `${err.message}. Приложение продолжает работать автономно.`
-          : 'Сервер недоступен.',
+          : 'Облако Supabase временно недоступно.',
       );
     } finally {
       setSyncing(false);
@@ -439,11 +453,13 @@ export const PassportPage: React.FC<PassportPageProps> = ({
               </div>
               <div className="truncate font-mono text-[10px] text-ink-muted">
                 {activeUser.organization} ·{' '}
-                {activeUser.mode === 'server'
-                  ? 'Сервер JWT'
-                  : activeUser.mode === 'guest'
-                    ? 'Гостевой вход'
-                    : 'Локальный профиль'}
+                {activeUser.mode === 'supabase'
+                  ? `Облако Supabase (${activeUser.email})`
+                  : activeUser.mode === 'server'
+                    ? 'Сервер JWT'
+                    : activeUser.mode === 'guest'
+                      ? 'Гостевой режим'
+                      : 'Локальный профиль'}
               </div>
             </div>
           </div>
@@ -475,7 +491,9 @@ export const PassportPage: React.FC<PassportPageProps> = ({
               className="inline-flex min-h-[34px] items-center gap-1.5 rounded-instrument border border-hairline bg-card px-3 text-[11px] font-medium text-ink-secondary transition-colors hover:border-terracotta hover:text-terracotta"
             >
               <LogOut size={13} strokeWidth={1.75} />
-              <span>Выйти</span>
+              <span>
+                {isNativePlatform() ? 'Выйти' : 'Очистить данные'}
+              </span>
             </button>
           </div>
         </div>
@@ -987,35 +1005,48 @@ export const PassportPage: React.FC<PassportPageProps> = ({
 
           <div className="space-y-4">
             <section className="atlas-surface space-y-3 p-5">
-              <div className="specimen-line">СИНХРОНИЗАЦИЯ С СЕРВЕРОМ (.NET 8 + SQLITE)</div>
-              <p className="text-xs text-ink-secondary">
-                Приложение работает полностью автономно в поле, а при подключении
-                к локальному или удалённому серверу `/server` выполняет двусторонний обмен.
-              </p>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={serverUrl}
-                  onChange={(e) => setServerUrl(e.target.value)}
-                  className="min-h-[42px] flex-1 rounded-instrument border border-hairline bg-recessed px-3 font-mono text-xs text-ink-primary focus:border-pine focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={handleServerSync}
-                  disabled={syncing}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
-                >
-                  <RefreshCw size={14} strokeWidth={2} className={syncing ? 'animate-spin' : ''} />
-                  <span>Синхронизация</span>
-                </button>
-              </div>
+              <div className="specimen-line">ОБЛАЧНАЯ СИНХРОНИЗАЦИЯ SUPABASE</div>
+              {!isNativePlatform() ? (
+                <div className="rounded-instrument border border-hairline bg-recessed p-3.5 text-xs leading-relaxed text-ink-secondary">
+                  <strong className="text-ink-primary">Веб-версия:</strong>{' '}
+                  работает в быстром гостевом режиме без обязательной регистрации.
+                  Облачная синхронизация аккаунтов через <strong className="text-ink-primary">Supabase</strong>{' '}
+                  (вход по Email и паролю, изоляция баз по <code className="font-mono">user_id</code> и перенос
+                  проб между телефонами) доступна в Android-приложении (<code className="font-mono">.apk</code>).
+                </div>
+              ) : (
+                <>
+                  <p className="text-xs leading-relaxed text-ink-secondary">
+                    {activeUser.mode === 'supabase'
+                      ? `Аккаунт ${activeUser.email}: пробы сохраняются локально в поле без интернета и автоматически синхронизируются с Supabase при появлении сети.`
+                      : isSupabaseConfigured()
+                        ? 'Вы находитесь в локальном гостевом режиме. Войдите в аккаунт Supabase для облачной синхронизации.'
+                        : 'Ключи Supabase не заданы в сборке APK. Приложение работает полностью автономно в локальной базе.'}
+                  </p>
+                  {settings?.lastSyncAt && (
+                    <div className="font-mono text-[10px] text-ink-muted">
+                      ПОСЛЕДНЯЯ СИНХРОНИЗАЦИЯ:{' '}
+                      {new Date(settings.lastSyncAt).toLocaleString('ru-RU')}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleCloudSync}
+                    disabled={syncing || activeUser.mode !== 'supabase'}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine disabled:opacity-40"
+                  >
+                    <RefreshCw size={14} strokeWidth={2} className={syncing ? 'animate-spin' : ''} />
+                    <span>{syncing ? 'Синхронизация...' : 'Синхронизировать с Supabase'}</span>
+                  </button>
+                </>
+              )}
             </section>
 
             <section className="atlas-surface p-5">
               <div className="border-b border-hairline pb-3">
                 <div className="specimen-line">РЕЗЕРВНАЯ КОПИЯ INDEXEDDB</div>
                 <h2 className="mt-1 text-base font-bold text-ink-primary">
-                  JSON-архив и восстановление демо-полигона
+                  JSON-архив и демо-полигон
                 </h2>
               </div>
 
@@ -1046,10 +1077,10 @@ export const PassportPage: React.FC<PassportPageProps> = ({
                 <button
                   type="button"
                   onClick={handleResetDemo}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-instrument border border-hairline bg-paper px-4 text-xs font-medium text-ink-secondary hover:border-terracotta hover:text-terracotta"
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-instrument border border-hairline bg-paper px-4 text-xs font-medium text-ink-secondary hover:border-pine hover:text-pine"
                 >
                   <RotateCcw size={15} strokeWidth={1.75} />
-                  <span>Сбросить демо-участок</span>
+                  <span>Загрузить демо-примеры</span>
                 </button>
               </div>
             </section>

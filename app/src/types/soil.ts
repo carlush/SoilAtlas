@@ -27,7 +27,7 @@ export interface UserProfile {
   fullName: string;
   organization: string;
   experienceLevel: ExperienceLevel;
-  mode: 'server' | 'local' | 'guest';
+  mode: 'supabase' | 'server' | 'local' | 'guest';
   jwtToken?: string;
   passwordHash?: string;
   createdAt: string;
@@ -148,6 +148,7 @@ export interface Plot {
 export interface AiReportRecord {
   id: string;
   plotId: string;
+  userId?: string;
   sampleId?: string;
   engine: 'offline' | 'gemini' | 'openrouter' | 'custom';
   experienceLevel?: ExperienceLevel;

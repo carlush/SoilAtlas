@@ -3,9 +3,11 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
   ArrowUpRight,
+  Database,
   Droplets,
   MapPin,
   Pencil,
+  Plus,
   Search,
   Sparkles,
   X,
@@ -15,6 +17,7 @@ import { HelpTip } from '@/components/help/HelpTip';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
 import { VernierPhScale, describePhLevel } from '@/components/instruments/VernierPhScale';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
+import { useRegisterBackLayer } from '@/services/backNavigation';
 import {
   EFFERVESCENCE_LABELS,
   GRANULOMETRY_LABELS,
@@ -33,6 +36,7 @@ interface JournalPageProps {
   initialSampleId?: string | null;
   onClearInitialSampleId?: () => void;
   onEditSample: (sample: SoilSample) => void;
+  onLoadDemo: () => Promise<void>;
   onNavigate: (tab: NavTab) => void;
 }
 
@@ -44,12 +48,20 @@ export const JournalPage: React.FC<JournalPageProps> = ({
   initialSampleId,
   onClearInitialSampleId,
   onEditSample,
+  onLoadDemo,
   onNavigate,
 }) => {
   const [filter, setFilter] = useState<FilterMode>('all');
   const [query, setQuery] = useState('');
   const [selectedSample, setSelectedSample] = useState<SoilSample | null>(null);
   const [selectedHorizon, setSelectedHorizon] = useState<HorizonLayer | null>(null);
+  const [loadingDemo, setLoadingDemo] = useState(false);
+
+  useRegisterBackLayer(
+    selectedSample !== null,
+    () => setSelectedSample(null),
+    'journal-sample-drawer',
+  );
 
   useEffect(() => {
     if (!initialSampleId) return;
@@ -194,53 +206,93 @@ export const JournalPage: React.FC<JournalPageProps> = ({
         </div>
       </section>
 
-      {/* Filter Pills + Search */}
-      <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Фильтр проб">
-          {(
-            [
-              { id: 'all', label: `Все (${samples.length})` },
-              { id: 'ok', label: 'Норма' },
-              { id: 'warn', label: 'Внимание' },
-              { id: 'danger', label: 'Риск эрозии' },
-            ] as const
-          ).map((item) => {
-            const active = filter === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setFilter(item.id)}
-                className={`min-h-[40px] rounded-full border px-3.5 text-xs font-medium transition-colors ${
-                  active
-                    ? 'border-ink-primary bg-ink-primary text-paper'
-                    : 'border-hairline bg-card text-ink-secondary hover:border-ink-muted hover:text-ink-primary'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
+      {/* Filter Pills + Search (only when samples exist) */}
+      {samples.length > 0 && (
+        <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Фильтр проб">
+            {(
+              [
+                { id: 'all', label: `Все (${samples.length})` },
+                { id: 'ok', label: 'Норма' },
+                { id: 'warn', label: 'Внимание' },
+                { id: 'danger', label: 'Риск эрозии' },
+              ] as const
+            ).map((item) => {
+              const active = filter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setFilter(item.id)}
+                  className={`min-h-[40px] rounded-full border px-3.5 text-xs font-medium transition-colors ${
+                    active
+                      ? 'border-ink-primary bg-ink-primary text-paper'
+                      : 'border-hairline bg-card text-ink-secondary hover:border-ink-muted hover:text-ink-primary'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="relative w-full sm:w-80">
-          <Search
-            size={15}
-            strokeWidth={1.75}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Поиск по почве, №, заметке..."
-            className="min-h-[42px] w-full rounded-instrument border border-hairline bg-card pl-9 pr-3 text-sm text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none"
-          />
-        </div>
-      </section>
+          <div className="relative w-full sm:w-80">
+            <Search
+              size={15}
+              strokeWidth={1.75}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Поиск по почве, №, заметке..."
+              className="min-h-[42px] w-full rounded-instrument border border-hairline bg-card pl-9 pr-3 text-sm text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none"
+            />
+          </div>
+        </section>
+      )}
 
-      {/* Whole-Card Clickable Specimen Grid */}
-      {filteredSamples.length === 0 ? (
+      {/* Clean Empty State or Whole-Card Clickable Specimen Grid */}
+      {samples.length === 0 ? (
+        <div className="atlas-surface p-6 text-center sm:p-10">
+          <div className="specimen-line">ДНЕВНИК ПУСТ · 0 ПРОБ</div>
+          <h2 className="mt-2 text-xl font-bold text-ink-primary sm:text-2xl">
+            Здесь появятся ваши почвенные пробы
+          </h2>
+          <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-ink-secondary">
+            Заложите первый разрез вручную или через ИИ-сканер фото — данные
+            сохранятся локально в поле и синхронизируются с аккаунтом при сети.
+            Либо загрузите готовые учебные пробы для знакомства с приборами.
+          </p>
+          <div className="mt-6 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => onNavigate('capture')}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-instrument bg-pine px-5 text-sm font-semibold text-ink-onPine sm:w-auto"
+            >
+              <Plus size={17} strokeWidth={2} />
+              <span>Добавить первую пробу</span>
+            </button>
+            <button
+              type="button"
+              disabled={loadingDemo}
+              onClick={async () => {
+                setLoadingDemo(true);
+                try {
+                  await onLoadDemo();
+                } finally {
+                  setLoadingDemo(false);
+                }
+              }}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-instrument border border-hairline bg-recessed px-5 text-xs font-semibold text-ink-primary hover:border-pine sm:w-auto"
+            >
+              <Database size={15} strokeWidth={1.75} className="text-pine" />
+              <span>{loadingDemo ? 'Загрузка...' : 'Загрузить демо-примеры'}</span>
+            </button>
+          </div>
+        </div>
+      ) : filteredSamples.length === 0 ? (
         <div className="atlas-surface p-8 text-center">
           <div className="specimen-line">СОВПАДЕНИЙ НЕТ</div>
           <p className="mt-2 text-lg font-bold text-ink-primary">

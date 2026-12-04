@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthScreen } from '@/components/auth/AuthScreen';
 import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
 import { GuidedTourOverlay } from '@/components/help/GuidedTourOverlay';
@@ -17,14 +17,25 @@ import {
   markUserOnboarded,
   updateUserExperienceLevel,
 } from '@/services/authStore';
+import {
+  installSystemBackHandler,
+  recordTabTransition,
+  resetTabHistory,
+} from '@/services/backNavigation';
+import { isNativePlatform } from '@/services/supabaseClient';
+import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import type { ExperienceLevel, NavTab, SoilSample } from '@/types/soil';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('journal');
+  const activeTabRef = useRef<NavTab>('journal');
+  activeTabRef.current = activeTab;
+
   const [editingSample, setEditingSample] = useState<SoilSample | null>(null);
   const [inspectSampleId, setInspectSampleId] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [tourActive, setTourActive] = useState(false);
+  const [exitToast, setExitToast] = useState<string | null>(null);
   const [passportChatDraft, setPassportChatDraft] =
     useState<PassportChatDraft | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -46,7 +57,10 @@ export const App: React.FC = () => {
   } = useSoilStore();
 
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
+    const handleOnline = () => {
+      setIsOnline(true);
+      triggerBackgroundSupabaseSync();
+    };
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -57,28 +71,58 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    let toastTimer: number | undefined;
+    const uninstall = installSystemBackHandler({
+      getActiveTab: () => activeTabRef.current,
+      setActiveTabFromBack: (tab) => {
+        if (tab !== 'capture') {
+          setEditingSample(null);
+        }
+        setActiveTab(tab);
+      },
+      onShowExitToast: (message) => {
+        setExitToast(message);
+        if (toastTimer) window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => setExitToast(null), 2000);
+      },
+    });
+
+    return () => {
+      uninstall();
+      if (toastTimer) window.clearTimeout(toastTimer);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!ready || !activeUser || !settings) return;
     if (!isUserOnboarded(activeUser.id, settings.onboardedUsers)) {
       setShowOnboarding(true);
     }
   }, [ready, activeUser, settings]);
 
-  const handleSelectTab = (tab: NavTab) => {
+  const navigateToTab = useCallback((tab: NavTab) => {
     if (tab !== 'capture') {
       setEditingSample(null);
     }
+    recordTabTransition(tab);
     setActiveTab(tab);
-  };
+  }, []);
 
-  const handleEditSample = (sample: SoilSample) => {
-    setEditingSample(sample);
-    setActiveTab('capture');
-  };
+  const handleEditSample = useCallback(
+    (sample: SoilSample) => {
+      setEditingSample(sample);
+      navigateToTab('capture');
+    },
+    [navigateToTab],
+  );
 
-  const handleInspectSampleInJournal = (sample: SoilSample) => {
-    setInspectSampleId(sample.id);
-    setActiveTab('journal');
-  };
+  const handleInspectSampleInJournal = useCallback(
+    (sample: SoilSample) => {
+      setInspectSampleId(sample.id);
+      navigateToTab('journal');
+    },
+    [navigateToTab],
+  );
 
   const handleChangeExperienceLevel = async (level: ExperienceLevel) => {
     if (!activeUser) return;
@@ -88,6 +132,8 @@ export const App: React.FC = () => {
   const handleLogout = async () => {
     setShowOnboarding(false);
     setTourActive(false);
+    resetTabHistory('journal');
+    setActiveTab('journal');
     await logoutUser();
   };
 
@@ -103,7 +149,7 @@ export const App: React.FC = () => {
       await markUserOnboarded(activeUser.id);
     }
     setShowOnboarding(false);
-    setActiveTab('journal');
+    navigateToTab('journal');
     setTourActive(true);
   };
 
@@ -114,17 +160,33 @@ export const App: React.FC = () => {
         prompt: suggestedPrompt,
         tab: 'ai',
       });
-      setEditingSample(null);
-      setActiveTab('passport');
+      navigateToTab('passport');
     },
-    [],
+    [navigateToTab],
   );
 
   const handleClearChatDraft = useCallback(() => {
     setPassportChatDraft(null);
   }, []);
 
-  if (!ready || settings === undefined || activeUser === undefined) {
+  const showToastOverlay = exitToast && (
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none fixed inset-x-0 bottom-20 z-[70] flex justify-center px-4 lg:bottom-8 no-print"
+    >
+      <div className="rounded-instrument border border-hairline bg-card px-4 py-2 text-xs font-semibold text-ink-primary">
+        {exitToast}
+      </div>
+    </div>
+  );
+
+  if (
+    !ready ||
+    settings === undefined ||
+    activeUser === undefined ||
+    (!isNativePlatform() && activeUser === null)
+  ) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center bg-paper p-6 text-ink-primary">
         <AtlasEmblem size={44} />
@@ -132,22 +194,30 @@ export const App: React.FC = () => {
         <div className="mt-1 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted">
           ИНИЦИАЛИЗАЦИЯ ПОЛЕВОЙ БАЗЫ INDEXEDDB...
         </div>
+        {showToastOverlay}
       </div>
     );
   }
 
-  if (activeUser === null) {
+  if (activeUser === null && isNativePlatform()) {
     return (
-      <AuthScreen
-        serverUrl={settings.serverUrl}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onAuthenticated={() => {
-          setActiveTab('journal');
-        }}
-      />
+      <>
+        <AuthScreen
+          serverUrl={settings.serverUrl}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onAuthenticated={() => {
+            resetTabHistory('journal');
+            setActiveTab('journal');
+          }}
+        />
+        {showToastOverlay}
+      </>
     );
   }
+
+  // Fallback guard for TypeScript strictness
+  if (!activeUser) return null;
 
   const experienceLevel: ExperienceLevel = activeUser.experienceLevel;
 
@@ -155,7 +225,7 @@ export const App: React.FC = () => {
     <>
       <AppShell
         activeTab={activeTab}
-        onSelectTab={handleSelectTab}
+        onSelectTab={navigateToTab}
         plots={plots}
         activePlot={activePlot}
         onSelectPlot={setActivePlotId}
@@ -189,7 +259,8 @@ export const App: React.FC = () => {
             initialSampleId={inspectSampleId}
             onClearInitialSampleId={() => setInspectSampleId(null)}
             onEditSample={handleEditSample}
-            onNavigate={handleSelectTab}
+            onLoadDemo={resetDemo}
+            onNavigate={navigateToTab}
           />
         )}
         {activeTab === 'capture' && (
@@ -203,7 +274,7 @@ export const App: React.FC = () => {
             editingSample={editingSample}
             onClearEditing={() => setEditingSample(null)}
             onAskAiWithPhoto={handleAskAiWithPhoto}
-            onNavigate={handleSelectTab}
+            onNavigate={navigateToTab}
           />
         )}
         {activeTab === 'instruments' && (
@@ -241,9 +312,11 @@ export const App: React.FC = () => {
 
       <GuidedTourOverlay
         active={tourActive}
-        onEnsureTab={handleSelectTab}
+        onEnsureTab={navigateToTab}
         onClose={() => setTourActive(false)}
       />
+
+      {showToastOverlay}
     </>
   );
 };

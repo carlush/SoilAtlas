@@ -317,7 +317,7 @@ export const DEMO_SAMPLES_SAMARSKY: SoilSample[] = [
 export const DEFAULT_SETTINGS: AppSettings = {
   id: 'default',
   theme: 'light',
-  activePlotId: DEMO_PLOT_ID,
+  activePlotId: '',
   activeUserId: undefined,
   showHints: true,
   dismissedHints: [],
@@ -327,15 +327,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiBaseUrl: 'https://openrouter.ai/api/v1',
   aiModel: 'gemini-2.5-flash',
   serverUrl: 'http://localhost:5080',
-  researcherName: 'М. А. Морозов, Д. Н. Самсонова',
-  institutionName: 'МОУ «Самарская СОШ» (Куркинский МО)',
+  researcherName: 'Исследователь',
+  institutionName: 'Полевой участок',
 };
 
 let seedingPromise: Promise<void> | null = null;
 
 /**
- * Ensures Dexie IndexedDB contains default settings and the Samarsky demo plot
- * with 5 realistic samples on initial cold boot (100% offline-ready).
+ * Ensures Dexie IndexedDB contains default app settings cleanly without
+ * pre-filling demo plots or samples on clean start / new registration.
  */
 export async function ensureSeedData(): Promise<void> {
   if (seedingPromise) {
@@ -343,17 +343,7 @@ export async function ensureSeedData(): Promise<void> {
   }
 
   seedingPromise = (async () => {
-    const [plotCount, existingSettings] = await Promise.all([
-      soilDb.plots.count(),
-      soilDb.settings.get('default'),
-    ]);
-
-    if (plotCount === 0) {
-      await soilDb.transaction('rw', soilDb.plots, soilDb.samples, async () => {
-        await soilDb.plots.put(DEMO_PLOT_SAMARSKY);
-        await soilDb.samples.bulkPut(DEMO_SAMPLES_SAMARSKY);
-      });
-    }
+    const existingSettings = await soilDb.settings.get('default');
 
     if (!existingSettings) {
       await soilDb.settings.put(DEFAULT_SETTINGS);
@@ -373,11 +363,40 @@ export async function ensureSeedData(): Promise<void> {
   return seedingPromise;
 }
 
-export async function restoreSamarskyDemo(): Promise<void> {
+/**
+ * Explicitly loads the Samarsky training plot & 5 soil samples only when
+ * requested by the user ("Загрузить демо-примеры"). Scoped per userId so
+ * multiple cloud accounts never collide on primary keys.
+ */
+export async function restoreSamarskyDemo(userId?: string): Promise<void> {
+  const settings = await soilDb.settings.get('default');
+  const resolvedUserId = userId ?? settings?.activeUserId;
+  const suffix =
+    resolvedUserId && resolvedUserId !== 'guest-local'
+      ? `-${resolvedUserId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8)}`
+      : '';
+  const targetPlotId = suffix ? `${DEMO_PLOT_ID}${suffix}` : DEMO_PLOT_ID;
+
+  const plotToSave: Plot = {
+    ...DEMO_PLOT_SAMARSKY,
+    id: targetPlotId,
+    userId: resolvedUserId,
+    updatedAt: new Date().toISOString(),
+  };
+
+  const samplesToSave: SoilSample[] = DEMO_SAMPLES_SAMARSKY.map((s) => ({
+    ...s,
+    id: suffix ? `${s.id}${suffix}` : s.id,
+    plotId: targetPlotId,
+    userId: resolvedUserId,
+    syncStatus: 'local',
+    updatedAt: new Date().toISOString(),
+  }));
+
   await soilDb.transaction('rw', soilDb.plots, soilDb.samples, soilDb.settings, async () => {
-    await soilDb.plots.put(DEMO_PLOT_SAMARSKY);
-    await soilDb.samples.where('plotId').equals(DEMO_PLOT_ID).delete();
-    await soilDb.samples.bulkPut(DEMO_SAMPLES_SAMARSKY);
-    await soilDb.settings.update('default', { activePlotId: DEMO_PLOT_ID });
+    await soilDb.plots.put(plotToSave);
+    await soilDb.samples.where('plotId').equals(targetPlotId).delete();
+    await soilDb.samples.bulkPut(samplesToSave);
+    await soilDb.settings.update('default', { activePlotId: targetPlotId });
   });
 }

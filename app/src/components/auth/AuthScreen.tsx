@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight, Moon, Sun, UserCheck } from 'lucide-react';
 import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
 import { continueAsGuest, loginUser, registerUser } from '@/services/authStore';
+import { isSupabaseConfigured } from '@/services/supabaseClient';
 import {
   EXPERIENCE_LEVEL_META,
   type ExperienceLevel,
@@ -121,14 +122,24 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       {/* Main Auth Card */}
       <div className="mx-auto my-6 w-full max-w-md space-y-4">
         <div className="atlas-surface p-5 sm:p-6">
-          <div className="specimen-line">SOILATLAS · ВХОД В СИСТЕМУ</div>
+          <div className="specimen-line">SOILATLAS · ОБЛАЧНЫЙ АККАУНТ SUPABASE</div>
           <h1 className="mt-1 text-2xl font-bold text-ink-primary">
             Полевой мониторинг почв
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-            Войдите через сервер или создайте автономный профиль на устройстве —
-            все данные доступны в поле без интернета.
+            Войдите или зарегистрируйтесь по Email и паролю: ваши участки и пробы
+            работают в поле без интернета и автоматически синхронизируются с
+            облаком Supabase между устройствами.
           </p>
+
+          {!isSupabaseConfigured() && (
+            <div className="mt-3 rounded-instrument border border-status-warn/40 bg-recessed px-3 py-2 text-[11px] leading-relaxed text-status-warn">
+              Облачный вход ожидает настройки ключей Supabase
+              (<code className="font-mono">VITE_SUPABASE_URL</code> и{' '}
+              <code className="font-mono">VITE_SUPABASE_ANON_KEY</code>). Вы
+              можете временно открыть локальный гостевой режим ниже.
+            </div>
+          )}
 
           {/* Tabs: Login / Register */}
           <div className="mt-4 grid grid-cols-2 gap-1 rounded-instrument border border-hairline bg-recessed p-1">
@@ -334,13 +345,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-instrument border border-hairline bg-recessed px-4 text-xs font-semibold text-ink-primary transition-colors hover:border-pine"
           >
             <UserCheck size={15} strokeWidth={1.75} className="text-pine" />
-            <span>Продолжить в гостевом офлайн-режиме</span>
+            <span>Локальный режим без аккаунта (без облака)</span>
           </button>
         </div>
       </div>
 
       <div className="mx-auto w-full max-w-md text-center font-mono text-[10px] text-ink-muted">
-        МОУ «Самарская СОШ» · Local-First IndexedDB + .NET 8 JWT Sync
+        МОУ «Самарская СОШ» · Local-First IndexedDB + Supabase Cloud RLS
       </div>
     </div>
   );

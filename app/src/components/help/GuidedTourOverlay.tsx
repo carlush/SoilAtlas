@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
+import { useRegisterBackLayer } from '@/services/backNavigation';
 import type { NavTab } from '@/types/soil';
 
 interface TourStep {
@@ -73,6 +74,8 @@ export const GuidedTourOverlay: React.FC<GuidedTourOverlayProps> = ({
 }) => {
   const [stepIdx, setStepIdx] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
+
+  useRegisterBackLayer(active, onClose, 'guided-tour');
 
   const current = TOUR_STEPS[stepIdx];
 

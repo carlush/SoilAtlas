@@ -8,6 +8,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { useRegisterBackLayer } from '@/services/backNavigation';
 import type { AppSettings } from '@/types/soil';
 
 export interface ApiProviderPreset {
@@ -28,6 +29,8 @@ export const ApiKeyGuideModal: React.FC<ApiKeyGuideModalProps> = ({
   onApplyPreset,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  useRegisterBackLayer(open, onClose, 'api-key-guide');
 
   useEffect(() => {
     if (!open) return;

@@ -19,6 +19,8 @@ import { SoilLensScanner } from '@/components/scanner/SoilLensScanner';
 import { soilDb } from '@/db/soilDb';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
 import { REGION_R_PRESETS, calculateUsle } from '@/science/usleCalculator';
+import { useRegisterBackLayer } from '@/services/backNavigation';
+import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import type { VisionSoilAnalysis } from '@/services/visionAi';
 import {
   GRANULOMETRY_LABELS,
@@ -107,6 +109,8 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   );
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [showPinMap, setShowPinMap] = useState(false);
+
+  useRegisterBackLayer(showPinMap, () => setShowPinMap(false), 'capture-pin-map');
 
   const [ph, setPh] = useState(editingSample?.ph ?? 6.1);
   const [humusPct, setHumusPct] = useState(editingSample?.humusPct ?? 5.2);
@@ -290,15 +294,33 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
 
   const handleSaveSample = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!plot) return;
     setSaving(true);
 
     try {
       const now = new Date().toISOString();
+      let targetPlotId = plot?.id ?? '';
+
+      if (!targetPlotId) {
+        const autoPlotId = `plot-${Date.now()}`;
+        await soilDb.plots.put({
+          id: autoPlotId,
+          userId: activeUserId,
+          name: 'Мой полевой участок',
+          locationLabel: settings?.institutionName || 'Полевой участок',
+          areaHa: 1.0,
+          regionKey: 'tula_cfo',
+          description: 'Создано автоматически при записи первой пробы.',
+          createdAt: now,
+          updatedAt: now,
+        });
+        await soilDb.settings.update('default', { activePlotId: autoPlotId });
+        targetPlotId = autoPlotId;
+      }
+
       const sortedHorizons = [...horizons].sort((a, b) => a.topCm - b.topCm);
       const sample: SoilSample = {
         id: editingSample?.id ?? `sample-${Date.now()}`,
-        plotId: plot.id,
+        plotId: targetPlotId,
         userId: editingSample?.userId ?? activeUserId,
         sampleNumber: editingSample?.sampleNumber ?? nextNumber,
         title: title.trim() || `Точка №${nextNumber}`,
@@ -354,7 +376,8 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
       };
 
       await soilDb.samples.put(sample);
-      await soilDb.plots.update(plot.id, { updatedAt: now });
+      await soilDb.plots.update(targetPlotId, { updatedAt: now });
+      triggerBackgroundSupabaseSync();
       setSavedNotice(`Проба №${String(sample.sampleNumber).padStart(2, '0')} сохранена в базу.`);
       onClearEditing();
       onNavigate('journal');

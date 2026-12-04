@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
 import { soilDb } from '@/db/soilDb';
+import { useRegisterBackLayer } from '@/services/backNavigation';
+import { isNativePlatform } from '@/services/supabaseClient';
 import {
   EXPERIENCE_LEVEL_META,
   type AppSettings,
@@ -59,6 +61,7 @@ const REGION_OPTIONS = [
 const LEVELS: ExperienceLevel[] = ['beginner', 'hobbyist', 'pro'];
 
 const MODE_LABELS: Record<UserProfile['mode'], string> = {
+  supabase: 'Облако',
   server: 'Сервер',
   local: 'Локально',
   guest: 'Гость',
@@ -89,6 +92,11 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   const [areaHa, setAreaHa] = useState('2.5');
   const [regionKey, setRegionKey] = useState('tula_cfo');
   const [description, setDescription] = useState('');
+
+  useRegisterBackLayer(menuOpen, () => setMenuOpen(false), 'header-plot-menu');
+  useRegisterBackLayer(profileOpen, () => setProfileOpen(false), 'header-profile-menu');
+  useRegisterBackLayer(helpOpen, () => setHelpOpen(false), 'header-help-menu');
+  useRegisterBackLayer(createOpen, () => setCreateOpen(false), 'header-create-plot');
 
   useEffect(() => {
     if (!menuOpen && !helpOpen && !profileOpen && !createOpen) return;
@@ -334,7 +342,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                       className="inline-flex min-h-[34px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3 text-xs font-medium text-ink-primary hover:border-terracotta hover:text-terracotta"
                     >
                       <LogOut size={13} strokeWidth={1.75} />
-                      <span>Выйти</span>
+                      <span>
+                        {isNativePlatform() ? 'Выйти' : 'Очистить'}
+                      </span>
                     </button>
                   </div>
                 </div>

@@ -1,4 +1,13 @@
 import { soilDb } from '@/db/soilDb';
+import {
+  isNativePlatform,
+  isSupabaseConfigured,
+  supabase,
+} from '@/services/supabaseClient';
+import {
+  pushProfileSettingsToSupabase,
+  syncWithSupabase,
+} from '@/services/supabaseSync';
 import type { ExperienceLevel, UserProfile } from '@/types/soil';
 
 export interface RegisterInput {
@@ -16,47 +25,49 @@ export interface LoginInput {
   serverUrl: string;
 }
 
-interface ServerAuthResponse {
-  token: string;
-  user: {
-    id: string;
-    email: string;
-    fullName: string;
-    organization: string;
-    experienceLevel: ExperienceLevel;
-    createdAt: string;
-  };
+function translateSupabaseError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes('invalid login credentials')) {
+    return 'Неверный email или пароль.';
+  }
+  if (lower.includes('user already registered')) {
+    return 'Аккаунт с таким email уже зарегистрирован.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Email ещё не подтверждён. Проверьте почту и перейдите по ссылке из письма.';
+  }
+  if (lower.includes('password should be at least')) {
+    return 'Пароль должен содержать не менее 6 символов.';
+  }
+  if (lower.includes('failed to fetch') || lower.includes('network')) {
+    return 'Нет соединения с облаком Supabase. Проверьте интернет.';
+  }
+  return message;
 }
 
-async function sha256Hex(input: string): Promise<string> {
-  if (typeof crypto !== 'undefined' && crypto.subtle) {
-    const bytes = new TextEncoder().encode(input);
-    const digest = await crypto.subtle.digest('SHA-256', bytes);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-  // Fallback deterministic digest if non-secure HTTP context lacks crypto.subtle
-  let hash = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
-}
-
-async function fetchWithTimeout(
-  url: string,
-  init: RequestInit,
-  timeoutMs = 3500,
-): Promise<Response> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    window.clearTimeout(timer);
-  }
+/**
+ * Completely wipes local workspace tables on logout or account switch so data
+ * from different cloud accounts never mixes in IndexedDB.
+ */
+export async function clearLocalWorkspaceData(): Promise<void> {
+  await soilDb.transaction(
+    'rw',
+    [soilDb.plots, soilDb.samples, soilDb.aiReports, soilDb.users, soilDb.settings],
+    async () => {
+      await soilDb.plots.clear();
+      await soilDb.samples.clear();
+      await soilDb.aiReports.clear();
+      await soilDb.users.clear();
+      const existing = await soilDb.settings.get('default');
+      if (existing) {
+        await soilDb.settings.update('default', {
+          activeUserId: undefined,
+          activePlotId: '',
+          lastSyncAt: undefined,
+        });
+      }
+    },
+  );
 }
 
 async function activateUserSession(profile: UserProfile): Promise<void> {
@@ -65,7 +76,7 @@ async function activateUserSession(profile: UserProfile): Promise<void> {
   await soilDb.settings.update('default', {
     activeUserId: profile.id,
     researcherName: profile.fullName,
-    institutionName: profile.organization || 'Частный участок',
+    institutionName: profile.organization || 'Полевой участок',
     showHints: showHintsDefault,
   });
 }
@@ -74,128 +85,128 @@ export async function registerUser(input: RegisterInput): Promise<UserProfile> {
   const email = input.email.trim().toLowerCase();
   const fullName = input.fullName.trim();
   const organization = input.organization.trim() || 'Полевой участок';
-  const passwordHash = await sha256Hex(`${email}::${input.password}`);
-  const cleanServer = input.serverUrl.trim().replace(/\/+$/, '');
 
-  if (cleanServer && navigator.onLine) {
-    try {
-      const res = await fetchWithTimeout(`${cleanServer}/api/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          fullName,
-          organization,
-          experienceLevel: input.experienceLevel,
-          password: input.password,
-        }),
-      });
-
-      if (res.ok) {
-        const data = (await res.json()) as ServerAuthResponse;
-        const profile: UserProfile = {
-          id: data.user.id,
-          email: data.user.email,
-          fullName: data.user.fullName,
-          organization: data.user.organization,
-          experienceLevel: data.user.experienceLevel,
-          mode: 'server',
-          jwtToken: data.token,
-          passwordHash,
-          createdAt: data.user.createdAt,
-        };
-        await activateUserSession(profile);
-        return profile;
-      }
-
-      if (res.status === 409 || res.status === 400) {
-        const errBody = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errBody.error ?? 'Пользователь с таким email уже существует.');
-      }
-    } catch (err) {
-      if (
-        err instanceof Error &&
-        (err.message.includes('уже существует') || err.message.includes('Пароль'))
-      ) {
-        throw err;
-      }
-      // Server unreachable -> fall back cleanly to Local-First registration
-    }
+  if (!supabase || !isSupabaseConfigured()) {
+    throw new Error(
+      'Supabase не настроен: задайте VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY.',
+    );
   }
 
-  const existing = await soilDb.users.where('email').equals(email).first();
-  if (existing) {
-    throw new Error('Локальный аккаунт с таким email уже существует.');
-  }
-
-  const localProfile: UserProfile = {
-    id: `local-${Date.now()}`,
+  const { data, error } = await supabase.auth.signUp({
     email,
+    password: input.password,
+    options: {
+      data: {
+        full_name: fullName,
+        organization,
+        experience_level: input.experienceLevel,
+      },
+    },
+  });
+
+  if (error) {
+    throw new Error(translateSupabaseError(error.message));
+  }
+  if (!data.user) {
+    throw new Error('Не удалось создать учётную запись.');
+  }
+  if (!data.session) {
+    throw new Error(
+      'Аккаунт создан. Подтвердите email по ссылке из письма, затем выполните вход.',
+    );
+  }
+
+  await clearLocalWorkspaceData();
+
+  const profile: UserProfile = {
+    id: data.user.id,
+    email: data.user.email ?? email,
     fullName,
     organization,
     experienceLevel: input.experienceLevel,
-    mode: 'local',
-    passwordHash,
-    createdAt: new Date().toISOString(),
+    mode: 'supabase',
+    createdAt: data.user.created_at ?? new Date().toISOString(),
   };
 
-  await activateUserSession(localProfile);
-  return localProfile;
+  await activateUserSession(profile);
+
+  // Guarantee clean profile row exists in Supabase (empty journal: 0 plots, 0 samples)
+  await supabase.from('profiles').upsert(
+    {
+      id: profile.id,
+      email: profile.email,
+      full_name: profile.fullName,
+      organization: profile.organization,
+      experience_level: profile.experienceLevel,
+      researcher_name: profile.fullName,
+      institution_name: profile.organization,
+    },
+    { onConflict: 'id' },
+  );
+
+  return profile;
 }
 
 export async function loginUser(input: LoginInput): Promise<UserProfile> {
   const email = input.email.trim().toLowerCase();
-  const passwordHash = await sha256Hex(`${email}::${input.password}`);
-  const cleanServer = input.serverUrl.trim().replace(/\/+$/, '');
 
-  if (cleanServer && navigator.onLine) {
-    try {
-      const res = await fetchWithTimeout(`${cleanServer}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          password: input.password,
-        }),
-      });
-
-      if (res.ok) {
-        const data = (await res.json()) as ServerAuthResponse;
-        const profile: UserProfile = {
-          id: data.user.id,
-          email: data.user.email,
-          fullName: data.user.fullName,
-          organization: data.user.organization,
-          experienceLevel: data.user.experienceLevel,
-          mode: 'server',
-          jwtToken: data.token,
-          passwordHash,
-          createdAt: data.user.createdAt,
-        };
-        await activateUserSession(profile);
-        return profile;
-      }
-
-      if (res.status === 401) {
-        throw new Error('Неверный email или пароль.');
-      }
-    } catch (err) {
-      if (err instanceof Error && err.message.includes('Неверный email')) {
-        throw err;
-      }
-      // Server offline -> verify against cached local IndexedDB user
-    }
-  }
-
-  const localUser = await soilDb.users.where('email').equals(email).first();
-  if (!localUser || localUser.passwordHash !== passwordHash) {
+  if (!supabase || !isSupabaseConfigured()) {
     throw new Error(
-      'Неверный email/пароль или сервер недоступен (для первого офлайн-входа создайте локальный аккаунт).',
+      'Supabase не настроен: задайте VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY.',
     );
   }
 
-  await activateUserSession({ ...localUser, mode: localUser.jwtToken ? 'server' : 'local' });
-  return localUser;
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password: input.password,
+  });
+
+  if (error) {
+    throw new Error(translateSupabaseError(error.message));
+  }
+  if (!data.user) {
+    throw new Error('Не удалось войти в аккаунт.');
+  }
+
+  // Strictly clear previous user's local IndexedDB data before hydrating new account
+  await clearLocalWorkspaceData();
+
+  const { data: cloudProfile } = await supabase
+    .from('profiles')
+    .select('full_name, organization, experience_level')
+    .eq('id', data.user.id)
+    .maybeSingle();
+
+  const meta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
+  const rawLevel =
+    cloudProfile?.experience_level ??
+    (typeof meta.experience_level === 'string' ? meta.experience_level : 'hobbyist');
+  const experienceLevel: ExperienceLevel =
+    rawLevel === 'beginner' || rawLevel === 'hobbyist' || rawLevel === 'pro'
+      ? rawLevel
+      : 'hobbyist';
+
+  const profile: UserProfile = {
+    id: data.user.id,
+    email: data.user.email ?? email,
+    fullName:
+      cloudProfile?.full_name ||
+      (typeof meta.full_name === 'string' && meta.full_name) ||
+      email.split('@')[0],
+    organization:
+      cloudProfile?.organization ||
+      (typeof meta.organization === 'string' && meta.organization) ||
+      'Полевой участок',
+    experienceLevel,
+    mode: 'supabase',
+    createdAt: data.user.created_at ?? new Date().toISOString(),
+  };
+
+  await activateUserSession(profile);
+  // Pull plots, samples & history from cloud immediately after sign-in
+  await syncWithSupabase().catch(() => undefined);
+
+  return profile;
 }
 
 export async function continueAsGuest(
@@ -219,6 +230,15 @@ export async function continueAsGuest(
   return profile;
 }
 
+export async function ensureWebGuestSession(): Promise<UserProfile> {
+  const settings = await soilDb.settings.get('default');
+  if (settings?.activeUserId) {
+    const existing = await soilDb.users.get(settings.activeUserId);
+    if (existing) return existing;
+  }
+  return continueAsGuest('hobbyist');
+}
+
 export async function updateUserExperienceLevel(
   user: UserProfile,
   nextLevel: ExperienceLevel,
@@ -229,24 +249,23 @@ export async function updateUserExperienceLevel(
     showHints: nextLevel !== 'pro',
   });
 
-  if (user.mode === 'server' && user.jwtToken && navigator.onLine) {
-    const settings = await soilDb.settings.get('default');
-    const cleanServer = settings?.serverUrl.trim().replace(/\/+$/, '');
-    if (cleanServer) {
-      fetchWithTimeout(`${cleanServer}/api/auth/level`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${user.jwtToken}`,
-        },
-        body: JSON.stringify({ experienceLevel: nextLevel }),
-      }).catch(() => undefined);
-    }
+  if (user.mode === 'supabase') {
+    await pushProfileSettingsToSupabase({ experienceLevel: nextLevel }).catch(
+      () => undefined,
+    );
   }
 }
 
 export async function logoutUser(): Promise<void> {
-  await soilDb.settings.update('default', { activeUserId: undefined });
+  if (supabase) {
+    await supabase.auth.signOut().catch(() => undefined);
+  }
+  await clearLocalWorkspaceData();
+
+  // In web browser mode keep fast guest demo immediately accessible with clean workspace
+  if (!isNativePlatform()) {
+    await continueAsGuest('hobbyist');
+  }
 }
 
 export function isUserOnboarded(
