@@ -14,6 +14,34 @@ export const REGION_R_PRESETS: RegionRPreset[] = [
   { key: 'south_rf', label: 'Юг РФ / Предкавказье', rFactor: 165 },
 ];
 
+export function clampRFactor(value: number): number {
+  if (!Number.isFinite(value)) return 120;
+  return Math.min(250, Math.max(40, Math.round(value)));
+}
+
+/**
+ * Parses numeric rainfall erosivity R from Plot.regionKey ('r:135', legacy keys, or numeric string).
+ */
+export function resolvePlotRFactor(regionKey?: string | null): number {
+  if (!regionKey) return 120;
+  const trimmed = regionKey.trim();
+  const explicitMatch = /^(?:r|auto)[:_](\d+(?:\.\d+)?)$/i.exec(trimmed);
+  if (explicitMatch) {
+    return clampRFactor(Number.parseFloat(explicitMatch[1]));
+  }
+  const preset = REGION_R_PRESETS.find((r) => r.key === trimmed);
+  if (preset) return preset.rFactor;
+  const asNum = Number.parseFloat(trimmed);
+  if (Number.isFinite(asNum) && asNum >= 40 && asNum <= 250) {
+    return clampRFactor(asNum);
+  }
+  return 120;
+}
+
+export function encodePlotRegionKey(rFactor: number): string {
+  return `r:${clampRFactor(rFactor)}`;
+}
+
 export interface CoverCFactorPreset {
   key: string;
   label: string;

@@ -1,21 +1,28 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
+import { MapLocationSearchBox } from '@/components/map/MapLocationSearchBox';
+import type { LocationSearchResult } from '@/services/geolocation';
 
 interface MiniPinMapProps {
   latitude: number;
   longitude: number;
   onChange: (lat: number, lon: number) => void;
+  onSelectLocation?: (result: LocationSearchResult) => void;
+  showSearch?: boolean;
   zoom?: number;
   heightClass?: string;
 }
 
 /**
- * Interactive Leaflet mini-map for picking GPS coordinates of a plot or soil pit.
+ * Interactive Leaflet mini-map with integrated OpenStreetMap Nominatim location search
+ * for picking GPS coordinates of a plot or soil pit.
  */
 export const MiniPinMap: React.FC<MiniPinMapProps> = ({
   latitude,
   longitude,
   onChange,
+  onSelectLocation,
+  showSearch = true,
   zoom = 14,
   heightClass = 'h-44',
 }) => {
@@ -91,16 +98,41 @@ export const MiniPinMap: React.FC<MiniPinMapProps> = ({
     marker.setLatLng([latitude, longitude]);
 
     if (dist > 0.25 && map.getZoom() < 12) {
-      map.setView([latitude, longitude], 13, { animate: true });
+      map.flyTo([latitude, longitude], 13, { animate: true, duration: 0.65 });
     } else if (dist > 0.00001) {
       map.panTo([latitude, longitude], { animate: true });
     }
   }, [latitude, longitude]);
 
+  const handleSearchPick = (res: LocationSearchResult) => {
+    if (markerRef.current && mapRef.current) {
+      markerRef.current.setLatLng([res.latitude, res.longitude]);
+      mapRef.current.flyTo(
+        [res.latitude, res.longitude],
+        Math.max(mapRef.current.getZoom(), 14),
+        { animate: true, duration: 0.7 },
+      );
+    }
+    if (onSelectLocation) {
+      onSelectLocation(res);
+    } else {
+      onChangeRef.current(res.latitude, res.longitude);
+    }
+  };
+
   return (
-    <div
-      ref={containerRef}
-      className={`${heightClass} w-full overflow-hidden rounded-instrument border border-hairline bg-recessed`}
-    />
+    <div className="space-y-2">
+      {showSearch && (
+        <MapLocationSearchBox
+          compact
+          placeholder="Найти город, село, улицу или 54.193, 37.617..."
+          onSelect={handleSearchPick}
+        />
+      )}
+      <div
+        ref={containerRef}
+        className={`relative isolate z-10 ${heightClass} w-full overflow-hidden rounded-instrument border border-hairline bg-recessed`}
+      />
+    </div>
   );
 };

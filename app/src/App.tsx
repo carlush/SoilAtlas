@@ -5,6 +5,10 @@ import { GuidedTourOverlay } from '@/components/help/GuidedTourOverlay';
 import { MascotAssistant } from '@/components/help/MascotAssistant';
 import { OnboardingWizard } from '@/components/help/OnboardingWizard';
 import { AppShell } from '@/components/layout/AppShell';
+import {
+  QuickSearchModal,
+  type QuickSearchAction,
+} from '@/components/search/QuickSearchModal';
 import { ForceUpdateModal } from '@/components/system/ForceUpdateModal';
 import { useSoilStore } from '@/hooks/useSoilStore';
 import { useTheme } from '@/hooks/useTheme';
@@ -12,8 +16,9 @@ import { AtlasPage } from '@/pages/AtlasPage';
 import {
   CaptureSamplePage,
   type CaptureCoordsDraft,
+  type CaptureInputMode,
 } from '@/pages/CaptureSamplePage';
-import { InstrumentsPage } from '@/pages/InstrumentsPage';
+import { InstrumentsPage, type InstrumentTab } from '@/pages/InstrumentsPage';
 import { JournalPage } from '@/pages/JournalPage';
 import { PassportPage, type PassportChatDraft } from '@/pages/PassportPage';
 import {
@@ -43,10 +48,16 @@ export const App: React.FC = () => {
   const [editingSample, setEditingSample] = useState<SoilSample | null>(null);
   const [captureCoordsDraft, setCaptureCoordsDraft] =
     useState<CaptureCoordsDraft | null>(null);
+  const [captureInputMode, setCaptureInputMode] =
+    useState<CaptureInputMode>('manual');
+  const [requestedInstrumentTab, setRequestedInstrumentTab] =
+    useState<InstrumentTab | null>(null);
   const [inspectSampleId, setInspectSampleId] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [tourActive, setTourActive] = useState(false);
   const [mascotHintOpen, setMascotHintOpen] = useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [createPlotSignal, setCreatePlotSignal] = useState(0);
   const [exitToast, setExitToast] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
   const [passportChatDraft, setPassportChatDraft] =
@@ -135,6 +146,7 @@ export const App: React.FC = () => {
     if (tab !== 'capture') {
       setEditingSample(null);
       setCaptureCoordsDraft(null);
+      setCaptureInputMode('manual');
     }
     recordTabTransition(tab);
     setActiveTab(tab);
@@ -143,6 +155,7 @@ export const App: React.FC = () => {
   const handleEditSample = useCallback(
     (sample: SoilSample) => {
       setCaptureCoordsDraft(null);
+      setCaptureInputMode('manual');
       setEditingSample(sample);
       navigateToTab('capture');
     },
@@ -152,6 +165,7 @@ export const App: React.FC = () => {
   const handleCreateSampleAtCoords = useCallback(
     (coords: CaptureCoordsDraft) => {
       setEditingSample(null);
+      setCaptureInputMode('manual');
       setCaptureCoordsDraft(coords);
       navigateToTab('capture');
     },
@@ -175,7 +189,9 @@ export const App: React.FC = () => {
     setShowOnboarding(false);
     setTourActive(false);
     setMascotHintOpen(false);
+    setQuickSearchOpen(false);
     setCaptureCoordsDraft(null);
+    setCaptureInputMode('manual');
     resetTabHistory('journal');
     setActiveTab('journal');
     await logoutUser();
@@ -188,14 +204,14 @@ export const App: React.FC = () => {
     setShowOnboarding(false);
   };
 
-  const handleStartTour = async () => {
+  const handleStartTour = useCallback(async () => {
     if (activeUser) {
       await markUserOnboarded(activeUser.id);
     }
     setShowOnboarding(false);
     navigateToTab('journal');
     setTourActive(true);
-  };
+  }, [activeUser, navigateToTab]);
 
   const handleAskAiWithPhoto = useCallback(
     (photoDataUrl: string, suggestedPrompt: string) => {
@@ -212,6 +228,64 @@ export const App: React.FC = () => {
   const handleClearChatDraft = useCallback(() => {
     setPassportChatDraft(null);
   }, []);
+
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (!activeUser || updateInfo) return;
+        setQuickSearchOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [activeUser, updateInfo]);
+
+  const handleQuickSearchAction = useCallback(
+    (action: QuickSearchAction) => {
+      switch (action.type) {
+        case 'tab':
+          navigateToTab(action.tab);
+          break;
+        case 'instrument':
+          setRequestedInstrumentTab(action.subTab);
+          navigateToTab('instruments');
+          break;
+        case 'capture':
+          setEditingSample(null);
+          setCaptureInputMode(action.mode);
+          navigateToTab('capture');
+          break;
+        case 'passport':
+          setPassportChatDraft({ tab: action.subTab });
+          navigateToTab('passport');
+          break;
+        case 'create_plot':
+          setCreatePlotSignal((n) => n + 1);
+          break;
+        case 'tour':
+          void handleStartTour();
+          break;
+        case 'select_plot':
+          void setActivePlotId(action.plotId);
+          navigateToTab('journal');
+          break;
+        case 'inspect_sample':
+          if (action.sample.plotId && action.sample.plotId !== activePlot?.id) {
+            void setActivePlotId(action.sample.plotId);
+          }
+          handleInspectSampleInJournal(action.sample);
+          break;
+      }
+    },
+    [
+      navigateToTab,
+      handleStartTour,
+      setActivePlotId,
+      activePlot?.id,
+      handleInspectSampleInJournal,
+    ],
+  );
 
   const showToastOverlay = exitToast && (
     <div
@@ -287,6 +361,8 @@ export const App: React.FC = () => {
         onOpenOnboarding={() => setShowOnboarding(true)}
         onStartTour={handleStartTour}
         onOpenMascotHint={() => setMascotHintOpen(true)}
+        onOpenQuickSearch={() => setQuickSearchOpen(true)}
+        createPlotSignal={createPlotSignal}
       >
         {activeTab === 'atlas' && (
           <AtlasPage
@@ -319,6 +395,7 @@ export const App: React.FC = () => {
             activeUserId={activeUserId}
             editingSample={editingSample}
             initialCoordsDraft={captureCoordsDraft}
+            initialInputMode={captureInputMode}
             onClearCoordsDraft={() => setCaptureCoordsDraft(null)}
             onClearEditing={() => setEditingSample(null)}
             onAskAiWithPhoto={handleAskAiWithPhoto}
@@ -330,6 +407,8 @@ export const App: React.FC = () => {
             plot={activePlot}
             samples={samples}
             experienceLevel={experienceLevel}
+            requestedSubTab={requestedInstrumentTab}
+            onClearRequestedSubTab={() => setRequestedInstrumentTab(null)}
           />
         )}
         {activeTab === 'passport' && (
@@ -367,7 +446,7 @@ export const App: React.FC = () => {
 
       <MascotAssistant
         open={mascotHintOpen}
-        hiddenTrigger={showOnboarding || tourActive || Boolean(updateInfo)}
+        hiddenTrigger={showOnboarding || tourActive || quickSearchOpen || Boolean(updateInfo)}
         activeTab={activeTab}
         experienceLevel={experienceLevel}
         sampleCount={samples.length}
@@ -377,6 +456,14 @@ export const App: React.FC = () => {
         onStartTour={handleStartTour}
         onOpenOnboarding={() => setShowOnboarding(true)}
         onNavigate={navigateToTab}
+      />
+
+      <QuickSearchModal
+        open={quickSearchOpen}
+        plots={plots}
+        activePlotId={activePlot?.id ?? ''}
+        onClose={() => setQuickSearchOpen(false)}
+        onExecute={handleQuickSearchAction}
       />
 
       <ForceUpdateModal

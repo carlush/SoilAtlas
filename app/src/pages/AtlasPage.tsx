@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { MapLocationSearchBox } from '@/components/map/MapLocationSearchBox';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 import {
   clearGpsWatch,
@@ -21,6 +22,7 @@ import {
   getPlotCoordinates,
   watchGpsPosition,
   type GpsPosition,
+  type LocationSearchResult,
 } from '@/services/geolocation';
 import {
   GRANULOMETRY_LABELS,
@@ -82,6 +84,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
   const userLayerGroupRef = useRef<L.LayerGroup | null>(null);
+  const searchLayerGroupRef = useRef<L.LayerGroup | null>(null);
   const watchIdRef = useRef<string | null>(null);
   const centeredOnLiveGpsRef = useRef(false);
   const lastFittedKeyRef = useRef('');
@@ -89,6 +92,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
   const [basemap, setBasemap] = useState<BasemapId>('scheme');
   const [metricLayer, setMetricLayer] = useState<MetricLayerId>('bonitet');
   const [selectedSample, setSelectedSample] = useState<SoilSample | null>(null);
+  const [searchedPlace, setSearchedPlace] = useState<LocationSearchResult | null>(null);
   const [liveGpsActive, setLiveGpsActive] = useState(false);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [captureLocating, setCaptureLocating] = useState(false);
@@ -129,9 +133,11 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
 
     const markersGroup = L.layerGroup().addTo(map);
     const userLayerGroup = L.layerGroup().addTo(map);
+    const searchLayerGroup = L.layerGroup().addTo(map);
     mapRef.current = map;
     markersGroupRef.current = markersGroup;
     userLayerGroupRef.current = userLayerGroup;
+    searchLayerGroupRef.current = searchLayerGroup;
 
     return () => {
       if (watchIdRef.current) {
@@ -143,6 +149,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
       tileLayerRef.current = null;
       markersGroupRef.current = null;
       userLayerGroupRef.current = null;
+      searchLayerGroupRef.current = null;
     };
     // Map mount once
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -339,6 +346,34 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
     }
   };
 
+  // Render searched place pin
+  useEffect(() => {
+    const group = searchLayerGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!searchedPlace) return;
+
+    const searchIcon = L.divIcon({
+      className: 'soil-search-pin',
+      html: `<div style="width:24px;height:24px;border-radius:9999px;background:#22C55E;border:2.5px solid #08110B;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:#08110B;">+</div>`,
+      iconSize: [24, 24],
+      iconAnchor: [12, 12],
+    });
+
+    L.marker([searchedPlace.latitude, searchedPlace.longitude], {
+      icon: searchIcon,
+      zIndexOffset: 450,
+    }).addTo(group);
+  }, [searchedPlace]);
+
+  const handleSelectSearchPlace = (res: LocationSearchResult) => {
+    setSearchedPlace(res);
+    mapRef.current?.flyTo([res.latitude, res.longitude], 14, {
+      animate: true,
+      duration: 0.75,
+    });
+  };
+
   const handleCaptureHere = async () => {
     if (liveGpsActive && gpsPosition) {
       onCreateSampleAtCoords({
@@ -349,6 +384,14 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
             ? Math.round(gpsPosition.altitude)
             : undefined,
         gpsAccuracyM: Number(gpsPosition.accuracy.toFixed(1)),
+      });
+      return;
+    }
+
+    if (searchedPlace) {
+      onCreateSampleAtCoords({
+        latitude: searchedPlace.latitude,
+        longitude: searchedPlace.longitude,
       });
       return;
     }
@@ -388,7 +431,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
   return (
     <div className="space-y-5">
       {/* Controls & Map Canvas */}
-      <section className="atlas-surface overflow-hidden">
+      <section className="atlas-surface">
         <div className="flex flex-col gap-3 border-b border-hairline p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="specimen-line">
@@ -448,6 +491,48 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
               ))}
             </div>
           </div>
+        </div>
+
+        {/* Address / Coordinates Search Bar for Main Map */}
+        <div className="relative z-30 border-b border-hairline bg-recessed/70 px-4 py-2.5">
+          <MapLocationSearchBox
+            placeholder="Найти город, посёлок, улицу или 54.193, 37.617..."
+            onSelect={handleSelectSearchPlace}
+          />
+          {searchedPlace && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-instrument border border-pine/40 bg-card px-2.5 py-1.5 text-xs">
+              <div className="min-w-0 truncate">
+                <span className="font-semibold text-ink-primary">
+                  {searchedPlace.shortLabel}
+                </span>
+                <span className="ml-2 font-mono text-[10px] text-pine">
+                  {searchedPlace.latitude.toFixed(4)}° N, {searchedPlace.longitude.toFixed(4)}° E · R = {searchedPlace.rFactor}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onCreateSampleAtCoords({
+                      latitude: searchedPlace.latitude,
+                      longitude: searchedPlace.longitude,
+                    })
+                  }
+                  className="rounded-[4px] bg-pine px-2 py-1 text-[11px] font-semibold text-ink-onPine"
+                >
+                  Поставить пробу
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSearchedPlace(null)}
+                  aria-label="Убрать метку поиска"
+                  className="flex h-6 w-6 items-center justify-center rounded-[4px] border border-hairline text-ink-muted hover:text-ink-primary"
+                >
+                  <X size={12} strokeWidth={2} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Map Element */}

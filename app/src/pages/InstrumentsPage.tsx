@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
+  Crosshair,
   FlaskConical,
   Layers,
   Mountain,
@@ -26,9 +27,15 @@ import { KACHINSKY_BY_ID } from '@/science/kachinskyTable';
 import {
   COVER_C_PRESETS,
   PRACTICE_P_PRESETS,
-  REGION_R_PRESETS,
   calculateUsle,
+  clampRFactor,
+  encodePlotRegionKey,
+  resolvePlotRFactor,
 } from '@/science/usleCalculator';
+import {
+  estimateRFactorByCoords,
+  getPlotCoordinates,
+} from '@/services/geolocation';
 import type {
   EffervescenceLevel,
   ExperienceLevel,
@@ -40,24 +47,34 @@ import type {
 } from '@/types/soil';
 import { STRUCTURE_LABELS } from '@/types/soil';
 
+export type InstrumentTab = 'usle' | 'classifier' | 'npk' | 'handbook';
+
 interface InstrumentsPageProps {
   plot: Plot | null;
   samples: SoilSample[];
   experienceLevel: ExperienceLevel;
+  requestedSubTab?: InstrumentTab | null;
+  onClearRequestedSubTab?: () => void;
 }
-
-type InstrumentTab = 'usle' | 'classifier' | 'npk' | 'handbook';
 
 export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
   plot,
   samples,
   experienceLevel,
+  requestedSubTab,
+  onClearRequestedSubTab,
 }) => {
   const seed = samples[0];
-  const [subTab, setSubTab] = useState<InstrumentTab>('usle');
+  const [subTab, setSubTab] = useState<InstrumentTab>(requestedSubTab ?? 'usle');
   const [advancedUsleOpen, setAdvancedUsleOpen] = useState<boolean>(
     experienceLevel === 'pro',
   );
+
+  useEffect(() => {
+    if (!requestedSubTab) return;
+    setSubTab(requestedSubTab);
+    onClearRequestedSubTab?.();
+  }, [requestedSubTab, onClearRequestedSubTab]);
 
   useEffect(() => {
     setAdvancedUsleOpen(experienceLevel === 'pro');
@@ -94,11 +111,19 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
   const [slopeLengthM, setSlopeLengthM] = useState<number>(
     seed?.usle.slopeLengthM ?? 120,
   );
-  const [regionKey, setRegionKey] = useState<string>(
-    plot?.regionKey ?? 'tula_cfo',
+  const [rFactorValue, setRFactorValue] = useState<number>(
+    seed?.usle.rFactor ?? resolvePlotRFactor(plot?.regionKey),
+  );
+  const [loadedCoords, setLoadedCoords] = useState<{ lat: number; lon: number } | null>(
+    seed ? { lat: seed.latitude, lon: seed.longitude } : null,
   );
   const [coverKey, setCoverKey] = useState<string>('winter_cereals');
   const [practiceKey, setPracticeKey] = useState<string>('contour');
+
+  useEffect(() => {
+    setRFactorValue(seed?.usle.rFactor ?? resolvePlotRFactor(plot?.regionKey));
+    setLoadedCoords(seed ? { lat: seed.latitude, lon: seed.longitude } : null);
+  }, [plot?.id, plot?.regionKey, seed]);
 
   // NPK & Liming State
   const [cropKey, setCropKey] = useState<CropKey>('winter_wheat');
@@ -117,12 +142,35 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
     setClinometerDeg(sample.usle.slopeDeg);
     setUsleSlopeDeg(sample.usle.slopeDeg);
     setSlopeLengthM(sample.usle.slopeLengthM);
+    setRFactorValue(clampRFactor(sample.usle.rFactor));
+    setLoadedCoords({ lat: sample.latitude, lon: sample.longitude });
     setCoverKey(sample.usle.cFactorKey);
     setPracticeKey(sample.usle.pFactorKey);
   };
 
-  const regionPreset =
-    REGION_R_PRESETS.find((r) => r.key === regionKey) ?? REGION_R_PRESETS[0];
+  const handleAutoRFactorByMap = () => {
+    if (loadedCoords) {
+      setRFactorValue(
+        estimateRFactorByCoords(loadedCoords.lat, loadedCoords.lon, plot?.locationLabel),
+      );
+      return;
+    }
+    if (samples.length > 0) {
+      const avgLat = samples.reduce((s, item) => s + item.latitude, 0) / samples.length;
+      const avgLon = samples.reduce((s, item) => s + item.longitude, 0) / samples.length;
+      setRFactorValue(estimateRFactorByCoords(avgLat, avgLon, plot?.locationLabel));
+      return;
+    }
+    const savedCoords = getPlotCoordinates(plot?.id);
+    if (savedCoords) {
+      setRFactorValue(
+        estimateRFactorByCoords(savedCoords.lat, savedCoords.lon, plot?.locationLabel),
+      );
+      return;
+    }
+    setRFactorValue(resolvePlotRFactor(plot?.regionKey));
+  };
+
   const coverPreset =
     COVER_C_PRESETS.find((c) => c.key === coverKey) ?? COVER_C_PRESETS[3];
   const practicePreset =
@@ -132,8 +180,8 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
   const usleResult = useMemo(
     () =>
       calculateUsle({
-        regionKey: regionPreset.key,
-        rFactor: regionPreset.rFactor,
+        regionKey: encodePlotRegionKey(rFactorValue),
+        rFactor: rFactorValue,
         granulometry,
         humusPct,
         slopeDeg: usleSlopeDeg,
@@ -144,7 +192,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
         pFactor: practicePreset.pFactor,
       }),
     [
-      regionPreset,
+      rFactorValue,
       granulometry,
       humusPct,
       usleSlopeDeg,
@@ -462,7 +510,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                   <span>Расширенные научные параметры (R, K, LS, C, P)</span>
                   <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-ink-muted">
                     <span>
-                      {regionPreset.label.split(' ')[0]} · C={coverPreset.cFactor} · P={practicePreset.pFactor}
+                      R={rFactorValue} · C={coverPreset.cFactor} · P={practicePreset.pFactor}
                     </span>
                     {advancedUsleOpen ? (
                       <ChevronUp size={15} strokeWidth={1.75} />
@@ -474,25 +522,45 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
 
                 {advancedUsleOpen && (
                   <div className="mt-3 space-y-4">
-                    <div>
-                      <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                        РЕГИОН (ФАКТОР ОСАДКОВ R)
-                      </span>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {REGION_R_PRESETS.map((reg) => (
-                          <button
-                            key={reg.key}
-                            type="button"
-                            onClick={() => setRegionKey(reg.key)}
-                            className={`min-h-[38px] rounded-instrument border px-2 py-1 text-left text-[11px] font-medium transition-colors ${
-                              regionKey === reg.key
-                                ? 'border-pine bg-pine text-ink-onPine'
-                                : 'border-hairline bg-recessed text-ink-secondary hover:text-ink-primary'
-                            }`}
-                          >
-                            {reg.label.split(' ')[0]} ({reg.rFactor})
-                          </button>
-                        ))}
+                    <div className="rounded-instrument border border-hairline bg-recessed p-3">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                          ИНДЕКС ЭРОЗИВНОСТИ ОСАДКОВ R (40–250)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleAutoRFactorByMap}
+                          className="inline-flex min-h-[30px] items-center gap-1 rounded-[4px] border border-pine/45 bg-card px-2.5 text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+                        >
+                          <Crosshair size={12} strokeWidth={2} />
+                          <span>Авто по карте</span>
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="range"
+                          min={40}
+                          max={250}
+                          step={1}
+                          value={rFactorValue}
+                          onChange={(e) =>
+                            setRFactorValue(clampRFactor(Number(e.target.value)))
+                          }
+                          aria-label="Ползунок фактора осадков R"
+                          className="h-2 flex-1 cursor-pointer accent-pine"
+                        />
+                        <input
+                          type="number"
+                          min={40}
+                          max={250}
+                          step={1}
+                          value={rFactorValue}
+                          onChange={(e) =>
+                            setRFactorValue(clampRFactor(Number(e.target.value)))
+                          }
+                          aria-label="Числовое значение фактора R"
+                          className="tabular-mono min-h-[38px] w-20 rounded-instrument border border-hairline bg-card px-2.5 text-center text-sm font-bold text-pine focus:border-pine focus:outline-none"
+                        />
                       </div>
                     </div>
 

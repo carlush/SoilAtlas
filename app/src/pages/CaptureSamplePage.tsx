@@ -21,7 +21,10 @@ import { MiniPinMap } from '@/components/map/MiniPinMap';
 import { SoilLensScanner } from '@/components/scanner/SoilLensScanner';
 import { soilDb } from '@/db/soilDb';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
-import { REGION_R_PRESETS, calculateUsle } from '@/science/usleCalculator';
+import {
+  calculateUsle,
+  resolvePlotRFactor,
+} from '@/science/usleCalculator';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 import {
   formatCoordsLabel,
@@ -56,6 +59,8 @@ export interface CaptureCoordsDraft {
   gpsAccuracyM?: number;
 }
 
+export type CaptureInputMode = 'manual' | 'ai_scanner';
+
 interface CaptureSamplePageProps {
   plot: Plot | null;
   samples: SoilSample[];
@@ -64,6 +69,7 @@ interface CaptureSamplePageProps {
   activeUserId?: string;
   editingSample: SoilSample | null;
   initialCoordsDraft?: CaptureCoordsDraft | null;
+  initialInputMode?: CaptureInputMode;
   onClearCoordsDraft?: () => void;
   onClearEditing: () => void;
   onAskAiWithPhoto: (photoDataUrl: string, suggestedPrompt: string) => void;
@@ -101,8 +107,6 @@ function createDefaultHorizons(): HorizonLayer[] {
   ];
 }
 
-type CaptureInputMode = 'manual' | 'ai_scanner';
-
 export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   plot,
   samples,
@@ -111,6 +115,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   activeUserId,
   editingSample,
   initialCoordsDraft,
+  initialInputMode = 'manual',
   onClearCoordsDraft,
   onClearEditing,
   onAskAiWithPhoto,
@@ -164,8 +169,12 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
     };
   }, [editingSample, initialCoordsDraft, samples, plot?.id]);
 
-  const [inputMode, setInputMode] = useState<CaptureInputMode>('manual');
+  const [inputMode, setInputMode] = useState<CaptureInputMode>(initialInputMode);
   const [scannerDraftNotice, setScannerDraftNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setInputMode(initialInputMode);
+  }, [initialInputMode]);
 
   const [title, setTitle] = useState(
     editingSample?.title ?? `Точка разреза №${String(nextNumber).padStart(2, '0')}`,
@@ -263,14 +272,14 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
     ? Math.max(5, a1Horizon.bottomCm - a1Horizon.topCm)
     : editingSample?.a1ThicknessCm ?? 35;
 
-  const regionPreset =
-    REGION_R_PRESETS.find((r) => r.key === plot?.regionKey) ?? REGION_R_PRESETS[0];
+  const resolvedPlotR = resolvePlotRFactor(plot?.regionKey);
+  const resolvedRegionKey = plot?.regionKey ?? `r:${resolvedPlotR}`;
 
   const liveUsle = useMemo(
     () =>
       calculateUsle({
-        regionKey: regionPreset.key,
-        rFactor: regionPreset.rFactor,
+        regionKey: resolvedRegionKey,
+        rFactor: editingSample?.usle.rFactor ?? resolvedPlotR,
         granulometry,
         humusPct,
         slopeDeg,
@@ -280,7 +289,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
         pFactorKey: editingSample?.usle.pFactorKey ?? 'contour',
         pFactor: editingSample?.usle.pFactor ?? 0.55,
       }),
-    [regionPreset, granulometry, humusPct, slopeDeg, slopeLengthM, editingSample],
+    [resolvedRegionKey, resolvedPlotR, granulometry, humusPct, slopeDeg, slopeLengthM, editingSample],
   );
 
   const liveDiagnosis = useMemo(
@@ -713,6 +722,11 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                 onChange={(lat, lon) => {
                   setLatitude(lat);
                   setLongitude(lon);
+                }}
+                onSelectLocation={(res) => {
+                  setLatitude(res.latitude);
+                  setLongitude(res.longitude);
+                  setGpsStatus(`Найдено: ${res.shortLabel} (R = ${res.rFactor})`);
                 }}
               />
             )}

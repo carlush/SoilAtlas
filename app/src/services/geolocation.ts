@@ -1,4 +1,5 @@
 import { Geolocation, type PositionOptions } from '@capacitor/geolocation';
+import { clampRFactor, encodePlotRegionKey } from '@/science/usleCalculator';
 import { isNativePlatform } from '@/services/supabaseClient';
 
 export interface GpsPosition {
@@ -204,63 +205,272 @@ export function formatCoordsLabel(lat: number, lon: number): string {
 }
 
 /**
+ * Estimates USLE rainfall erosivity factor R (40..250) from coordinates & locality hint.
+ * Interpolates latitude/longitude climate gradients so every point on the map receives a tuned R.
+ */
+export function estimateRFactorByCoords(
+  lat: number,
+  lon: number,
+  addressHint = '',
+): number {
+  const hint = addressHint.toLowerCase();
+
+  if (/сочи|адлер|туапсе|абхаз/.test(hint)) return 195;
+  if (/мурманск|ямал|таймыр|воркут/.test(hint)) return 55;
+  if (/астрахан|калмык/.test(hint)) return 75;
+
+  let baseR: number;
+  if (lat >= 65) {
+    baseR = 55;
+  } else if (lat >= 56) {
+    baseR = 95 - ((lat - 56) / 9) * 40;
+  } else if (lat >= 53) {
+    baseR = 128 - ((lat - 53) / 3) * 33;
+  } else if (lat >= 48) {
+    baseR = 150 - ((lat - 48) / 5) * 22;
+  } else if (lat >= 42) {
+    baseR = 195 - ((lat - 42) / 6) * 45;
+  } else if (lat >= 0) {
+    baseR = 205;
+  } else {
+    // Southern hemisphere latitude symmetry fallback
+    const absLat = Math.abs(lat);
+    baseR = absLat > 50 ? 90 : 145;
+  }
+
+  // Arid Lower Volga / Caspian lowland (~45-49N, 44-50E) and deep continental East
+  if (lat >= 45 && lat <= 49.5 && lon >= 44 && lon <= 52) {
+    baseR -= 35;
+  } else if (lon > 65 && lon < 128) {
+    baseR -= 15;
+  } else if (lon >= 128 && lat < 50) {
+    // Monsoon Primorye
+    baseR += 25;
+  }
+
+  if (/тульск|тула/.test(hint) && Math.abs(baseR - 120) < 12) return 120;
+  if (/москов|москва/.test(hint) && Math.abs(baseR - 95) < 12) return 95;
+
+  return clampRFactor(baseR);
+}
+
+/**
  * Infers USLE rainfall erosivity preset key (tula_cfo / chernozem / non_chernozem / south_rf)
  * using reverse-geocoded administrative names first and latitude bands as offline fallback.
  */
 export function inferRegionKeyFromCoords(
   lat: number,
-  _lon: number,
+  lon: number,
   addressHint = '',
 ): string {
-  const hint = addressHint.toLowerCase();
+  return encodePlotRegionKey(estimateRFactorByCoords(lat, lon, addressHint));
+}
 
-  if (
-    /ленинград|санкт-петербург|новгород|псков|твер|ярослав|вологод|костром|киров|смоленск|карел|москов|москва|владимир|иванов|перм|архангел/.test(
-      hint,
-    )
-  ) {
-    return 'non_chernozem';
-  }
+export interface LocationSearchResult {
+  id: string;
+  label: string;
+  shortLabel: string;
+  latitude: number;
+  longitude: number;
+  rFactor: number;
+  regionKey: string;
+  isCoordinateInput?: boolean;
+}
 
-  if (
-    /краснодар|ростов|ставропол|адыге|крым|севастопол|кавказ|астрахан|волгоград|дагестан|чечн|ингуш|осети|кабардин/.test(
-      hint,
-    )
-  ) {
-    return 'south_rf';
-  }
-
-  if (
-    /воронеж|белгород|курск|липецк|тамбов|орёл|орлов|саратов|пенз|самар|ульянов/.test(
-      hint,
-    )
-  ) {
-    return 'chernozem';
-  }
-
-  if (/тульск|тула|калуж|рязан|брянск/.test(hint)) {
-    return 'tula_cfo';
-  }
-
-  if (lat >= 55.2) return 'non_chernozem';
-  if (lat <= 48.2) return 'south_rf';
-  if (lat < 53.0) return 'chernozem';
-  return 'tula_cfo';
+interface NominatimAddress {
+  state?: string;
+  region?: string;
+  county?: string;
+  municipality?: string;
+  city?: string;
+  town?: string;
+  village?: string;
+  hamlet?: string;
+  suburb?: string;
+  road?: string;
 }
 
 interface NominatimReverseResponse {
   display_name?: string;
-  address?: {
-    state?: string;
-    region?: string;
-    county?: string;
-    municipality?: string;
-    city?: string;
-    town?: string;
-    village?: string;
-    hamlet?: string;
-    suburb?: string;
+  address?: NominatimAddress;
+}
+
+interface NominatimSearchItem {
+  place_id?: number;
+  lat: string;
+  lon: string;
+  display_name?: string;
+  address?: NominatimAddress;
+}
+
+function buildShortLocalityLabel(
+  addr: NominatimAddress | undefined,
+  displayName?: string,
+): string {
+  const statePart = addr?.state || addr?.region || '';
+  const localPart =
+    addr?.city ||
+    addr?.town ||
+    addr?.village ||
+    addr?.hamlet ||
+    addr?.county ||
+    addr?.municipality ||
+    addr?.suburb ||
+    '';
+
+  const parts = [statePart, localPart].filter(
+    (part, idx, arr) => Boolean(part) && arr.indexOf(part) === idx,
+  );
+  if (addr?.road && localPart) {
+    return `${localPart}, ${addr.road}`;
+  }
+  if (parts.length > 0) {
+    return parts.join(', ');
+  }
+  if (displayName) {
+    const shortDisplay = displayName
+      .split(',')
+      .slice(0, 2)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(', ');
+    if (shortDisplay) return shortDisplay;
+  }
+  return '';
+}
+
+/**
+ * Parses direct decimal coordinate inputs like "54.193, 37.617" or "54.193 37.617".
+ */
+export function parseCoordinateQuery(
+  raw: string,
+): { latitude: number; longitude: number } | null {
+  const cleaned = raw
+    .trim()
+    .replace(/[°NnSsEeWwСЮВЗсювз]/g, ' ')
+    .replace(/\s+/g, ' ');
+  const match =
+    /^(-?\d{1,2}(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:[.,]\d+)?)$/.exec(
+      cleaned,
+    );
+  if (!match) return null;
+
+  const lat = Number.parseFloat(match[1].replace(',', '.'));
+  const lon = Number.parseFloat(match[2].replace(',', '.'));
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    lat < -90 ||
+    lat > 90 ||
+    lon < -180 ||
+    lon > 180
+  ) {
+    return null;
+  }
+  return {
+    latitude: Number(lat.toFixed(5)),
+    longitude: Number(lon.toFixed(5)),
   };
+}
+
+/**
+ * Searches settlements, streets, and regions via OpenStreetMap Nominatim
+ * (`format=json&limit=5&accept-language=ru`) and supports direct `lat, lon` coordinate input.
+ */
+export async function searchLocationByQuery(
+  query: string,
+  externalSignal?: AbortSignal,
+): Promise<LocationSearchResult[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+
+  const parsedCoords = parseCoordinateQuery(trimmed);
+  if (parsedCoords) {
+    const { latitude, longitude } = parsedCoords;
+    const rFactor = estimateRFactorByCoords(latitude, longitude);
+    const coordStr = formatCoordsLabel(latitude, longitude);
+    const directResult: LocationSearchResult = {
+      id: `coord-${latitude}-${longitude}`,
+      label: `Точка по координатам · ${coordStr}`,
+      shortLabel: coordStr,
+      latitude,
+      longitude,
+      rFactor,
+      regionKey: encodePlotRegionKey(rFactor),
+      isCoordinateInput: true,
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      try {
+        const rev = await reverseGeocodeLocation(latitude, longitude);
+        if (rev.label && rev.label !== coordStr) {
+          directResult.label = `${rev.label} (${coordStr})`;
+          directResult.shortLabel = rev.label;
+          directResult.rFactor = rev.rFactor;
+          directResult.regionKey = rev.regionKey;
+        }
+      } catch {
+        // Keep instant offline coordinate result
+      }
+    }
+    return [directResult];
+  }
+
+  if (trimmed.length < 2) return [];
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return [];
+  }
+
+  const controller = new AbortController();
+  const abortHandler = () => controller.abort();
+  externalSignal?.addEventListener('abort', abortHandler);
+  const timeout = window.setTimeout(() => controller.abort(), 5000);
+
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&addressdetails=1&accept-language=ru&q=${encodeURIComponent(
+      trimmed,
+    )}`;
+
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+      },
+    });
+    if (!res.ok) return [];
+
+    const items = (await res.json()) as NominatimSearchItem[];
+    return items
+      .map((item, idx): LocationSearchResult | null => {
+        const lat = Number.parseFloat(item.lat);
+        const lon = Number.parseFloat(item.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+
+        const roundedLat = Number(lat.toFixed(5));
+        const roundedLon = Number(lon.toFixed(5));
+        const shortLabel =
+          buildShortLocalityLabel(item.address, item.display_name) ||
+          formatCoordsLabel(roundedLat, roundedLon);
+        const hint = `${shortLabel} ${item.display_name ?? ''}`;
+        const rFactor = estimateRFactorByCoords(roundedLat, roundedLon, hint);
+
+        return {
+          id: String(item.place_id ?? `${roundedLat}-${roundedLon}-${idx}`),
+          label: item.display_name || shortLabel,
+          shortLabel,
+          latitude: roundedLat,
+          longitude: roundedLon,
+          rFactor,
+          regionKey: encodePlotRegionKey(rFactor),
+        };
+      })
+      .filter((x): x is LocationSearchResult => x !== null);
+  } catch {
+    return [];
+  } finally {
+    window.clearTimeout(timeout);
+    externalSignal?.removeEventListener('abort', abortHandler);
+  }
 }
 
 /**
@@ -270,12 +480,13 @@ interface NominatimReverseResponse {
 export async function reverseGeocodeLocation(
   lat: number,
   lon: number,
-): Promise<{ label: string; regionKey: string }> {
+): Promise<{ label: string; regionKey: string; rFactor: number }> {
   const coordFallback = formatCoordsLabel(lat, lon);
-  const baseRegion = inferRegionKeyFromCoords(lat, lon);
+  const baseR = estimateRFactorByCoords(lat, lon);
+  const baseRegion = encodePlotRegionKey(baseR);
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return { label: coordFallback, regionKey: baseRegion };
+    return { label: coordFallback, regionKey: baseRegion, rFactor: baseR };
   }
 
   const controller = new AbortController();
@@ -294,48 +505,22 @@ export async function reverseGeocodeLocation(
     });
 
     if (!res.ok) {
-      return { label: coordFallback, regionKey: baseRegion };
+      return { label: coordFallback, regionKey: baseRegion, rFactor: baseR };
     }
 
     const data = (await res.json()) as NominatimReverseResponse;
-    const addr = data.address;
-    const statePart = addr?.state || addr?.region || '';
-    const localPart =
-      addr?.county ||
-      addr?.municipality ||
-      addr?.city ||
-      addr?.town ||
-      addr?.village ||
-      addr?.hamlet ||
-      addr?.suburb ||
-      '';
+    const shortLabel = buildShortLocalityLabel(data.address, data.display_name);
+    const hint = `${shortLabel} ${data.display_name ?? ''}`;
+    const rFactor = estimateRFactorByCoords(lat, lon, hint);
+    const regionKey = encodePlotRegionKey(rFactor);
 
-    const parts = [statePart, localPart].filter(
-      (part, idx, arr) => Boolean(part) && arr.indexOf(part) === idx,
-    );
-
-    const hint = `${statePart} ${localPart} ${data.display_name ?? ''}`;
-    const regionKey = inferRegionKeyFromCoords(lat, lon, hint);
-
-    if (parts.length > 0) {
-      return { label: parts.join(', '), regionKey };
-    }
-
-    if (data.display_name) {
-      const shortDisplay = data.display_name
-        .split(',')
-        .slice(0, 2)
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .join(', ');
-      if (shortDisplay) {
-        return { label: shortDisplay, regionKey };
-      }
-    }
-
-    return { label: coordFallback, regionKey };
+    return {
+      label: shortLabel || coordFallback,
+      regionKey,
+      rFactor,
+    };
   } catch {
-    return { label: coordFallback, regionKey: baseRegion };
+    return { label: coordFallback, regionKey: baseRegion, rFactor: baseR };
   } finally {
     window.clearTimeout(timeout);
   }

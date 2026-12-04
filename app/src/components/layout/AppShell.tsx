@@ -39,6 +39,8 @@ interface AppShellProps {
   onOpenOnboarding: () => void;
   onStartTour: () => void;
   onOpenMascotHint?: () => void;
+  onOpenQuickSearch?: () => void;
+  createPlotSignal?: number;
   children: React.ReactNode;
 }
 
@@ -60,6 +62,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenOnboarding,
   onStartTour,
   onOpenMascotHint,
+  onOpenQuickSearch,
+  createPlotSignal,
   children,
 }) => {
   return (
@@ -88,6 +92,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           onOpenOnboarding={onOpenOnboarding}
           onStartTour={onStartTour}
           onOpenMascotHint={onOpenMascotHint}
+          onOpenQuickSearch={onOpenQuickSearch}
+          createPlotSignal={createPlotSignal}
         />
 
         <main
