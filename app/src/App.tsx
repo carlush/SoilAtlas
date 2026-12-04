@@ -2,13 +2,17 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthScreen } from '@/components/auth/AuthScreen';
 import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
 import { GuidedTourOverlay } from '@/components/help/GuidedTourOverlay';
+import { MascotAssistant } from '@/components/help/MascotAssistant';
 import { OnboardingWizard } from '@/components/help/OnboardingWizard';
 import { AppShell } from '@/components/layout/AppShell';
 import { ForceUpdateModal } from '@/components/system/ForceUpdateModal';
 import { useSoilStore } from '@/hooks/useSoilStore';
 import { useTheme } from '@/hooks/useTheme';
 import { AtlasPage } from '@/pages/AtlasPage';
-import { CaptureSamplePage } from '@/pages/CaptureSamplePage';
+import {
+  CaptureSamplePage,
+  type CaptureCoordsDraft,
+} from '@/pages/CaptureSamplePage';
 import { InstrumentsPage } from '@/pages/InstrumentsPage';
 import { JournalPage } from '@/pages/JournalPage';
 import { PassportPage, type PassportChatDraft } from '@/pages/PassportPage';
@@ -37,9 +41,12 @@ export const App: React.FC = () => {
   activeTabRef.current = activeTab;
 
   const [editingSample, setEditingSample] = useState<SoilSample | null>(null);
+  const [captureCoordsDraft, setCaptureCoordsDraft] =
+    useState<CaptureCoordsDraft | null>(null);
   const [inspectSampleId, setInspectSampleId] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [tourActive, setTourActive] = useState(false);
+  const [mascotHintOpen, setMascotHintOpen] = useState(false);
   const [exitToast, setExitToast] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
   const [passportChatDraft, setPassportChatDraft] =
@@ -103,6 +110,7 @@ export const App: React.FC = () => {
       setActiveTabFromBack: (tab) => {
         if (tab !== 'capture') {
           setEditingSample(null);
+          setCaptureCoordsDraft(null);
         }
         setActiveTab(tab);
       },
@@ -126,6 +134,7 @@ export const App: React.FC = () => {
   const navigateToTab = useCallback((tab: NavTab) => {
     if (tab !== 'capture') {
       setEditingSample(null);
+      setCaptureCoordsDraft(null);
     }
     recordTabTransition(tab);
     setActiveTab(tab);
@@ -133,7 +142,17 @@ export const App: React.FC = () => {
 
   const handleEditSample = useCallback(
     (sample: SoilSample) => {
+      setCaptureCoordsDraft(null);
       setEditingSample(sample);
+      navigateToTab('capture');
+    },
+    [navigateToTab],
+  );
+
+  const handleCreateSampleAtCoords = useCallback(
+    (coords: CaptureCoordsDraft) => {
+      setEditingSample(null);
+      setCaptureCoordsDraft(coords);
       navigateToTab('capture');
     },
     [navigateToTab],
@@ -155,6 +174,8 @@ export const App: React.FC = () => {
   const handleLogout = async () => {
     setShowOnboarding(false);
     setTourActive(false);
+    setMascotHintOpen(false);
+    setCaptureCoordsDraft(null);
     resetTabHistory('journal');
     setActiveTab('journal');
     await logoutUser();
@@ -265,6 +286,7 @@ export const App: React.FC = () => {
         onLogout={handleLogout}
         onOpenOnboarding={() => setShowOnboarding(true)}
         onStartTour={handleStartTour}
+        onOpenMascotHint={() => setMascotHintOpen(true)}
       >
         {activeTab === 'atlas' && (
           <AtlasPage
@@ -273,6 +295,7 @@ export const App: React.FC = () => {
             theme={theme}
             onEditSample={handleEditSample}
             onInspectSampleInJournal={handleInspectSampleInJournal}
+            onCreateSampleAtCoords={handleCreateSampleAtCoords}
           />
         )}
         {activeTab === 'journal' && (
@@ -288,13 +311,15 @@ export const App: React.FC = () => {
         )}
         {activeTab === 'capture' && (
           <CaptureSamplePage
-            key={editingSample?.id ?? 'new-sample'}
+            key={editingSample?.id ?? (captureCoordsDraft ? `draft-${captureCoordsDraft.latitude}-${captureCoordsDraft.longitude}` : 'new-sample')}
             plot={activePlot}
             samples={samples}
             settings={settings}
             experienceLevel={experienceLevel}
             activeUserId={activeUserId}
             editingSample={editingSample}
+            initialCoordsDraft={captureCoordsDraft}
+            onClearCoordsDraft={() => setCaptureCoordsDraft(null)}
             onClearEditing={() => setEditingSample(null)}
             onAskAiWithPhoto={handleAskAiWithPhoto}
             onNavigate={navigateToTab}
@@ -335,8 +360,23 @@ export const App: React.FC = () => {
 
       <GuidedTourOverlay
         active={tourActive}
+        sampleCount={samples.length}
         onEnsureTab={navigateToTab}
         onClose={() => setTourActive(false)}
+      />
+
+      <MascotAssistant
+        open={mascotHintOpen}
+        hiddenTrigger={showOnboarding || tourActive || Boolean(updateInfo)}
+        activeTab={activeTab}
+        experienceLevel={experienceLevel}
+        sampleCount={samples.length}
+        activePlot={activePlot}
+        onOpen={() => setMascotHintOpen(true)}
+        onClose={() => setMascotHintOpen(false)}
+        onStartTour={handleStartTour}
+        onOpenOnboarding={() => setShowOnboarding(true)}
+        onNavigate={navigateToTab}
       />
 
       <ForceUpdateModal

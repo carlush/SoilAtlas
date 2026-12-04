@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Camera,
   Check,
   ChevronDown,
   Crosshair,
   Layers,
+  Loader2,
+  PencilLine,
   Plus,
   Save,
   Trash2,
@@ -20,6 +23,13 @@ import { soilDb } from '@/db/soilDb';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
 import { REGION_R_PRESETS, calculateUsle } from '@/science/usleCalculator';
 import { useRegisterBackLayer } from '@/services/backNavigation';
+import {
+  formatCoordsLabel,
+  getCurrentGpsPosition,
+  getPlotCoordinates,
+  inferRegionKeyFromCoords,
+  savePlotCoordinates,
+} from '@/services/geolocation';
 import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import type { VisionSoilAnalysis } from '@/services/visionAi';
 import {
@@ -39,6 +49,13 @@ import {
   type SoilStructure,
 } from '@/types/soil';
 
+export interface CaptureCoordsDraft {
+  latitude: number;
+  longitude: number;
+  altitudeM?: number;
+  gpsAccuracyM?: number;
+}
+
 interface CaptureSamplePageProps {
   plot: Plot | null;
   samples: SoilSample[];
@@ -46,6 +63,8 @@ interface CaptureSamplePageProps {
   experienceLevel: ExperienceLevel;
   activeUserId?: string;
   editingSample: SoilSample | null;
+  initialCoordsDraft?: CaptureCoordsDraft | null;
+  onClearCoordsDraft?: () => void;
   onClearEditing: () => void;
   onAskAiWithPhoto: (photoDataUrl: string, suggestedPrompt: string) => void;
   onNavigate: (tab: NavTab) => void;
@@ -82,6 +101,8 @@ function createDefaultHorizons(): HorizonLayer[] {
   ];
 }
 
+type CaptureInputMode = 'manual' | 'ai_scanner';
+
 export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   plot,
   samples,
@@ -89,6 +110,8 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   experienceLevel,
   activeUserId,
   editingSample,
+  initialCoordsDraft,
+  onClearCoordsDraft,
   onClearEditing,
   onAskAiWithPhoto,
   onNavigate,
@@ -98,17 +121,85 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
       ? Math.max(...samples.map((s) => s.sampleNumber)) + 1
       : 1;
 
+  const fallbackCoords = useMemo(() => {
+    if (editingSample) {
+      return {
+        lat: editingSample.latitude,
+        lon: editingSample.longitude,
+        alt: editingSample.altitudeM ?? 180,
+        acc: editingSample.gpsAccuracyM,
+      };
+    }
+    if (initialCoordsDraft) {
+      return {
+        lat: initialCoordsDraft.latitude,
+        lon: initialCoordsDraft.longitude,
+        alt: initialCoordsDraft.altitudeM ?? 180,
+        acc: initialCoordsDraft.gpsAccuracyM,
+      };
+    }
+    if (samples.length > 0) {
+      const last = samples[samples.length - 1];
+      return {
+        lat: last.latitude,
+        lon: last.longitude,
+        alt: last.altitudeM ?? 180,
+        acc: undefined,
+      };
+    }
+    const plotCenter = getPlotCoordinates(plot?.id);
+    if (plotCenter) {
+      return {
+        lat: plotCenter.lat,
+        lon: plotCenter.lon,
+        alt: 180,
+        acc: undefined,
+      };
+    }
+    return {
+      lat: 55.7558,
+      lon: 37.6173,
+      alt: 180,
+      acc: undefined,
+    };
+  }, [editingSample, initialCoordsDraft, samples, plot?.id]);
+
+  const [inputMode, setInputMode] = useState<CaptureInputMode>('manual');
+  const [scannerDraftNotice, setScannerDraftNotice] = useState<string | null>(null);
+
   const [title, setTitle] = useState(
     editingSample?.title ?? `Точка разреза №${String(nextNumber).padStart(2, '0')}`,
   );
-  const [latitude, setLatitude] = useState(editingSample?.latitude ?? 53.4158);
-  const [longitude, setLongitude] = useState(editingSample?.longitude ?? 38.6435);
-  const [altitudeM, setAltitudeM] = useState<number>(editingSample?.altitudeM ?? 205);
+  const [latitude, setLatitude] = useState(fallbackCoords.lat);
+  const [longitude, setLongitude] = useState(fallbackCoords.lon);
+  const [altitudeM, setAltitudeM] = useState<number>(fallbackCoords.alt);
   const [gpsAccuracyM, setGpsAccuracyM] = useState<number | undefined>(
-    editingSample?.gpsAccuracyM,
+    fallbackCoords.acc,
   );
-  const [gpsStatus, setGpsStatus] = useState<string | null>(null);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState<string | null>(
+    initialCoordsDraft
+      ? initialCoordsDraft.gpsAccuracyM
+        ? `Координаты с карты (GPS ±${initialCoordsDraft.gpsAccuracyM.toFixed(1)} м)`
+        : 'Координаты перенесены с точки на карте'
+      : null,
+  );
   const [showPinMap, setShowPinMap] = useState(false);
+
+  useEffect(() => {
+    if (!initialCoordsDraft) return;
+    setLatitude(initialCoordsDraft.latitude);
+    setLongitude(initialCoordsDraft.longitude);
+    if (typeof initialCoordsDraft.altitudeM === 'number') {
+      setAltitudeM(initialCoordsDraft.altitudeM);
+    }
+    setGpsAccuracyM(initialCoordsDraft.gpsAccuracyM);
+    setGpsStatus(
+      initialCoordsDraft.gpsAccuracyM
+        ? `Координаты с карты (GPS ±${initialCoordsDraft.gpsAccuracyM.toFixed(1)} м)`
+        : 'Координаты перенесены с точки на карте',
+    );
+  }, [initialCoordsDraft]);
 
   useRegisterBackLayer(showPinMap, () => setShowPinMap(false), 'capture-pin-map');
 
@@ -226,29 +317,28 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
     ],
   );
 
-  const handleAcquireGps = () => {
-    if (!navigator.geolocation) {
-      setGpsStatus('GPS недоступен; укажите точку вручную на карте.');
+  const handleAcquireGps = async () => {
+    setGpsLoading(true);
+    setGpsStatus('Определение GPS-координат...');
+    try {
+      const pos = await getCurrentGpsPosition({
+        enableHighAccuracy: true,
+        timeout: 9000,
+      });
+      setLatitude(Number(pos.latitude.toFixed(5)));
+      setLongitude(Number(pos.longitude.toFixed(5)));
+      if (pos.altitude !== null) {
+        setAltitudeM(Math.round(pos.altitude));
+      }
+      setGpsAccuracyM(Number(pos.accuracy.toFixed(1)));
+      setGpsStatus(`Точка зафиксирована (GPS ±${pos.accuracy.toFixed(1)} м)`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'GPS-сигнал недоступен';
+      setGpsStatus(`${msg} Выберите точку вручную на карте.`);
       setShowPinMap(true);
-      return;
+    } finally {
+      setGpsLoading(false);
     }
-    setGpsStatus('Определение координат...');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLatitude(Number(pos.coords.latitude.toFixed(5)));
-        setLongitude(Number(pos.coords.longitude.toFixed(5)));
-        if (pos.coords.altitude !== null) {
-          setAltitudeM(Math.round(pos.coords.altitude));
-        }
-        setGpsAccuracyM(Number(pos.coords.accuracy.toFixed(1)));
-        setGpsStatus(`Точка зафиксирована (±${pos.coords.accuracy.toFixed(1)} м)`);
-      },
-      () => {
-        setGpsStatus('Не удалось получить GPS-сигнал; выберите точку на карте.');
-        setShowPinMap(true);
-      },
-      { enableHighAccuracy: true, timeout: 8000 },
-    );
   };
 
   const handleApplyScanner = (result: VisionSoilAnalysis, photo: string) => {
@@ -262,6 +352,9 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
     } else {
       setNotes((prev) => `${prev}\n[Сканер ${result.munsellCode}]: ${result.observation}`);
     }
+    setScannerDraftNotice(
+      `Черновик обновлён по фото: Munsell ${result.munsellCode}, гумус ~${result.humusMidpointPct.toFixed(1)}%. Проверьте форму ниже и сохраните пробу.`,
+    );
   };
 
   const updateHorizon = (id: string, patch: Partial<HorizonLayer>) => {
@@ -306,13 +399,14 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
           id: autoPlotId,
           userId: activeUserId,
           name: 'Мой полевой участок',
-          locationLabel: settings?.institutionName || 'Полевой участок',
+          locationLabel: settings?.institutionName || formatCoordsLabel(latitude, longitude),
           areaHa: 1.0,
-          regionKey: 'tula_cfo',
-          description: 'Создано автоматически при записи первой пробы.',
+          regionKey: inferRegionKeyFromCoords(latitude, longitude),
+          description: 'Создано при записи первой пробы.',
           createdAt: now,
           updatedAt: now,
         });
+        savePlotCoordinates(autoPlotId, latitude, longitude);
         await soilDb.settings.update('default', { activePlotId: autoPlotId });
         targetPlotId = autoPlotId;
       }
@@ -380,6 +474,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
       triggerBackgroundSupabaseSync();
       setSavedNotice(`Проба №${String(sample.sampleNumber).padStart(2, '0')} сохранена в базу.`);
       onClearEditing();
+      onClearCoordsDraft?.();
       onNavigate('journal');
     } finally {
       setSaving(false);
@@ -388,6 +483,83 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
 
   return (
     <form onSubmit={handleSaveSample} className="space-y-5">
+      {/* Input Mode Switcher (at the very top) */}
+      <section className="atlas-surface p-3 sm:p-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="specimen-line">РЕЖИМ ВВОДА ПРОБЫ</div>
+            <div className="mt-0.5 text-xs text-ink-secondary">
+              {inputMode === 'manual'
+                ? 'Прямой ввод полевых замеров — для хранения и расчёта без фото'
+                : 'Нейросеть или Vision AI заполнит форму параметров как черновик по фото'}
+            </div>
+          </div>
+
+          <div
+            className="grid grid-cols-2 gap-1.5 rounded-instrument border border-hairline bg-recessed p-1 sm:w-auto"
+            role="tablist"
+            aria-label="Режим ввода новой пробы"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={inputMode === 'manual'}
+              onClick={() => setInputMode('manual')}
+              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[5px] px-3 text-xs font-semibold transition-colors ${
+                inputMode === 'manual'
+                  ? 'bg-pine text-ink-onPine'
+                  : 'text-ink-secondary hover:text-ink-primary'
+              }`}
+            >
+              <PencilLine size={14} strokeWidth={2} />
+              <span>Вручную</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={inputMode === 'ai_scanner'}
+              onClick={() => setInputMode('ai_scanner')}
+              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[5px] px-3 text-xs font-semibold transition-colors ${
+                inputMode === 'ai_scanner'
+                  ? 'bg-pine text-ink-onPine'
+                  : 'text-ink-secondary hover:text-ink-primary'
+              }`}
+            >
+              <Camera size={14} strokeWidth={2} />
+              <span>Сканер по фото (ИИ)</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {inputMode === 'ai_scanner' && (
+        <SoilLensScanner
+          settings={settings}
+          experienceLevel={experienceLevel}
+          initialPhotoDataUrl={photoDataUrl}
+          onApplyResult={handleApplyScanner}
+          onAskAiWithPhoto={onAskAiWithPhoto}
+        />
+      )}
+
+      {scannerDraftNotice && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-instrument border border-pine/45 bg-card px-4 py-2.5 text-xs text-ink-primary">
+          <span className="flex items-center gap-2 font-medium">
+            <Check size={15} strokeWidth={2} className="shrink-0 text-pine" />
+            <span>{scannerDraftNotice}</span>
+          </span>
+          {inputMode === 'ai_scanner' && (
+            <button
+              type="button"
+              onClick={() => setInputMode('manual')}
+              className="rounded-[5px] border border-pine/40 bg-recessed px-2.5 py-1 font-mono text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+            >
+              Перейти к форме параметров →
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Header + Live Diagnosis */}
       <section className="atlas-surface p-5 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -451,14 +623,6 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-7">
-          <SoilLensScanner
-            settings={settings}
-            experienceLevel={experienceLevel}
-            initialPhotoDataUrl={photoDataUrl}
-            onApplyResult={handleApplyScanner}
-            onAskAiWithPhoto={onAskAiWithPhoto}
-          />
-
           {/* GPS & Metadata */}
           <div className="atlas-surface space-y-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
@@ -466,10 +630,15 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
               <div className="flex gap-2">
                 <button
                   type="button"
+                  disabled={gpsLoading}
                   onClick={handleAcquireGps}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-instrument bg-pine px-3 text-xs font-semibold text-ink-onPine"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-instrument bg-pine px-3 text-xs font-semibold text-ink-onPine disabled:opacity-60"
                 >
-                  <Crosshair size={14} strokeWidth={2} />
+                  {gpsLoading ? (
+                    <Loader2 size={14} strokeWidth={2} className="animate-spin" />
+                  ) : (
+                    <Crosshair size={14} strokeWidth={2} />
+                  )}
                   <span>Авто-GPS</span>
                 </button>
                 <button

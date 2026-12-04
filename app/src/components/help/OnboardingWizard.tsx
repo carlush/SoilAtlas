@@ -11,6 +11,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { SoilMascot } from '@/components/brand/SoilMascot';
 import { ApiKeyGuideModal } from '@/components/help/ApiKeyGuideModal';
 import { soilDb } from '@/db/soilDb';
 import { useRegisterBackLayer } from '@/services/backNavigation';
@@ -93,14 +94,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         <div className="border-b border-hairline p-4 sm:p-5">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-pine">
-              НАСТРОЙКА ПОМОЩНИКА · ШАГ {step + 1} ИЗ {totalSteps}
+              {step === 0
+                ? 'ДОБРО ПОЖАЛОВАТЬ В SOILATLAS'
+                : `НАСТРОЙКА ПОМОЩНИКА · ШАГ ${step + 1} ИЗ ${totalSteps}`}
             </span>
             <button
               type="button"
               onClick={onClose}
               className="inline-flex items-center gap-1 rounded-[4px] border border-hairline px-2 py-1 font-mono text-[10px] text-ink-muted hover:text-ink-primary"
             >
-              <span>Пропустить</span>
+              <span>Закрыть</span>
               <X size={12} strokeWidth={1.75} />
             </button>
           </div>
@@ -113,17 +116,72 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         </div>
 
         {/* Step Content */}
-        <div className="max-h-[70dvh] space-y-4 overflow-y-auto p-5">
+        <div className="max-h-[72dvh] space-y-4 overflow-y-auto p-5">
           {step === 0 && (
             <>
-              <div>
-                <h2 className="text-xl font-bold text-ink-primary">
-                  Кто вы и как работать с приложением?
-                </h2>
-                <p className="mt-1 text-xs text-ink-secondary">
-                  Мы подстроим язык подсказок, сложность экранов и стиль ответов ИИ
-                  под ваш опыт. Переключить режим можно в любой момент в шапке.
-                </p>
+              <div className="flex flex-col items-center text-center sm:flex-row sm:items-center sm:gap-4 sm:text-left">
+                <SoilMascot mood="greet" size={82} />
+                <div className="mt-2 sm:mt-0">
+                  <div className="specimen-line text-pine">ПОЛЕВОЙ АССИСТЕНТ</div>
+                  <h2 className="mt-1 text-xl font-bold text-ink-primary sm:text-2xl">
+                    Привет! Я Почвовед
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+                    Помогу создать участок на карте, проанализировать почву по фото
+                    или вручную и рассчитать удобрения и эрозию.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="flex w-full items-center justify-between gap-3 rounded-sheet border border-pine bg-pine p-4 text-left text-ink-onPine transition-transform active:scale-[0.99]"
+                >
+                  <div>
+                    <div className="text-sm font-bold sm:text-base">
+                      Я здесь впервые — покажи, как работать
+                    </div>
+                    <div className="mt-0.5 text-xs opacity-90">
+                      Выбор уровня опыта, памятка съёмки и живое обучение по экранам
+                    </div>
+                  </div>
+                  <ArrowRight size={18} strokeWidth={2.2} className="shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex w-full items-center justify-between gap-3 rounded-sheet border border-hairline bg-recessed p-4 text-left text-ink-primary transition-colors hover:border-pine/60"
+                >
+                  <div>
+                    <div className="text-sm font-bold">
+                      Уже пользовался — сразу к делу
+                    </div>
+                    <div className="mt-0.5 text-xs text-ink-secondary">
+                      Мгновенно закрыть знакомство и запомнить мой выбор
+                    </div>
+                  </div>
+                  <Check size={17} strokeWidth={2} className="shrink-0 text-pine" />
+                </button>
+              </div>
+            </>
+          )}
+
+          {step === 1 && (
+            <>
+              <div className="flex items-start gap-3">
+                <SoilMascot mood="hint" size={56} />
+                <div>
+                  <h2 className="text-lg font-bold text-ink-primary sm:text-xl">
+                    Выберите ваш уровень опыта
+                  </h2>
+                  <p className="mt-1 text-xs text-ink-secondary">
+                    Я подстрою язык подсказок, сложность экранов и ответы ИИ под
+                    ваши задачи. Переключить можно в любой момент в шапке.
+                  </p>
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -150,55 +208,44 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                         </div>
                       </div>
                       {active && (
-                        <Check size={16} strokeWidth={2.2} className="mt-0.5 text-pine" />
+                        <Check size={16} strokeWidth={2.2} className="mt-0.5 shrink-0 text-pine" />
                       )}
                     </button>
                   );
                 })}
               </div>
 
-              <div className="grid grid-cols-3 gap-2 rounded-instrument border border-hairline bg-recessed p-3 text-center">
-                <div>
-                  <div className="font-mono text-[10px] font-bold text-pine">01</div>
-                  <div className="mt-0.5 text-[11px] font-semibold text-ink-primary">
-                    Сфоткай землю
-                  </div>
-                </div>
-                <div>
-                  <div className="font-mono text-[10px] font-bold text-pine">02</div>
-                  <div className="mt-0.5 text-[11px] font-semibold text-ink-primary">
-                    Уточни параметры
-                  </div>
-                </div>
-                <div>
-                  <div className="font-mono text-[10px] font-bold text-pine">03</div>
-                  <div className="mt-0.5 text-[11px] font-semibold text-ink-primary">
-                    План и отчёт
-                  </div>
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={onStartTour}
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-instrument border border-pine/50 bg-recessed px-4 text-xs font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+              >
+                <Compass size={15} strokeWidth={2} />
+                <span>Запустить живое обучение сейчас</span>
+              </button>
             </>
           )}
 
-          {step === 1 && (
+          {step === 2 && (
             <>
-              <div>
-                <h2 className="text-xl font-bold text-ink-primary">
-                  Режим ИИ-почвоведа и сканера
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                  Вы можете подключить ключ Gemini / OpenRouter для глубокого
-                  анализа фотографий в облаке или работать полностью автономно:
-                  встроенная нейросеть TF.js, цветомер и все формулы работают без
-                  интернета.
-                </p>
+              <div className="flex items-start gap-3">
+                <SoilMascot mood="hint" size={56} />
+                <div>
+                  <h2 className="text-lg font-bold text-ink-primary sm:text-xl">
+                    ИИ-сканер и правила полевой съёмки
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+                    Встроенная нейросеть TF.js работает полностью офлайн без ключа и
+                    VPN. Облачный ключ подключается по желанию.
+                  </p>
+                </div>
               </div>
 
-              <div className="space-y-3 rounded-instrument border border-hairline bg-recessed p-3.5">
+              <div className="space-y-2 rounded-instrument border border-hairline bg-recessed p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
                     <KeyRound size={12} strokeWidth={1.75} className="text-pine" />
-                    <span>API-КЛЮЧ (ПО ЖЕЛАНИЮ)</span>
+                    <span>ОБЛАЧНЫЙ API-КЛЮЧ (ПО ЖЕЛАНИЮ)</span>
                   </span>
                   <button
                     type="button"
@@ -206,7 +253,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     className="inline-flex items-center gap-1 rounded-[4px] border border-pine/40 bg-card px-2.5 py-1 text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
                   >
                     <HelpCircle size={12} strokeWidth={1.75} />
-                    <span>Где взять ключ? (Гайд)</span>
+                    <span>Где взять ключ?</span>
                   </button>
                 </div>
 
@@ -251,7 +298,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   type="password"
                   value={aiKey}
                   onChange={(e) => setAiKey(e.target.value)}
-                  placeholder="Вставьте ключ (AIza..., sk-or-... или ключ ProxyAPI) либо оставьте пустым"
+                  placeholder="Оставьте пустым для офлайн-режима или вставьте ключ"
                   className="min-h-[40px] w-full rounded-instrument border border-hairline bg-card px-3 font-mono text-xs text-ink-primary focus:border-pine focus:outline-none"
                 />
 
@@ -261,7 +308,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       type="text"
                       value={aiBaseUrl}
                       onChange={(e) => setAiBaseUrl(e.target.value)}
-                      placeholder="Base URL (напр. https://api.proxyapi.ru/openai/v1)"
+                      placeholder="Base URL (https://api.proxyapi.ru/openai/v1)"
                       className="min-h-[38px] w-full rounded-instrument border border-hairline bg-card px-2.5 font-mono text-[11px] text-ink-primary focus:border-pine focus:outline-none"
                     />
                     <input
@@ -273,78 +320,39 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     />
                   </div>
                 )}
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setAiKey('');
+                    await saveAiChoice(true);
+                    setStep(3);
+                  }}
+                  className="flex min-h-[38px] w-full items-center justify-center gap-2 rounded-instrument border border-hairline bg-paper px-3 text-xs font-semibold text-ink-primary hover:border-pine"
+                >
+                  <WifiOff size={14} strokeWidth={1.75} className="text-pine" />
+                  <span>Оставить офлайн без ключа</span>
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={async () => {
-                  setAiKey('');
-                  await saveAiChoice(true);
-                  setStep(2);
-                }}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-instrument border border-hairline bg-paper px-4 text-xs font-semibold text-ink-primary hover:border-pine"
-              >
-                <WifiOff size={15} strokeWidth={1.75} className="text-pine" />
-                <span>Работать полностью офлайн без ключа</span>
-              </button>
-            </>
-          )}
-
-          {step === 2 && (
-            <>
-              <div>
-                <h2 className="text-xl font-bold text-ink-primary">
-                  Как правильно снимать почву в поле
-                </h2>
-                <p className="mt-1 text-xs text-ink-secondary">
-                  Три простых правила повышают точность цветомера и нейросети:
-                </p>
-              </div>
-
-              <div className="space-y-2.5">
-                <div className="flex items-start gap-3 rounded-instrument border border-hairline bg-recessed p-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[5px] bg-pine font-mono text-xs font-bold text-ink-onPine">
-                    01
-                  </span>
-                  <div>
-                    <div className="text-xs font-bold text-ink-primary">
-                      Белый лист А4 рядом для баланса белого
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-ink-secondary">
-                      Положите рядом уголок белого листа — так камера не исказит
-                      оттенок гумуса и железа.
-                    </p>
-                  </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div className="rounded-instrument border border-hairline bg-paper p-2.5">
+                  <div className="font-mono text-[10px] font-bold text-pine">01 · БАЛАНС БЕЛОГО</div>
+                  <p className="mt-0.5 text-[11px] text-ink-secondary">
+                    Положите рядом уголок белого листа А4 для точного цвета Munsell.
+                  </p>
                 </div>
-
-                <div className="flex items-start gap-3 rounded-instrument border border-hairline bg-recessed p-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[5px] bg-pine font-mono text-xs font-bold text-ink-onPine">
-                    02
-                  </span>
-                  <div>
-                    <div className="text-xs font-bold text-ink-primary">
-                      Снимайте в ровной тени, без бликов солнца
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-ink-secondary">
-                      Прикройте срез от прямых лучей зонтом или телом, снимайте
-                      свежий срез лопаткой на расстоянии 20–30 см.
-                    </p>
-                  </div>
+                <div className="rounded-instrument border border-hairline bg-paper p-2.5">
+                  <div className="font-mono text-[10px] font-bold text-pine">02 · РОВНАЯ ТЕНЬ</div>
+                  <p className="mt-0.5 text-[11px] text-ink-secondary">
+                    Прикройте свежий срез от прямых бликов солнца, дистанция 20–30 см.
+                  </p>
                 </div>
-
-                <div className="flex items-start gap-3 rounded-instrument border border-hairline bg-recessed p-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[5px] bg-pine font-mono text-xs font-bold text-ink-onPine">
-                    03
-                  </span>
-                  <div>
-                    <div className="text-xs font-bold text-ink-primary">
-                      Проверка карбонатов 9% уксусом
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-ink-secondary">
-                      Если под рукой нет соляной кислоты (HCl), капните обычным
-                      столовым уксусом: пузырьки покажут наличие извести.
-                    </p>
-                  </div>
+                <div className="rounded-instrument border border-hairline bg-paper p-2.5">
+                  <div className="font-mono text-[10px] font-bold text-pine">03 · ПРОБА УКСУСОМ</div>
+                  <p className="mt-0.5 text-[11px] text-ink-secondary">
+                    9% столовый уксус заменит HCl для проверки вскипания карбонатов.
+                  </p>
                 </div>
               </div>
             </>
@@ -352,31 +360,30 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
           {step === 3 && (
             <>
-              <div className="text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-sheet bg-pine text-ink-onPine">
-                  <Sparkles size={22} strokeWidth={1.75} />
+              <div className="flex flex-col items-center text-center">
+                <SoilMascot mood="success" size={84} />
+                <div className="specimen-line mt-2 inline-flex items-center gap-1 text-pine">
+                  <Sparkles size={11} strokeWidth={2} />
+                  <span>ВСЁ НАСТРОЕНО</span>
                 </div>
-                <h2 className="mt-3 text-2xl font-bold text-ink-primary">
-                  Всё готово к работе!
+                <h2 className="mt-1 text-2xl font-bold text-ink-primary">
+                  Дневник чист и готов к работе!
                 </h2>
                 <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-                  В базе уже загружен демонстрационный участок п. Самарский с 5
-                  реальными пробами. Пройдите короткий тур по кнопкам или начните
-                  сразу.
+                  Ваш полевой журнал начинается с чистого листа: создайте свой первый
+                  участок по точке на карте или GPS и добавьте первую пробу — вручную
+                  или с помощью ИИ-сканера.
                 </p>
               </div>
 
               <div className="space-y-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    onClose();
-                    onStartTour();
-                  }}
+                  onClick={onStartTour}
                   className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-instrument bg-pine px-4 text-sm font-semibold text-ink-onPine"
                 >
                   <Compass size={17} strokeWidth={1.75} />
-                  <span>Пройти интерактивный тур по кнопкам (6 шагов)</span>
+                  <span>Запустить живое обучение (тур по экранам)</span>
                 </button>
                 <button
                   type="button"
@@ -384,50 +391,51 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-instrument border border-hairline bg-recessed px-4 text-xs font-semibold text-ink-primary hover:border-pine"
                 >
                   <Camera size={15} strokeWidth={1.75} />
-                  <span>Сразу к работе</span>
+                  <span>Сразу в полевой журнал</span>
                 </button>
               </div>
             </>
           )}
         </div>
 
-        {/* Footer Controls */}
-        <div className="flex items-center justify-between border-t border-hairline bg-recessed px-5 py-3">
-          <button
-            type="button"
-            disabled={step === 0}
-            onClick={() => setStep((s) => Math.max(0, s - 1))}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-instrument border border-hairline bg-card px-3 text-xs font-medium text-ink-primary disabled:opacity-35"
-          >
-            <ArrowLeft size={14} strokeWidth={1.75} />
-            <span>Назад</span>
-          </button>
+        {/* Footer Controls (hidden on welcome choice screen 0) */}
+        {step > 0 && (
+          <div className="flex items-center justify-between border-t border-hairline bg-recessed px-5 py-3">
+            <button
+              type="button"
+              onClick={() => setStep((s) => Math.max(0, s - 1))}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-instrument border border-hairline bg-card px-3 text-xs font-medium text-ink-primary"
+            >
+              <ArrowLeft size={14} strokeWidth={1.75} />
+              <span>Назад</span>
+            </button>
 
-          {step < totalSteps - 1 ? (
-            <button
-              type="button"
-              onClick={async () => {
-                if (step === 1) {
-                  await saveAiChoice(!aiKey.trim());
-                }
-                setStep((s) => Math.min(totalSteps - 1, s + 1));
-              }}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
-            >
-              <span>Далее</span>
-              <ArrowRight size={14} strokeWidth={2} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
-            >
-              <span>Готово</span>
-              <Check size={14} strokeWidth={2} />
-            </button>
-          )}
-        </div>
+            {step < totalSteps - 1 ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (step === 2) {
+                    await saveAiChoice(!aiKey.trim());
+                  }
+                  setStep((s) => Math.min(totalSteps - 1, s + 1));
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
+              >
+                <span>Далее</span>
+                <ArrowRight size={14} strokeWidth={2} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
+              >
+                <span>Готово</span>
+                <Check size={14} strokeWidth={2} />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <ApiKeyGuideModal

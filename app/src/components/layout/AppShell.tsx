@@ -25,6 +25,8 @@ interface AppShellProps {
     areaHa: number;
     regionKey: string;
     description: string;
+    centerLat?: number;
+    centerLon?: number;
   }) => Promise<void>;
   theme: ThemeMode;
   onToggleTheme: () => void;
@@ -36,6 +38,7 @@ interface AppShellProps {
   onLogout: () => Promise<void>;
   onOpenOnboarding: () => void;
   onStartTour: () => void;
+  onOpenMascotHint?: () => void;
   children: React.ReactNode;
 }
 
@@ -56,6 +59,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onLogout,
   onOpenOnboarding,
   onStartTour,
+  onOpenMascotHint,
   children,
 }) => {
   return (
@@ -83,6 +87,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           onLogout={onLogout}
           onOpenOnboarding={onOpenOnboarding}
           onStartTour={onStartTour}
+          onOpenMascotHint={onOpenMascotHint}
         />
 
         <main

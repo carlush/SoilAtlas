@@ -1,11 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronDown,
   Compass,
+  Crosshair,
   HelpCircle,
   Lightbulb,
+  Loader2,
   LogOut,
+  MapPin,
   Moon,
   Plus,
   Sparkles,
@@ -16,8 +20,15 @@ import {
   X,
 } from 'lucide-react';
 import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
+import { MiniPinMap } from '@/components/map/MiniPinMap';
 import { soilDb } from '@/db/soilDb';
+import { REGION_R_PRESETS } from '@/science/usleCalculator';
 import { useRegisterBackLayer } from '@/services/backNavigation';
+import {
+  formatCoordsLabel,
+  getCurrentGpsPosition,
+  reverseGeocodeLocation,
+} from '@/services/geolocation';
 import { isNativePlatform } from '@/services/supabaseClient';
 import {
   EXPERIENCE_LEVEL_META,
@@ -38,6 +49,8 @@ interface TopHeaderProps {
     areaHa: number;
     regionKey: string;
     description: string;
+    centerLat?: number;
+    centerLon?: number;
   }) => Promise<void>;
   theme: ThemeMode;
   onToggleTheme: () => void;
@@ -49,14 +62,14 @@ interface TopHeaderProps {
   onLogout: () => Promise<void>;
   onOpenOnboarding: () => void;
   onStartTour: () => void;
+  onOpenMascotHint?: () => void;
 }
 
-const REGION_OPTIONS = [
-  { key: 'tula_cfo', label: 'Тульская обл. / ЦФО (R = 120)' },
-  { key: 'chernozem', label: 'Центральное Черноземье (R = 135)' },
-  { key: 'non_chernozem', label: 'Нечерноземье (R = 95)' },
-  { key: 'south_rf', label: 'Юг РФ (R = 165)' },
-];
+const REGION_OPTIONS = REGION_R_PRESETS.map((preset) => ({
+  key: preset.key,
+  rFactor: preset.rFactor,
+  label: `${preset.label} (R = ${preset.rFactor})`,
+}));
 
 const LEVELS: ExperienceLevel[] = ['beginner', 'hobbyist', 'pro'];
 
@@ -82,16 +95,26 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onLogout,
   onOpenOnboarding,
   onStartTour,
+  onOpenMascotHint,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [plotName, setPlotName] = useState('');
-  const [locationLabel, setLocationLabel] = useState('Тульская обл., Куркинский МО');
+  const [locationLabel, setLocationLabel] = useState('');
   const [areaHa, setAreaHa] = useState('2.5');
   const [regionKey, setRegionKey] = useState('tula_cfo');
   const [description, setDescription] = useState('');
+  const [pickedLat, setPickedLat] = useState<number>(55.7558);
+  const [pickedLon, setPickedLon] = useState<number>(37.6173);
+  const [hasPickedLocation, setHasPickedLocation] = useState(false);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [geocodingLoading, setGeocodingLoading] = useState(false);
+  const [locationHint, setLocationHint] = useState<string | null>(null);
+  const [regionSpoilerOpen, setRegionSpoilerOpen] = useState(false);
+  const [manualRegionOverride, setManualRegionOverride] = useState(false);
+  const geocodeSeqRef = useRef(0);
 
   useRegisterBackLayer(menuOpen, () => setMenuOpen(false), 'header-plot-menu');
   useRegisterBackLayer(profileOpen, () => setProfileOpen(false), 'header-profile-menu');
@@ -112,15 +135,79 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [menuOpen, helpOpen, profileOpen, createOpen]);
 
+  const openCreatePlotModal = () => {
+    setPlotName('');
+    setLocationLabel('');
+    setAreaHa('2.5');
+    setRegionKey('tula_cfo');
+    setDescription('');
+    setPickedLat(55.7558);
+    setPickedLon(37.6173);
+    setHasPickedLocation(false);
+    setRegionSpoilerOpen(false);
+    setManualRegionOverride(false);
+    setLocationHint('Нажмите на карту или «Моё местоположение (GPS)»');
+    setMenuOpen(false);
+    setCreateOpen(true);
+  };
+
+  const resolvePointLocation = async (
+    lat: number,
+    lon: number,
+    gpsStatusPrefix?: string,
+  ) => {
+    const seq = ++geocodeSeqRef.current;
+    setPickedLat(lat);
+    setPickedLon(lon);
+    setHasPickedLocation(true);
+    setGeocodingLoading(true);
+    setLocationHint(gpsStatusPrefix ?? `Точка: ${formatCoordsLabel(lat, lon)} · поиск адреса...`);
+
+    const resolved = await reverseGeocodeLocation(lat, lon);
+    if (geocodeSeqRef.current !== seq) return;
+
+    setLocationLabel(resolved.label);
+    if (!manualRegionOverride) {
+      setRegionKey(resolved.regionKey);
+    }
+    const activeRegion =
+      REGION_OPTIONS.find((r) => r.key === (manualRegionOverride ? regionKey : resolved.regionKey)) ??
+      REGION_OPTIONS[0];
+    setGeocodingLoading(false);
+    setLocationHint(
+      gpsStatusPrefix
+        ? `${gpsStatusPrefix} · ${resolved.label} · R = ${activeRegion.rFactor}`
+        : `${formatCoordsLabel(lat, lon)} · автоподбор R = ${activeRegion.rFactor}`,
+    );
+  };
+
+  const handleAcquirePlotGps = async () => {
+    setGpsLoading(true);
+    setLocationHint('Определение GPS-координат...');
+    try {
+      const pos = await getCurrentGpsPosition({ enableHighAccuracy: true, timeout: 10000 });
+      const lat = Number(pos.latitude.toFixed(5));
+      const lon = Number(pos.longitude.toFixed(5));
+      await resolvePointLocation(lat, lon, `GPS ±${Math.round(pos.accuracy)} м`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'GPS недоступен';
+      setLocationHint(`${msg} Выберите точку вручную на карте.`);
+    } finally {
+      setGpsLoading(false);
+    }
+  };
+
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!plotName.trim()) return;
     await onCreatePlot({
       name: plotName.trim(),
-      locationLabel: locationLabel.trim() || 'Полевой участок',
+      locationLabel: locationLabel.trim() || formatCoordsLabel(pickedLat, pickedLon),
       areaHa: Math.max(0.1, Number.parseFloat(areaHa) || 1.0),
       regionKey,
       description: description.trim() || 'Полевой участок мониторинга плодородия почв.',
+      centerLat: hasPickedLocation ? pickedLat : undefined,
+      centerLon: hasPickedLocation ? pickedLon : undefined,
     });
     setPlotName('');
     setDescription('');
@@ -137,54 +224,56 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   };
 
   return (
-    <header
-      className="sticky top-0 z-30 border-b border-hairline bg-paper/95 backdrop-blur-md no-print"
-      style={{ paddingTop: 'var(--safe-top)' }}
-    >
-      <div className="mx-auto flex min-h-[58px] max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
-        <div className="flex items-center gap-2 lg:hidden">
-          <AtlasEmblem size={28} />
-          <div className="flex items-center gap-1.5 text-base font-bold tracking-tight text-ink-primary">
-            <span className="hidden xs:inline sm:inline">Почвовед</span>
-            <span className="h-1.5 w-1.5 rounded-full bg-pine" aria-hidden="true" />
+    <>
+      <header
+        className="sticky top-0 z-30 border-b border-hairline bg-paper/95 no-print"
+        style={{ paddingTop: 'var(--safe-top)' }}
+      >
+        <div className="mx-auto flex min-h-[58px] max-w-6xl items-center justify-between gap-1.5 px-2.5 sm:gap-2 sm:px-6">
+          <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
+            <AtlasEmblem size={26} />
+            <div className="flex items-center gap-1 text-base font-bold tracking-tight text-ink-primary">
+              <span className="hidden sm:inline">Почвовед</span>
+              <span className="h-1.5 w-1.5 rounded-full bg-pine" aria-hidden="true" />
+            </div>
           </div>
-        </div>
 
-        <div className="hidden items-center gap-2.5 lg:flex">
-          <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-muted">
-            ПОЛИГОН
-          </span>
-          <span className="h-3 w-px bg-hairline" aria-hidden="true" />
-          <span className="font-mono text-[11px] text-ink-secondary">
-            {sampleCount} точек в базе
-          </span>
-        </div>
+          <div className="hidden items-center gap-2.5 lg:flex">
+            <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-muted">
+              ПОЛИГОН
+            </span>
+            <span className="h-3 w-px bg-hairline" aria-hidden="true" />
+            <span className="font-mono text-[11px] text-ink-secondary">
+              {sampleCount} точек в базе
+            </span>
+          </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Plot Selector */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setMenuOpen((prev) => !prev);
-                setHelpOpen(false);
-                setProfileOpen(false);
-              }}
-              className="flex min-h-[40px] items-center gap-1.5 rounded-instrument border border-hairline bg-card px-2.5 py-1.5 text-left transition-colors hover:border-pine/60 sm:px-3"
-              aria-expanded={menuOpen}
-              aria-label="Выбрать участок"
-            >
-              <span className="max-w-[100px] truncate text-xs font-medium text-ink-primary sm:max-w-[230px] md:max-w-[280px] sm:text-sm">
-                {activePlot?.name ?? 'Участок'}
-              </span>
-              <ChevronDown
-                size={14}
-                strokeWidth={1.75}
-                className={`shrink-0 text-ink-muted transition-transform ${
-                  menuOpen ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-1 sm:flex-initial sm:gap-2">
+            {/* Plot Selector */}
+            <div className="relative min-w-0 shrink">
+              <button
+                type="button"
+                data-tour="plot-selector"
+                onClick={() => {
+                  setMenuOpen((prev) => !prev);
+                  setHelpOpen(false);
+                  setProfileOpen(false);
+                }}
+                className="flex min-h-[38px] max-w-full items-center gap-1 rounded-instrument border border-hairline bg-card px-2 py-1 text-left transition-colors hover:border-pine/60 sm:min-h-[40px] sm:gap-1.5 sm:px-3 sm:py-1.5"
+                aria-expanded={menuOpen}
+                aria-label="Выбрать участок"
+              >
+                <span className="max-w-[68px] truncate text-xs font-medium text-ink-primary sm:max-w-[230px] md:max-w-[280px] sm:text-sm">
+                  {activePlot?.name ?? 'Участок'}
+                </span>
+                <ChevronDown
+                  size={13}
+                  strokeWidth={1.75}
+                  className={`shrink-0 text-ink-muted transition-transform ${
+                    menuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
 
             {menuOpen && (
               <>
@@ -200,10 +289,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setCreateOpen(true);
-                      }}
+                      onClick={openCreatePlotModal}
                       className="inline-flex min-h-[32px] items-center gap-1 rounded-instrument bg-pine px-2.5 py-1 text-xs font-semibold text-ink-onPine"
                     >
                       <Plus size={13} strokeWidth={2} />
@@ -253,7 +339,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           </div>
 
           {/* Profile & Experience Level Pill */}
-          <div className="relative">
+          <div className="relative shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -261,11 +347,11 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 setHelpOpen(false);
                 setMenuOpen(false);
               }}
-              className="flex min-h-[40px] items-center gap-1.5 rounded-instrument border border-hairline bg-card px-2.5 text-xs font-medium text-ink-primary hover:border-pine/60"
+              className="flex min-h-[38px] items-center gap-1 rounded-instrument border border-hairline bg-card px-2 text-xs font-medium text-ink-primary hover:border-pine/60 sm:min-h-[40px] sm:gap-1.5 sm:px-2.5"
               aria-expanded={profileOpen}
               aria-label="Профиль и уровень опыта"
             >
-              <UserIcon size={14} strokeWidth={1.75} className="text-pine" />
+              <UserIcon size={13} strokeWidth={1.75} className="shrink-0 text-pine" />
               <span className="hidden max-w-[110px] truncate sm:inline">
                 {activeUser.fullName.split(' ')[0]}
               </span>
@@ -353,7 +439,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           </div>
 
           {/* Help "?" Button & Menu */}
-          <div className="relative">
+          <div className="relative shrink-0">
             <button
               type="button"
               data-tour="help-button"
@@ -364,9 +450,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               }}
               aria-expanded={helpOpen}
               aria-label="Справка, онбординг и тур"
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-instrument border border-hairline bg-card text-ink-primary hover:border-pine"
+              className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-instrument border border-hairline bg-card text-ink-primary hover:border-pine sm:min-h-[40px] sm:min-w-[40px]"
             >
-              <HelpCircle size={17} strokeWidth={1.75} className="text-pine" />
+              <HelpCircle size={16} strokeWidth={1.75} className="text-pine" />
             </button>
 
             {helpOpen && (
@@ -402,8 +488,22 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                       className="flex min-h-[40px] w-full items-center gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
                     >
                       <Compass size={14} strokeWidth={1.75} className="text-pine" />
-                      <span>Тур по кнопкам (6 шагов)</span>
+                      <span>Тур по кнопкам (7 шагов)</span>
                     </button>
+
+                    {onOpenMascotHint && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHelpOpen(false);
+                          onOpenMascotHint();
+                        }}
+                        className="flex min-h-[40px] w-full items-center gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
+                      >
+                        <HelpCircle size={14} strokeWidth={1.75} className="text-pine" />
+                        <span>Подсказка маскота по экрану</span>
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -434,7 +534,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           <button
             type="button"
             onClick={onToggleTheme}
-            className="flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-card px-2.5 text-xs font-medium text-ink-primary transition-colors hover:border-pine/60"
+            className="flex min-h-[38px] min-w-[38px] items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-card px-2 text-xs font-medium text-ink-primary transition-colors hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px] sm:px-2.5"
             aria-label={
               theme === 'light'
                 ? 'Включить тёмную тему'
@@ -453,16 +553,22 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           </button>
         </div>
       </div>
+      </header>
 
-      {createOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="create-plot-title"
-        >
-          <div className="w-full max-w-md rounded-sheet border border-hairline bg-card p-5">
-            <div className="flex items-start justify-between border-b border-hairline pb-3">
+      {createOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setCreateOpen(false);
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-plot-title"
+          >
+            <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-sheet border border-hairline bg-card">
+            <div className="flex items-start justify-between border-b border-hairline px-5 py-4">
               <div>
                 <div className="specimen-line">НОВЫЙ ПОЛИГОН</div>
                 <h2
@@ -482,7 +588,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleCreateSubmit} className="mt-4 space-y-3.5">
+            <form
+              onSubmit={handleCreateSubmit}
+              className="space-y-3.5 overflow-y-auto px-5 py-4"
+            >
               <div>
                 <label className="mb-1 block font-mono text-[11px] uppercase tracking-[0.06em] text-ink-secondary">
                   Название участка
@@ -497,7 +606,48 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-2 rounded-instrument border border-hairline bg-recessed p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-secondary">
+                    <MapPin size={12} strokeWidth={1.75} className="text-pine" />
+                    <span>ТОЧКА УЧАСТКА НА КАРТЕ</span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={gpsLoading}
+                    onClick={handleAcquirePlotGps}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-instrument bg-pine px-3 text-xs font-semibold text-ink-onPine disabled:opacity-60"
+                  >
+                    {gpsLoading ? (
+                      <Loader2 size={13} strokeWidth={2} className="animate-spin" />
+                    ) : (
+                      <Crosshair size={13} strokeWidth={2} />
+                    )}
+                    <span>Моё местоположение (GPS)</span>
+                  </button>
+                </div>
+
+                <MiniPinMap
+                  latitude={pickedLat}
+                  longitude={pickedLon}
+                  zoom={hasPickedLocation ? 13 : 5}
+                  heightClass="h-44"
+                  onChange={(lat, lon) => {
+                    void resolvePointLocation(lat, lon);
+                  }}
+                />
+
+                <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-ink-muted">
+                  <span className="truncate">
+                    {locationHint ?? formatCoordsLabel(pickedLat, pickedLon)}
+                  </span>
+                  {geocodingLoading && (
+                    <span className="shrink-0 text-pine">Nominatim...</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block font-mono text-[11px] uppercase tracking-[0.06em] text-ink-secondary">
                     Площадь (га)
@@ -511,7 +661,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                     className="tabular-mono min-h-[44px] w-full rounded-instrument border border-hairline bg-paper px-3 text-sm text-ink-primary focus:border-pine focus:outline-none"
                   />
                 </div>
-                <div>
+                <div className="sm:col-span-2">
                   <label className="mb-1 block font-mono text-[11px] uppercase tracking-[0.06em] text-ink-secondary">
                     Локация / Район
                   </label>
@@ -519,34 +669,60 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                     type="text"
                     value={locationLabel}
                     onChange={(e) => setLocationLabel(e.target.value)}
-                    className="min-h-[44px] w-full rounded-instrument border border-hairline bg-paper px-3 text-sm text-ink-primary focus:border-pine focus:outline-none"
+                    placeholder="Определится по карте/GPS или введите вручную"
+                    className="min-h-[44px] w-full rounded-instrument border border-hairline bg-paper px-3 text-sm text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div>
-                <span className="mb-1.5 block font-mono text-[11px] uppercase tracking-[0.06em] text-ink-secondary">
-                  Агроклиматическая зона (индекс R)
-                </span>
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                  {REGION_OPTIONS.map((reg) => {
-                    const active = regionKey === reg.key;
-                    return (
-                      <button
-                        key={reg.key}
-                        type="button"
-                        onClick={() => setRegionKey(reg.key)}
-                        className={`min-h-[42px] rounded-instrument border px-2.5 py-2 text-left text-xs font-medium transition-colors ${
-                          active
-                            ? 'border-pine bg-pine text-ink-onPine'
-                            : 'border-hairline bg-paper text-ink-primary hover:border-pine/50'
-                        }`}
-                      >
-                        {reg.label}
-                      </button>
-                    );
-                  })}
-                </div>
+              {/* Compact Spoiler for Manual Agroclimatic Zone R-factor */}
+              <div className="rounded-instrument border border-hairline bg-paper">
+                <button
+                  type="button"
+                  onClick={() => setRegionSpoilerOpen((v) => !v)}
+                  className="flex min-h-[42px] w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-ink-primary hover:bg-recessed/60"
+                  aria-expanded={regionSpoilerOpen}
+                >
+                  <span>
+                    Доп. параметры (индекс R):{' '}
+                    <strong className="font-mono text-pine">
+                      R ={' '}
+                      {REGION_OPTIONS.find((r) => r.key === regionKey)?.rFactor ?? 120}
+                    </strong>
+                  </span>
+                  <ChevronDown
+                    size={14}
+                    strokeWidth={1.75}
+                    className={`shrink-0 text-ink-muted transition-transform ${
+                      regionSpoilerOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {regionSpoilerOpen && (
+                  <div className="grid grid-cols-1 gap-1.5 border-t border-hairline p-2.5 sm:grid-cols-2">
+                    {REGION_OPTIONS.map((reg) => {
+                      const active = regionKey === reg.key;
+                      return (
+                        <button
+                          key={reg.key}
+                          type="button"
+                          onClick={() => {
+                            setManualRegionOverride(true);
+                            setRegionKey(reg.key);
+                          }}
+                          className={`min-h-[38px] rounded-instrument border px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
+                            active
+                              ? 'border-pine bg-pine text-ink-onPine'
+                              : 'border-hairline bg-card text-ink-primary hover:border-pine/50'
+                          }`}
+                        >
+                          {reg.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -579,8 +755,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               </div>
             </form>
           </div>
-        </div>
-      )}
-    </header>
+        </div>,
+          document.body,
+        )}
+    </>
   );
 };

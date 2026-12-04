@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { soilDb } from '@/db/soilDb';
 import { ensureSeedData, restoreSamarskyDemo } from '@/db/seedSamarsky';
 import { ensureWebGuestSession } from '@/services/authStore';
+import { savePlotCoordinates } from '@/services/geolocation';
 import { isNativePlatform } from '@/services/supabaseClient';
 import { syncWithSupabase, triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import type { AppSettings, Plot, SoilSample, UserProfile } from '@/types/soil';
@@ -69,19 +70,26 @@ export function useSoilStore() {
 
   const createPlot = useCallback(
     async (
-      input: Pick<Plot, 'name' | 'locationLabel' | 'areaHa' | 'regionKey' | 'description'>,
+      input: Pick<Plot, 'name' | 'locationLabel' | 'areaHa' | 'regionKey' | 'description'> & {
+        centerLat?: number;
+        centerLon?: number;
+      },
     ) => {
+      const { centerLat, centerLon, ...plotFields } = input;
       const now = new Date().toISOString();
       const id = `plot-${Date.now()}`;
       const curSettings = await soilDb.settings.get('default');
       const plot: Plot = {
         id,
         userId: curSettings?.activeUserId,
-        ...input,
+        ...plotFields,
         createdAt: now,
         updatedAt: now,
       };
       await soilDb.plots.put(plot);
+      if (typeof centerLat === 'number' && typeof centerLon === 'number') {
+        savePlotCoordinates(id, centerLat, centerLon);
+      }
       await soilDb.settings.update('default', { activePlotId: id });
       triggerBackgroundSupabaseSync();
       return plot;

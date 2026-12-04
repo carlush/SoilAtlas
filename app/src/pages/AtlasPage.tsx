@@ -1,9 +1,27 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import L from 'leaflet';
-import { ArrowRight, Compass, Layers, MapPin, Pencil, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Compass,
+  Crosshair,
+  Layers,
+  Loader2,
+  MapPin,
+  Navigation,
+  Pencil,
+  Plus,
+  X,
+} from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { useRegisterBackLayer } from '@/services/backNavigation';
+import {
+  clearGpsWatch,
+  getCurrentGpsPosition,
+  getPlotCoordinates,
+  watchGpsPosition,
+  type GpsPosition,
+} from '@/services/geolocation';
 import {
   GRANULOMETRY_LABELS,
   formatSpecimenHeader,
@@ -18,6 +36,12 @@ interface AtlasPageProps {
   theme: ThemeMode;
   onEditSample: (sample: SoilSample) => void;
   onInspectSampleInJournal: (sample: SoilSample) => void;
+  onCreateSampleAtCoords: (coords: {
+    latitude: number;
+    longitude: number;
+    altitudeM?: number;
+    gpsAccuracyM?: number;
+  }) => void;
 }
 
 type BasemapId = 'scheme' | 'satellite' | 'topo';
@@ -51,15 +75,25 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
   theme,
   onEditSample,
   onInspectSampleInJournal,
+  onCreateSampleAtCoords,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
+  const userLayerGroupRef = useRef<L.LayerGroup | null>(null);
+  const watchIdRef = useRef<string | null>(null);
+  const centeredOnLiveGpsRef = useRef(false);
+  const lastFittedKeyRef = useRef('');
 
   const [basemap, setBasemap] = useState<BasemapId>('scheme');
   const [metricLayer, setMetricLayer] = useState<MetricLayerId>('bonitet');
   const [selectedSample, setSelectedSample] = useState<SoilSample | null>(null);
+  const [liveGpsActive, setLiveGpsActive] = useState(false);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [captureLocating, setCaptureLocating] = useState(false);
+  const [gpsPosition, setGpsPosition] = useState<GpsPosition | null>(null);
+  const [gpsError, setGpsError] = useState<string | null>(null);
 
   useRegisterBackLayer(
     selectedSample !== null,
@@ -67,35 +101,48 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
     'atlas-sample-sheet',
   );
 
-  const center = useMemo<[number, number]>(() => {
-    if (samples.length === 0) return [53.4154, 38.6431];
-    const lat =
-      samples.reduce((sum, s) => sum + s.latitude, 0) / samples.length;
-    const lon =
-      samples.reduce((sum, s) => sum + s.longitude, 0) / samples.length;
-    return [lat, lon];
-  }, [samples]);
+  const initialView = useMemo<{ coords: [number, number]; zoom: number }>(() => {
+    if (samples.length > 0) {
+      const lat =
+        samples.reduce((sum, s) => sum + s.latitude, 0) / samples.length;
+      const lon =
+        samples.reduce((sum, s) => sum + s.longitude, 0) / samples.length;
+      return { coords: [lat, lon], zoom: 15 };
+    }
+    const savedPlotCoords = getPlotCoordinates(plot?.id);
+    if (savedPlotCoords) {
+      return { coords: [savedPlotCoords.lat, savedPlotCoords.lon], zoom: 14 };
+    }
+    return { coords: [55.7558, 37.6173], zoom: 5 };
+  }, [samples, plot?.id]);
 
   // Mount Leaflet map once
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
 
     const map = L.map(mapContainerRef.current, {
-      center,
-      zoom: 15,
+      center: initialView.coords,
+      zoom: initialView.zoom,
       zoomControl: true,
       attributionControl: true,
     });
 
     const markersGroup = L.layerGroup().addTo(map);
+    const userLayerGroup = L.layerGroup().addTo(map);
     mapRef.current = map;
     markersGroupRef.current = markersGroup;
+    userLayerGroupRef.current = userLayerGroup;
 
     return () => {
+      if (watchIdRef.current) {
+        void clearGpsWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
       markersGroupRef.current = null;
+      userLayerGroupRef.current = null;
     };
     // Map mount once
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -130,7 +177,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
     }).addTo(map);
   }, [basemap, theme]);
 
-  // Update custom SVG markers & fit bounds
+  // Update custom SVG markers
   useEffect(() => {
     const map = mapRef.current;
     const group = markersGroupRef.current;
@@ -138,8 +185,6 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
 
     group.clearLayers();
     if (samples.length === 0) return;
-
-    const latLngs: L.LatLngExpression[] = [];
 
     samples.forEach((sample) => {
       const bg = getMarkerColor(sample, metricLayer);
@@ -169,15 +214,176 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
         setSelectedSample(sample);
       });
       marker.addTo(group);
-      latLngs.push([sample.latitude, sample.longitude]);
     });
+  }, [samples, metricLayer, selectedSample?.id]);
 
+  // Fit bounds when plot or sample set changes (without hijacking user pan/zoom on marker clicks)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const boundsKey = `${plot?.id ?? 'none'}:${samples
+      .map((s) => `${s.id}@${s.latitude},${s.longitude}`)
+      .join('|')}`;
+    if (lastFittedKeyRef.current === boundsKey) return;
+    lastFittedKeyRef.current = boundsKey;
+
+    if (samples.length === 0) {
+      map.setView(initialView.coords, initialView.zoom);
+      return;
+    }
+
+    const latLngs: L.LatLngExpression[] = samples.map((s) => [
+      s.latitude,
+      s.longitude,
+    ]);
     if (latLngs.length > 1) {
       map.fitBounds(L.latLngBounds(latLngs), { padding: [46, 46], maxZoom: 16 });
     } else {
       map.setView(latLngs[0], 15);
     }
-  }, [samples, metricLayer, selectedSample?.id]);
+  }, [plot?.id, samples, initialView]);
+
+  // Render Live GPS pulsing dot + accuracy circle
+  useEffect(() => {
+    const map = mapRef.current;
+    const userGroup = userLayerGroupRef.current;
+    if (!map || !userGroup) return;
+
+    userGroup.clearLayers();
+    if (!liveGpsActive || !gpsPosition) return;
+
+    const { latitude, longitude, accuracy } = gpsPosition;
+
+    L.circle([latitude, longitude], {
+      radius: Math.max(4, Math.min(accuracy, 2500)),
+      color: '#2563EB',
+      fillColor: '#3B82F6',
+      fillOpacity: 0.14,
+      weight: 1.5,
+      interactive: false,
+    }).addTo(userGroup);
+
+    const pulseIcon = L.divIcon({
+      className: 'soil-gps-marker',
+      html: `<div class="soil-gps-beacon"><div class="soil-gps-beacon-ring"></div><div class="soil-gps-beacon-core"></div></div>`,
+      iconSize: [24, 24],
+      iconAnchor: [12, 12],
+    });
+
+    L.marker([latitude, longitude], {
+      icon: pulseIcon,
+      interactive: false,
+      zIndexOffset: 500,
+    }).addTo(userGroup);
+
+    if (!centeredOnLiveGpsRef.current) {
+      centeredOnLiveGpsRef.current = true;
+      map.setView([latitude, longitude], Math.max(map.getZoom(), 16), {
+        animate: true,
+      });
+    }
+  }, [liveGpsActive, gpsPosition]);
+
+  const stopLiveGps = async () => {
+    if (watchIdRef.current) {
+      await clearGpsWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    centeredOnLiveGpsRef.current = false;
+    setLiveGpsActive(false);
+    setGpsLoading(false);
+  };
+
+  const handleToggleLiveGps = async () => {
+    if (liveGpsActive) {
+      await stopLiveGps();
+      return;
+    }
+
+    setGpsError(null);
+    setGpsLoading(true);
+    centeredOnLiveGpsRef.current = false;
+    setLiveGpsActive(true);
+
+    try {
+      const initial = await getCurrentGpsPosition({
+        enableHighAccuracy: true,
+        timeout: 10000,
+      });
+      setGpsPosition(initial);
+      setGpsLoading(false);
+    } catch (err) {
+      setGpsLoading(false);
+      setGpsError(err instanceof Error ? err.message : 'GPS недоступен');
+    }
+
+    try {
+      const watchId = await watchGpsPosition(
+        (pos) => {
+          setGpsPosition(pos);
+          setGpsError(null);
+          setGpsLoading(false);
+        },
+        (err) => {
+          setGpsError(err.message);
+          setGpsLoading(false);
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 2000 },
+      );
+      watchIdRef.current = watchId;
+    } catch (err) {
+      setGpsError(err instanceof Error ? err.message : 'Live GPS недоступен');
+      setLiveGpsActive(false);
+      setGpsLoading(false);
+    }
+  };
+
+  const handleCaptureHere = async () => {
+    if (liveGpsActive && gpsPosition) {
+      onCreateSampleAtCoords({
+        latitude: Number(gpsPosition.latitude.toFixed(5)),
+        longitude: Number(gpsPosition.longitude.toFixed(5)),
+        altitudeM:
+          gpsPosition.altitude !== null
+            ? Math.round(gpsPosition.altitude)
+            : undefined,
+        gpsAccuracyM: Number(gpsPosition.accuracy.toFixed(1)),
+      });
+      return;
+    }
+
+    setCaptureLocating(true);
+    setGpsError(null);
+    try {
+      const pos = await getCurrentGpsPosition({
+        enableHighAccuracy: true,
+        timeout: 7000,
+      });
+      setGpsPosition(pos);
+      onCreateSampleAtCoords({
+        latitude: Number(pos.latitude.toFixed(5)),
+        longitude: Number(pos.longitude.toFixed(5)),
+        altitudeM: pos.altitude !== null ? Math.round(pos.altitude) : undefined,
+        gpsAccuracyM: Number(pos.accuracy.toFixed(1)),
+      });
+    } catch {
+      const center = mapRef.current?.getCenter();
+      if (center) {
+        onCreateSampleAtCoords({
+          latitude: Number(center.lat.toFixed(5)),
+          longitude: Number(center.lng.toFixed(5)),
+        });
+      } else {
+        onCreateSampleAtCoords({
+          latitude: Number(initialView.coords[0].toFixed(5)),
+          longitude: Number(initialView.coords[1].toFixed(5)),
+        });
+      }
+    } finally {
+      setCaptureLocating(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -246,11 +452,88 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
 
         {/* Map Element */}
         <div
-          className={`relative h-[420px] w-full bg-recessed sm:h-[500px] ${
+          className={`relative isolate h-[420px] w-full bg-recessed sm:h-[500px] ${
             theme === 'dark' && basemap === 'scheme' ? 'osm-dark-tiles' : ''
           }`}
         >
-          <div ref={mapContainerRef} className="h-full w-full z-10" />
+          <div ref={mapContainerRef} className="relative z-10 h-full w-full" />
+
+          {/* Live GPS & Quick Sample Capture Floating Controls */}
+          <div className="pointer-events-none absolute right-3 top-3 z-20 flex flex-col items-end gap-2">
+            <button
+              type="button"
+              onClick={handleToggleLiveGps}
+              className={`pointer-events-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-instrument border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                liveGpsActive
+                  ? 'border-[#2563EB] bg-[#2563EB] text-white'
+                  : 'border-hairline bg-card/95 text-ink-primary backdrop-blur-sm hover:border-pine'
+              }`}
+              aria-pressed={liveGpsActive}
+            >
+              {gpsLoading ? (
+                <Loader2 size={14} strokeWidth={2} className="animate-spin" />
+              ) : (
+                <Navigation size={14} strokeWidth={2} />
+              )}
+              <span>
+                {liveGpsActive
+                  ? gpsPosition
+                    ? `Live GPS (±${Math.round(gpsPosition.accuracy)} м)`
+                    : 'Live GPS (поиск...)'
+                  : 'Где я (Live GPS)'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={captureLocating}
+              onClick={handleCaptureHere}
+              className="pointer-events-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-instrument border border-pine bg-pine px-3 py-1.5 text-xs font-semibold text-ink-onPine transition-transform active:scale-[0.98] disabled:opacity-65"
+            >
+              {captureLocating ? (
+                <Loader2 size={14} strokeWidth={2} className="animate-spin" />
+              ) : (
+                <Plus size={14} strokeWidth={2.2} />
+              )}
+              <span>Поставить пробу здесь</span>
+            </button>
+
+            {liveGpsActive && gpsPosition && (
+              <button
+                type="button"
+                onClick={() => {
+                  mapRef.current?.setView(
+                    [gpsPosition.latitude, gpsPosition.longitude],
+                    Math.max(mapRef.current.getZoom(), 16),
+                    { animate: true },
+                  );
+                }}
+                className="pointer-events-auto inline-flex min-h-[32px] items-center gap-1 rounded-instrument border border-hairline bg-card/95 px-2.5 font-mono text-[10px] font-medium text-ink-secondary backdrop-blur-sm hover:border-[#2563EB] hover:text-ink-primary"
+              >
+                <Crosshair size={12} strokeWidth={2} className="text-[#3B82F6]" />
+                <span>Центрировать</span>
+              </button>
+            )}
+          </div>
+
+          {/* Live GPS / Error Status Pill */}
+          {(gpsError || (liveGpsActive && gpsPosition)) && (
+            <div className="pointer-events-none absolute bottom-3 left-3 z-20 max-w-[calc(100%-6rem)]">
+              <div
+                className={`rounded-instrument border px-2.5 py-1 font-mono text-[10px] backdrop-blur-sm ${
+                  gpsError
+                    ? 'border-terracotta/50 bg-card/95 text-terracotta'
+                    : 'border-hairline bg-card/95 text-ink-secondary'
+                }`}
+              >
+                {gpsError
+                  ? gpsError
+                  : gpsPosition
+                    ? `${gpsPosition.latitude.toFixed(5)}° N, ${gpsPosition.longitude.toFixed(5)}° E · точность ±${Math.round(gpsPosition.accuracy)} м`
+                    : ''}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Analytical Legend Strip */}

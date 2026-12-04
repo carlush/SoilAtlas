@@ -31,6 +31,80 @@
   filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(88%);
 }
 
+/* Live GPS pulsing beacon & Mascot subtle animations */
+@keyframes soilGpsRingPulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.soil-gps-beacon {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.soil-gps-beacon-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: rgba(59, 130, 246, 0.45);
+  animation: soilGpsRingPulse 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.soil-gps-beacon-core {
+  position: relative;
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  background-color: #2563eb;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(8, 17, 11, 0.45);
+}
+
+@keyframes mascotFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes mascotPop {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  40% {
+    transform: scale(1.05) rotate(-2deg);
+  }
+  70% {
+    transform: scale(1.03) rotate(2deg);
+  }
+}
+
+.mascot-float {
+  animation: mascotFloat 3.2s ease-in-out infinite;
+}
+
+.mascot-pop {
+  animation: mascotPop 2.4s ease-in-out infinite;
+}
+
 /* Custom hairline scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

@@ -268,6 +268,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
           <div className="mt-6 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
             <button
               type="button"
+              data-tour="empty-add-sample"
               onClick={() => onNavigate('capture')}
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-instrument bg-pine px-5 text-sm font-semibold text-ink-onPine sm:w-auto"
             >
