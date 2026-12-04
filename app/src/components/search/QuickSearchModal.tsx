@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowUpRight,
   BookMarked,
+  BookOpen,
   Camera,
   Compass,
   FileSpreadsheet,
@@ -35,6 +36,7 @@ export type QuickSearchAction =
   | { type: 'capture'; mode: CaptureInputMode }
   | { type: 'passport'; subTab: PassportSubTab }
   | { type: 'create_plot' }
+  | { type: 'glossary' }
   | { type: 'tour' }
   | { type: 'select_plot'; plotId: string }
   | { type: 'inspect_sample'; sample: SoilSample };
@@ -148,6 +150,15 @@ const FEATURE_CATALOG: QuickFeatureItem[] = [
     keywords: 'создать участок новый полигон карта адрес границы гектары r',
     icon: Plus,
     action: { type: 'create_plot' },
+  },
+  {
+    id: 'feat-glossary',
+    title: 'Словарь почвенных терминов',
+    subtitle: 'Понятные объяснения pH, гумуса, USLE, Манселла, сидератов и доломитки',
+    category: 'Помощь',
+    keywords: 'словарь терминов глоссарий значение определение перегной гумус бонитет горизонт',
+    icon: BookOpen,
+    action: { type: 'glossary' },
   },
   {
     id: 'feat-tour',

@@ -18,12 +18,14 @@ import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway'
 import { VernierPhScale, describePhLevel } from '@/components/instruments/VernierPhScale';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
 import { useRegisterBackLayer } from '@/services/backNavigation';
+import { getLevelCopy } from '@/utils/levelLabels';
 import {
   EFFERVESCENCE_LABELS,
   GRANULOMETRY_LABELS,
   MOISTURE_LABELS,
   STRUCTURE_LABELS,
   formatSpecimenHeader,
+  type ExperienceLevel,
   type HorizonLayer,
   type NavTab,
   type Plot,
@@ -33,6 +35,7 @@ import {
 interface JournalPageProps {
   plot: Plot | null;
   samples: SoilSample[];
+  experienceLevel?: ExperienceLevel;
   initialSampleId?: string | null;
   onClearInitialSampleId?: () => void;
   onEditSample: (sample: SoilSample) => void;
@@ -45,12 +48,14 @@ type FilterMode = 'all' | 'ok' | 'warn' | 'danger';
 export const JournalPage: React.FC<JournalPageProps> = ({
   plot,
   samples,
+  experienceLevel = 'hobbyist',
   initialSampleId,
   onClearInitialSampleId,
   onEditSample,
   onLoadDemo,
   onNavigate,
 }) => {
+  const copy = getLevelCopy(experienceLevel);
   const [filter, setFilter] = useState<FilterMode>('all');
   const [query, setQuery] = useState('');
   const [selectedSample, setSelectedSample] = useState<SoilSample | null>(null);
@@ -155,7 +160,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
             onClick={() => onNavigate('capture')}
             className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-instrument bg-pine px-4 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98]"
           >
-            <span>Заложить разрез</span>
+            <span>{copy.captureAction}</span>
             <ArrowUpRight size={16} strokeWidth={2} />
           </button>
         </div>
@@ -175,7 +180,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
           </div>
           <div className="atlas-recessed p-3">
             <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-              <span>СРЕДНИЙ pH</span>
+              <span>{copy.avgPhHeading}</span>
               <HelpTip topic="ph" />
             </div>
             <div className="tabular-mono mt-1 text-xl font-bold text-pine">
@@ -184,7 +189,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
           </div>
           <div className="atlas-recessed p-3">
             <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-              <span>ГУМУС (СРЕДН.)</span>
+              <span>{copy.avgHumusHeading}</span>
               <HelpTip topic="humus" />
             </div>
             <div className="tabular-mono mt-1 text-xl font-bold text-ink-primary">
@@ -193,7 +198,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
           </div>
           <div className="atlas-recessed p-3">
             <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-              <span>БОНИТЕТ / СМЫВ</span>
+              <span>{copy.avgBonitetHeading}</span>
               <HelpTip topic="bonitet" />
             </div>
             <div className="tabular-mono mt-1 text-xl font-bold text-ink-primary">
@@ -354,7 +359,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                   <div className="mt-4 grid grid-cols-3 gap-3">
                     <div>
                       <div className="font-mono text-[10px] uppercase text-ink-muted">
-                        pH
+                        {copy.phCardLabel}
                       </div>
                       <div
                         className="tabular-mono mt-0.5 text-2xl font-bold leading-none"
@@ -365,7 +370,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                     </div>
                     <div>
                       <div className="font-mono text-[10px] uppercase text-ink-muted">
-                        гумус
+                        {copy.humusCardLabel}
                       </div>
                       <div className="tabular-mono mt-0.5 text-2xl font-bold leading-none text-ink-primary">
                         {sample.humusPct.toFixed(1)}%
@@ -373,7 +378,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                     </div>
                     <div>
                       <div className="font-mono text-[10px] uppercase text-ink-muted">
-                        смыв USLE
+                        {copy.usleCardLabel}
                       </div>
                       <div
                         className={`tabular-mono mt-0.5 text-2xl font-bold leading-none ${

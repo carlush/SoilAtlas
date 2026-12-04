@@ -36,6 +36,7 @@ import {
   estimateRFactorByCoords,
   getPlotCoordinates,
 } from '@/services/geolocation';
+import { getLevelCopy } from '@/utils/levelLabels';
 import type {
   EffervescenceLevel,
   ExperienceLevel,
@@ -65,6 +66,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
   onClearRequestedSubTab,
 }) => {
   const seed = samples[0];
+  const copy = getLevelCopy(experienceLevel);
   const [subTab, setSubTab] = useState<InstrumentTab>(requestedSubTab ?? 'usle');
   const [advancedUsleOpen, setAdvancedUsleOpen] = useState<boolean>(
     experienceLevel === 'pro',
@@ -128,8 +130,25 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
   // NPK & Liming State
   const [cropKey, setCropKey] = useState<CropKey>('winter_wheat');
   const [targetYield, setTargetYield] = useState<number>(4.5);
-  const [areaUnit, setAreaUnit] = useState<'ha' | 'sotka'>('ha');
-  const [areaValue, setAreaValue] = useState<number>(plot?.areaHa ?? 4.8);
+  const [areaUnit, setAreaUnit] = useState<'ha' | 'sotka'>(copy.defaultAreaUnit);
+  const [areaValue, setAreaValue] = useState<number>(() =>
+    copy.defaultAreaUnit === 'sotka'
+      ? Number(((plot?.areaHa ?? 1.0) * 100).toFixed(0))
+      : plot?.areaHa ?? 4.8,
+  );
+
+  useEffect(() => {
+    const targetUnit = copy.defaultAreaUnit;
+    setAreaUnit((prevUnit) => {
+      if (prevUnit === targetUnit) return prevUnit;
+      setAreaValue((prevVal) =>
+        targetUnit === 'sotka'
+          ? Math.max(0.5, Number((prevVal * 100).toFixed(1)))
+          : Math.max(0.01, Number((prevVal / 100).toFixed(2))),
+      );
+      return targetUnit;
+    });
+  }, [copy.defaultAreaUnit]);
 
   const loadFromSample = (sample: SoilSample) => {
     setPh(sample.ph);
@@ -525,7 +544,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                     <div className="rounded-instrument border border-hairline bg-recessed p-3">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                          ИНДЕКС ЭРОЗИВНОСТИ ОСАДКОВ R (40–250)
+                          {copy.rFactorLabel}
                         </span>
                         <button
                           type="button"
@@ -621,11 +640,16 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
           <div className="space-y-4 lg:col-span-7">
             <div className="atlas-surface p-5">
               <VernierPhScale value={ph} onChange={setPh} />
+              {copy.phFieldHint && (
+                <p className="mt-1.5 text-[11px] leading-snug text-ink-muted">
+                  {copy.phFieldHint}
+                </p>
+              )}
 
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
-                    <span>ГУМУС (%)</span>
+                    <span>{copy.humusLabel}</span>
                     <HelpTip topic="humus" />
                   </label>
                   <input
@@ -639,10 +663,15 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                     }
                     className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
                   />
+                  {copy.humusFieldHint && (
+                    <p className="mt-1 text-[10px] leading-snug text-ink-muted">
+                      {copy.humusFieldHint}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
-                    <span>МОЩНОСТЬ ГОРИЗОНТА A₁ (СМ)</span>
+                    <span>{copy.a1Label}</span>
                     <HelpTip topic="horizons" />
                   </label>
                   <input
@@ -795,13 +824,13 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
               <div className="mb-2 flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
                   <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                    ЖИВОЙ РАЗРЕЗ ПРОФИЛЯ
+                    {copy.horizonHeading}
                   </span>
                   <HelpTip topic="horizons" />
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-[10px] text-pine">
-                    БОНИТЕТ {dokuchaevResult.bonitetScore}/100
+                  <span className="font-mono text-[10px] uppercase text-pine">
+                    {copy.bonitetLabel} {dokuchaevResult.bonitetScore}/100
                   </span>
                   <HelpTip topic="bonitet" />
                 </div>

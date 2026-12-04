@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthScreen } from '@/components/auth/AuthScreen';
 import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
+import { GlossaryModal } from '@/components/help/GlossaryModal';
 import { GuidedTourOverlay } from '@/components/help/GuidedTourOverlay';
 import { MascotAssistant } from '@/components/help/MascotAssistant';
 import { OnboardingWizard } from '@/components/help/OnboardingWizard';
@@ -57,6 +58,7 @@ export const App: React.FC = () => {
   const [tourActive, setTourActive] = useState(false);
   const [mascotHintOpen, setMascotHintOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [createPlotSignal, setCreatePlotSignal] = useState(0);
   const [exitToast, setExitToast] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
@@ -190,6 +192,7 @@ export const App: React.FC = () => {
     setTourActive(false);
     setMascotHintOpen(false);
     setQuickSearchOpen(false);
+    setGlossaryOpen(false);
     setCaptureCoordsDraft(null);
     setCaptureInputMode('manual');
     resetTabHistory('journal');
@@ -262,6 +265,9 @@ export const App: React.FC = () => {
           break;
         case 'create_plot':
           setCreatePlotSignal((n) => n + 1);
+          break;
+        case 'glossary':
+          setGlossaryOpen(true);
           break;
         case 'tour':
           void handleStartTour();
@@ -362,6 +368,7 @@ export const App: React.FC = () => {
         onStartTour={handleStartTour}
         onOpenMascotHint={() => setMascotHintOpen(true)}
         onOpenQuickSearch={() => setQuickSearchOpen(true)}
+        onOpenGlossary={() => setGlossaryOpen(true)}
         createPlotSignal={createPlotSignal}
       >
         {activeTab === 'atlas' && (
@@ -378,6 +385,7 @@ export const App: React.FC = () => {
           <JournalPage
             plot={activePlot}
             samples={samples}
+            experienceLevel={experienceLevel}
             initialSampleId={inspectSampleId}
             onClearInitialSampleId={() => setInspectSampleId(null)}
             onEditSample={handleEditSample}
@@ -446,7 +454,7 @@ export const App: React.FC = () => {
 
       <MascotAssistant
         open={mascotHintOpen}
-        hiddenTrigger={showOnboarding || tourActive || quickSearchOpen || Boolean(updateInfo)}
+        hiddenTrigger={showOnboarding || tourActive || quickSearchOpen || glossaryOpen || Boolean(updateInfo)}
         activeTab={activeTab}
         experienceLevel={experienceLevel}
         sampleCount={samples.length}
@@ -456,6 +464,11 @@ export const App: React.FC = () => {
         onStartTour={handleStartTour}
         onOpenOnboarding={() => setShowOnboarding(true)}
         onNavigate={navigateToTab}
+      />
+
+      <GlossaryModal
+        open={glossaryOpen}
+        onClose={() => setGlossaryOpen(false)}
       />
 
       <QuickSearchModal

@@ -35,6 +35,7 @@ import {
 } from '@/services/geolocation';
 import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import type { VisionSoilAnalysis } from '@/services/visionAi';
+import { getLevelCopy } from '@/utils/levelLabels';
 import {
   GRANULOMETRY_LABELS,
   MOISTURE_LABELS,
@@ -171,6 +172,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
 
   const [inputMode, setInputMode] = useState<CaptureInputMode>(initialInputMode);
   const [scannerDraftNotice, setScannerDraftNotice] = useState<string | null>(null);
+  const copy = getLevelCopy(experienceLevel);
 
   useEffect(() => {
     setInputMode(initialInputMode);
@@ -576,19 +578,19 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
             <div className="specimen-line">
               {editingSample
                 ? `РЕДАКТИРОВАНИЕ ПРОБЫ №${String(editingSample.sampleNumber).padStart(2, '0')}`
-                : `НОВАЯ ПОЛЕВАЯ ПРОБА №${String(nextNumber).padStart(2, '0')}`}
+                : `${copy.captureTitlePrefix}${String(nextNumber).padStart(2, '0')}`}
             </div>
             <h1 className="mt-1 text-2xl font-bold text-ink-primary sm:text-3xl">
               {liveDiagnosis.soilType}
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
               <span className="inline-flex items-center gap-1">
-                Бонитет {liveDiagnosis.bonitetScore}/100
+                {copy.bonitetLabel} {liveDiagnosis.bonitetScore}/100
                 <HelpTip topic="bonitet" />
               </span>
               <span>· {GRANULOMETRY_LABELS[granulometry]} ·</span>
               <span className="inline-flex items-center gap-1">
-                Смыв USLE {liveUsle.soilLossTPerHaYr.toFixed(2)} т/га·год
+                {copy.usleLabel} {liveUsle.soilLossTPerHaYr.toFixed(2)} т/га·год
                 <HelpTip topic="usle" />
               </span>
             </div>
@@ -734,12 +736,19 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
 
           {/* Core Physical & Chemical Inputs */}
           <div className="atlas-surface space-y-4 p-5">
-            <VernierPhScale value={ph} onChange={setPh} />
+            <div>
+              <VernierPhScale value={ph} onChange={setPh} />
+              {copy.phFieldHint && (
+                <p className="mt-1.5 text-[11px] leading-snug text-ink-muted">
+                  {copy.phFieldHint}
+                </p>
+              )}
+            </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div>
                 <label className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
-                  <span>ГУМУС (%)</span>
+                  <span>{copy.humusLabel}</span>
                   <HelpTip topic="humus" />
                 </label>
                 <input
@@ -751,6 +760,11 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                   onChange={(e) => setHumusPct(Number(e.target.value) || 0.2)}
                   className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
                 />
+                {copy.humusFieldHint && (
+                  <p className="mt-1 text-[10px] leading-snug text-ink-muted">
+                    {copy.humusFieldHint}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">

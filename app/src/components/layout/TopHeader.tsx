@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  BookOpen,
   Check,
   ChevronDown,
   Compass,
@@ -70,6 +71,7 @@ interface TopHeaderProps {
   onStartTour: () => void;
   onOpenMascotHint?: () => void;
   onOpenQuickSearch?: () => void;
+  onOpenGlossary?: () => void;
   createPlotSignal?: number;
 }
 
@@ -99,6 +101,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onStartTour,
   onOpenMascotHint,
   onOpenQuickSearch,
+  onOpenGlossary,
   createPlotSignal,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -561,6 +564,20 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                       >
                         <HelpCircle size={14} strokeWidth={1.75} className="text-pine" />
                         <span>Подсказка маскота по экрану</span>
+                      </button>
+                    )}
+
+                    {onOpenGlossary && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHelpOpen(false);
+                          onOpenGlossary();
+                        }}
+                        className="flex min-h-[40px] w-full items-center gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
+                      >
+                        <BookOpen size={14} strokeWidth={1.75} className="text-pine" />
+                        <span>Словарь терминов</span>
                       </button>
                     )}
 
