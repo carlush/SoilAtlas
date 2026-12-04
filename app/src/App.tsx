@@ -10,9 +10,14 @@ import {
   QuickSearchModal,
   type QuickSearchAction,
 } from '@/components/search/QuickSearchModal';
+import {
+  SettingsModal,
+  type SettingsSection,
+} from '@/components/settings/SettingsModal';
 import { ForceUpdateModal } from '@/components/system/ForceUpdateModal';
 import { useSoilStore } from '@/hooks/useSoilStore';
 import { useTheme } from '@/hooks/useTheme';
+import { AiAssistantPage, type AiChatDraft } from '@/pages/AiAssistantPage';
 import { AtlasPage } from '@/pages/AtlasPage';
 import {
   CaptureSamplePage,
@@ -21,7 +26,7 @@ import {
 } from '@/pages/CaptureSamplePage';
 import { InstrumentsPage, type InstrumentTab } from '@/pages/InstrumentsPage';
 import { JournalPage } from '@/pages/JournalPage';
-import { PassportPage, type PassportChatDraft } from '@/pages/PassportPage';
+import { PassportPage } from '@/pages/PassportPage';
 import {
   checkForAndroidAppUpdate,
   type AppUpdateInfo,
@@ -59,16 +64,18 @@ export const App: React.FC = () => {
   const [mascotHintOpen, setMascotHintOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialSection, setSettingsInitialSection] =
+    useState<SettingsSection>('profile');
   const [createPlotSignal, setCreatePlotSignal] = useState(0);
   const [exitToast, setExitToast] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
-  const [passportChatDraft, setPassportChatDraft] =
-    useState<PassportChatDraft | null>(null);
+  const [aiChatDraft, setAiChatDraft] = useState<AiChatDraft | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
 
-  const { theme, toggleTheme } = useTheme();
+  const { theme, setTheme, toggleTheme } = useTheme();
   const {
     ready,
     plots,
@@ -193,6 +200,7 @@ export const App: React.FC = () => {
     setMascotHintOpen(false);
     setQuickSearchOpen(false);
     setGlossaryOpen(false);
+    setSettingsOpen(false);
     setCaptureCoordsDraft(null);
     setCaptureInputMode('manual');
     resetTabHistory('journal');
@@ -218,18 +226,33 @@ export const App: React.FC = () => {
 
   const handleAskAiWithPhoto = useCallback(
     (photoDataUrl: string, suggestedPrompt: string) => {
-      setPassportChatDraft({
+      setAiChatDraft({
         photoDataUrl,
         prompt: suggestedPrompt,
-        tab: 'ai',
+        attachPlotIds: activePlot ? [activePlot.id] : [],
       });
-      navigateToTab('passport');
+      navigateToTab('ai');
     },
-    [navigateToTab],
+    [activePlot, navigateToTab],
   );
 
-  const handleClearChatDraft = useCallback(() => {
-    setPassportChatDraft(null);
+  const handleOpenAiForPlot = useCallback(
+    (plotId?: string) => {
+      setAiChatDraft({
+        attachPlotIds: plotId ? [plotId] : activePlot ? [activePlot.id] : [],
+      });
+      navigateToTab('ai');
+    },
+    [activePlot, navigateToTab],
+  );
+
+  const handleOpenSettings = useCallback((section: SettingsSection = 'profile') => {
+    setSettingsInitialSection(section);
+    setSettingsOpen(true);
+  }, []);
+
+  const handleClearAiDraft = useCallback(() => {
+    setAiChatDraft(null);
   }, []);
 
   useEffect(() => {
@@ -259,9 +282,8 @@ export const App: React.FC = () => {
           setCaptureInputMode(action.mode);
           navigateToTab('capture');
           break;
-        case 'passport':
-          setPassportChatDraft({ tab: action.subTab });
-          navigateToTab('passport');
+        case 'settings':
+          handleOpenSettings('profile');
           break;
         case 'create_plot':
           setCreatePlotSignal((n) => n + 1);
@@ -369,6 +391,7 @@ export const App: React.FC = () => {
         onOpenMascotHint={() => setMascotHintOpen(true)}
         onOpenQuickSearch={() => setQuickSearchOpen(true)}
         onOpenGlossary={() => setGlossaryOpen(true)}
+        onOpenSettings={() => handleOpenSettings('profile')}
         createPlotSignal={createPlotSignal}
       >
         {activeTab === 'atlas' && (
@@ -415,8 +438,22 @@ export const App: React.FC = () => {
             plot={activePlot}
             samples={samples}
             experienceLevel={experienceLevel}
+            defaultAreaUnit={settings.defaultAreaUnit}
             requestedSubTab={requestedInstrumentTab}
             onClearRequestedSubTab={() => setRequestedInstrumentTab(null)}
+          />
+        )}
+        {activeTab === 'ai' && (
+          <AiAssistantPage
+            plots={plots}
+            activePlot={activePlot}
+            settings={settings}
+            activeUser={activeUser}
+            experienceLevel={experienceLevel}
+            initialDraft={aiChatDraft}
+            onClearDraft={handleClearAiDraft}
+            onOpenSampleInJournal={handleInspectSampleInJournal}
+            onOpenSettings={() => handleOpenSettings('ai')}
           />
         )}
         {activeTab === 'passport' && (
@@ -428,9 +465,8 @@ export const App: React.FC = () => {
             experienceLevel={experienceLevel}
             onChangeExperienceLevel={handleChangeExperienceLevel}
             onLogout={handleLogout}
-            onResetDemo={resetDemo}
-            initialChatDraft={passportChatDraft}
-            onClearChatDraft={handleClearChatDraft}
+            onOpenAiAssistant={handleOpenAiForPlot}
+            onOpenSettings={() => handleOpenSettings('profile')}
           />
         )}
       </AppShell>
@@ -454,7 +490,15 @@ export const App: React.FC = () => {
 
       <MascotAssistant
         open={mascotHintOpen}
-        hiddenTrigger={showOnboarding || tourActive || quickSearchOpen || glossaryOpen || Boolean(updateInfo)}
+        hiddenTrigger={
+          showOnboarding ||
+          tourActive ||
+          quickSearchOpen ||
+          glossaryOpen ||
+          settingsOpen ||
+          Boolean(updateInfo) ||
+          settings.showMascotButton === false
+        }
         activeTab={activeTab}
         experienceLevel={experienceLevel}
         sampleCount={samples.length}
@@ -464,6 +508,23 @@ export const App: React.FC = () => {
         onStartTour={handleStartTour}
         onOpenOnboarding={() => setShowOnboarding(true)}
         onNavigate={navigateToTab}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        initialSection={settingsInitialSection}
+        activeUser={activeUser}
+        settings={settings}
+        theme={theme}
+        onSetTheme={setTheme}
+        onChangeExperienceLevel={handleChangeExperienceLevel}
+        onLogout={handleLogout}
+        onResetDemo={resetDemo}
+        onFoundUpdate={(info) => {
+          setSettingsOpen(false);
+          setUpdateInfo(info);
+        }}
+        onClose={() => setSettingsOpen(false)}
       />
 
       <GlossaryModal

@@ -73,12 +73,15 @@ export async function clearLocalWorkspaceData(): Promise<void> {
 
 async function activateUserSession(profile: UserProfile): Promise<void> {
   await soilDb.users.put(profile);
+  const existingSettings = await soilDb.settings.get('default');
   const showHintsDefault = profile.experienceLevel !== 'pro';
+  const fallbackUnit = profile.experienceLevel === 'pro' ? 'ha' : 'sotka';
   await soilDb.settings.update('default', {
     activeUserId: profile.id,
     researcherName: profile.fullName,
     institutionName: profile.organization || 'Полевой участок',
     showHints: showHintsDefault,
+    defaultAreaUnit: existingSettings?.defaultAreaUnit ?? fallbackUnit,
   });
 }
 

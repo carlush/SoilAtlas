@@ -1,0 +1,944 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  ArrowUpRight,
+  Camera,
+  Check,
+  FolderKanban,
+  Layers,
+  Paperclip,
+  Send,
+  Settings,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { StatusBadge } from '@/components/brand/StatusBadge';
+import { soilDb } from '@/db/soilDb';
+import { askDigitalSoilScientist } from '@/services/agroChatAi';
+import { useRegisterBackLayer } from '@/services/backNavigation';
+import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
+import {
+  EXPERIENCE_LEVEL_META,
+  type AiReportRecord,
+  type AppSettings,
+  type ExperienceLevel,
+  type Plot,
+  type SoilSample,
+  type UserProfile,
+} from '@/types/soil';
+
+export interface AiChatDraft {
+  photoDataUrl?: string;
+  prompt?: string;
+  attachPlotIds?: string[];
+  attachSampleIds?: string[];
+}
+
+interface AiAssistantPageProps {
+  plots: Plot[];
+  activePlot: Plot | null;
+  settings: AppSettings | undefined;
+  activeUser: UserProfile;
+  experienceLevel: ExperienceLevel;
+  initialDraft?: AiChatDraft | null;
+  onClearDraft?: () => void;
+  onOpenSampleInJournal: (sample: SoilSample) => void;
+  onOpenSettings: () => void;
+}
+
+const ENGINE_LABELS: Record<AiReportRecord['engine'], string> = {
+  offline: 'Локальный алгоритм',
+  gemini: 'Gemini',
+  openrouter: 'OpenRouter',
+  custom: 'OpenAI / РФ',
+};
+
+async function resizeChatPhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 800;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(typeof reader.result === 'string' ? reader.result : '');
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () =>
+        resolve(typeof reader.result === 'string' ? reader.result : '');
+      img.src = typeof reader.result === 'string' ? reader.result : '';
+    };
+    reader.onerror = () => reject(new Error('Не удалось прочитать изображение.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function getDynamicQuickPrompts(
+  level: ExperienceLevel,
+  attachedPlotCount: number,
+  attachedSampleCount: number,
+): string[] {
+  if (attachedSampleCount >= 2) {
+    return level === 'pro'
+      ? [
+          'Сравни выбранные разрезы по pH(KCl), гумусу и смыву USLE',
+          'Дифференцированная система удобрения и мелиорации по точкам',
+          'Выдели наиболее эрозионно-опасный и кислый контур',
+        ]
+      : [
+          'Сравни выбранные пробы и подскажи, где земля лучше',
+          'Где нужна доломитовая мука или защита от смыва?',
+          'Какие культуры лучше посадить в каждой из этих точек?',
+        ];
+  }
+
+  if (attachedSampleCount === 1) {
+    return level === 'pro'
+      ? [
+          'Рассчитай норму туков (кг д.в./га) и CaCO₃ по этой пробе',
+          'Подбери оптимальный севооборот с учётом pH(KCl) и USLE',
+          'Оцени эрозионный риск и противоэрозионные меры',
+        ]
+      : [
+          'Что лучше посадить по этой пробе?',
+          'Сколько доломитки и удобрений внести на сотку и грядку 3×1 м?',
+          'Что исправить в этой точке в первую очередь?',
+        ];
+  }
+
+  if (attachedPlotCount >= 1) {
+    return [
+      'Составь сезонный план работ для участка (весна / лето / осень)',
+      'Что проверить на участке в первую очередь?',
+      'Как уменьшить смыв земли и удержать влагу на участке?',
+    ];
+  }
+
+  if (level === 'beginner') {
+    return [
+      'Как правильно взять пробу земли для проверки?',
+      'Как без приборов определить, кислая ли земля?',
+      'С чего начать уход за новым участком?',
+    ];
+  }
+
+  if (level === 'pro') {
+    return [
+      'Методика оценки бонитета и смыва USLE на склонах',
+      'Полевая диагностика карбонатов и гранулометрии по Качинскому',
+      'Балансовый расчёт NPK в действующем веществе под урожайность',
+    ];
+  }
+
+  return [
+    'Когда и как вносить доломитовую муку на грядки?',
+    'Как быстро поднять гумус компостом и сидератами?',
+    'Базовая норма удобрений на сотку и грядку 3×1 м',
+  ];
+}
+
+export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
+  plots,
+  activePlot,
+  settings,
+  activeUser,
+  experienceLevel,
+  initialDraft,
+  onClearDraft,
+  onOpenSampleInJournal,
+  onOpenSettings,
+}) => {
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const threadEndRef = useRef<HTMLDivElement>(null);
+
+  const [question, setQuestion] = useState('');
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
+  const [attachedPlotIds, setAttachedPlotIds] = useState<string[]>([]);
+  const [attachedSampleIds, setAttachedSampleIds] = useState<string[]>([]);
+  const [attachModalOpen, setAttachModalOpen] = useState(false);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useRegisterBackLayer(
+    attachModalOpen,
+    () => setAttachModalOpen(false),
+    'ai-attach-modal',
+  );
+
+  useEffect(() => {
+    if (!attachModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAttachModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [attachModalOpen]);
+
+  useEffect(() => {
+    if (!initialDraft) return;
+    if (initialDraft.prompt) {
+      setQuestion(initialDraft.prompt);
+    }
+    if (initialDraft.photoDataUrl) {
+      setPhotoDataUrl(initialDraft.photoDataUrl);
+    }
+    if (initialDraft.attachPlotIds) {
+      setAttachedPlotIds(initialDraft.attachPlotIds);
+    }
+    if (initialDraft.attachSampleIds) {
+      setAttachedSampleIds(initialDraft.attachSampleIds);
+    }
+    onClearDraft?.();
+  }, [initialDraft, onClearDraft]);
+
+  const plotIdsKey = plots.map((p) => p.id).join(',');
+
+  const allUserSamples = useLiveQuery(
+    async () => {
+      const rows = await soilDb.samples.orderBy('sampleNumber').toArray();
+      const plotSet = new Set(plots.map((p) => p.id));
+      return rows.filter(
+        (s) =>
+          (plotSet.size > 0 && plotSet.has(s.plotId)) ||
+          s.userId === activeUser.id,
+      );
+    },
+    [plotIdsKey, activeUser.id],
+    [] as SoilSample[],
+  );
+
+  const aiHistory = useLiveQuery(
+    async () => {
+      const rows = await soilDb.aiReports.orderBy('createdAt').toArray();
+      return rows.filter(
+        (r) => !r.userId || r.userId === activeUser.id,
+      );
+    },
+    [activeUser.id],
+    [] as AiReportRecord[],
+  );
+
+  const plotMap = useMemo(
+    () => new Map(plots.map((p) => [p.id, p])),
+    [plots],
+  );
+  const sampleMap = useMemo(
+    () => new Map(allUserSamples.map((s) => [s.id, s])),
+    [allUserSamples],
+  );
+
+  const attachedPlots = useMemo(
+    () =>
+      attachedPlotIds
+        .map((id) => plotMap.get(id))
+        .filter((p): p is Plot => Boolean(p)),
+    [attachedPlotIds, plotMap],
+  );
+
+  const attachedSamples = useMemo(
+    () =>
+      attachedSampleIds
+        .map((id) => sampleMap.get(id))
+        .filter((s): s is SoilSample => Boolean(s)),
+    [attachedSampleIds, sampleMap],
+  );
+
+  const quickPrompts = useMemo(
+    () =>
+      getDynamicQuickPrompts(
+        experienceLevel,
+        attachedPlots.length,
+        attachedSamples.length,
+      ),
+    [experienceLevel, attachedPlots.length, attachedSamples.length],
+  );
+
+  const groupedSamplesByPlot = useMemo(() => {
+    const groups: Array<{ plotId: string; plotName: string; items: SoilSample[] }> = [];
+    const grouped = new Map<string, SoilSample[]>();
+    allUserSamples.forEach((s) => {
+      const list = grouped.get(s.plotId) ?? [];
+      list.push(s);
+      grouped.set(s.plotId, list);
+    });
+    plots.forEach((p) => {
+      const items = grouped.get(p.id) ?? [];
+      if (items.length > 0) {
+        groups.push({ plotId: p.id, plotName: p.name, items });
+        grouped.delete(p.id);
+      }
+    });
+    grouped.forEach((items, pid) => {
+      groups.push({ plotId: pid, plotName: 'Другие пробы', items });
+    });
+    return groups;
+  }, [allUserSamples, plots]);
+
+  const handleTogglePlotAttachment = (plotId: string) => {
+    setAttachedPlotIds((prev) =>
+      prev.includes(plotId) ? prev.filter((id) => id !== plotId) : [...prev, plotId],
+    );
+  };
+
+  const handleToggleSampleAttachment = (sampleId: string) => {
+    setAttachedSampleIds((prev) =>
+      prev.includes(sampleId)
+        ? prev.filter((id) => id !== sampleId)
+        : [...prev, sampleId],
+    );
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const resized = await resizeChatPhoto(file);
+      if (resized) {
+        setPhotoDataUrl(resized);
+      }
+    } catch {
+      setNotice('Не удалось обработать фотографию.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleSend = async (overridePrompt?: string) => {
+    const rawPrompt = (overridePrompt ?? question).trim();
+    const attachedPhoto = photoDataUrl;
+    const effectivePrompt =
+      rawPrompt ||
+      (attachedPhoto
+        ? 'Проанализируй прикреплённое фото почвы и дай агрономические рекомендации.'
+        : '');
+    if (!effectivePrompt || loading) return;
+
+    const summaryLabels: string[] = [
+      ...attachedPlots.map((p) => `Участок: ${p.name}`),
+      ...attachedSamples.map(
+        (s) =>
+          `Проба №${String(s.sampleNumber).padStart(2, '0')} (pH ${s.ph.toFixed(1)}, гумус ${s.humusPct.toFixed(1)}%)`,
+      ),
+    ];
+
+    setLoading(true);
+    setNotice(null);
+    try {
+      const primaryPlot = attachedPlots[0] ?? null;
+      const primarySample = attachedSamples[0] ?? null;
+      const reply = await askDigitalSoilScientist(
+        effectivePrompt,
+        primaryPlot,
+        primarySample,
+        settings,
+        experienceLevel,
+        attachedPhoto,
+        {
+          plots: attachedPlots,
+          samples: attachedSamples,
+        },
+      );
+
+      await soilDb.aiReports.put({
+        id: `ai-${Date.now()}`,
+        plotId: primaryPlot?.id ?? primarySample?.plotId ?? activePlot?.id ?? 'general',
+        userId: activeUser.id,
+        sampleId: primarySample?.id,
+        attachedPlotIds: attachedPlots.map((p) => p.id),
+        attachedSampleIds: attachedSamples.map((s) => s.id),
+        attachedSummaryLabels: summaryLabels,
+        engine: reply.engine,
+        experienceLevel,
+        prompt: effectivePrompt,
+        response: reply.text,
+        photoDataUrl: attachedPhoto,
+        createdAt: new Date().toISOString(),
+      });
+
+      if (!overridePrompt) setQuestion('');
+      setPhotoDataUrl(undefined);
+      triggerBackgroundSupabaseSync();
+      window.setTimeout(() => {
+        threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      }, 60);
+    } catch {
+      setNotice('Не удалось получить ответ ИИ-помощника.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleClearHistory = async () => {
+    const toDelete = aiHistory.map((item) => item.id);
+    if (toDelete.length > 0) {
+      await soilDb.aiReports.bulkDelete(toDelete);
+    }
+    setClearConfirmOpen(false);
+    setNotice('История диалога с ИИ очищена.');
+  };
+
+  const providerBadgeLabel =
+    settings?.aiProvider && settings.aiProvider !== 'offline' && settings.aiApiKey
+      ? `${settings.aiProvider.toUpperCase()} (${settings.aiModel || 'cloud'})`
+      : 'Автономный алгоритм';
+
+  return (
+    <div className="space-y-4">
+      {/* Header Surface */}
+      <section className="atlas-surface p-4 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="specimen-line">ЦИФРОВОЙ ПОЧВОВЕД</div>
+            <h1 className="mt-1 text-xl font-bold text-ink-primary sm:text-2xl">
+              ИИ-помощник и сравнение проб
+            </h1>
+            <p className="mt-0.5 text-xs text-ink-secondary">
+              Прикрепляйте участки, несколько разрезов или фото · стиль: «
+              {EXPERIENCE_LEVEL_META[experienceLevel].label}»
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge
+              label={providerBadgeLabel}
+              tone={
+                settings?.aiProvider !== 'offline' && settings?.aiApiKey
+                  ? 'ok'
+                  : 'neutral'
+              }
+            />
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3 text-xs font-medium text-ink-primary hover:border-pine/60"
+            >
+              <Settings size={13} strokeWidth={1.75} className="text-pine" />
+              <span>Настроить ИИ</span>
+            </button>
+
+            {aiHistory.length > 0 && !clearConfirmOpen && (
+              <button
+                type="button"
+                onClick={() => setClearConfirmOpen(true)}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3 text-xs font-medium text-ink-secondary hover:border-terracotta hover:text-terracotta"
+              >
+                <Trash2 size={13} strokeWidth={1.75} />
+                <span>Очистить историю</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {clearConfirmOpen && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-instrument border border-terracotta/50 bg-recessed px-3.5 py-2.5 text-xs">
+            <span className="font-medium text-ink-primary">
+              Удалить все сохранённые сообщения ({aiHistory.length}) без возможности восстановления?
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setClearConfirmOpen(false)}
+                className="min-h-[34px] rounded-instrument border border-hairline bg-card px-3 font-medium text-ink-secondary"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={handleClearHistory}
+                className="min-h-[34px] rounded-instrument bg-terracotta px-3 font-semibold text-white"
+              >
+                Подтвердить очистку
+              </button>
+            </div>
+          </div>
+        )}
+
+        {notice && (
+          <div className="mt-3 rounded-instrument border border-hairline bg-recessed px-3 py-2 font-mono text-xs text-ink-primary">
+            {notice}
+          </div>
+        )}
+      </section>
+
+      {/* Main Chat Container */}
+      <section className="atlas-surface flex flex-col p-4 sm:p-5">
+        {/* Conversation History or Empty Welcome */}
+        <div className="max-h-[54dvh] min-h-[240px] space-y-4 overflow-y-auto pr-1">
+          {aiHistory.length === 0 ? (
+            <div className="atlas-recessed space-y-3 p-4 sm:p-5">
+              <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
+                <Sparkles size={16} strokeWidth={1.8} className="shrink-0 text-pine" />
+                <span>Чем поможет цифровой почвовед?</span>
+              </div>
+              <p className="text-xs leading-relaxed text-ink-secondary">
+                Выберите участок, отметьте 1 или несколько проб кнопкой «+ Прикрепить» или
+                загрузите фото почвы. Даже без интернета алгоритм сравнит кислотность,
+                гумус, риск эрозии USLE и посчитает дозы доломитки и NPK на сотку и грядку 3×1 м.
+              </p>
+
+              {activePlot && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!attachedPlotIds.includes(activePlot.id)) {
+                        setAttachedPlotIds((prev) => [...prev, activePlot.id]);
+                      }
+                    }}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-instrument border border-pine bg-card px-3 py-1.5 text-left text-xs font-medium text-pine hover:bg-pine hover:text-ink-onPine"
+                  >
+                    <FolderKanban size={14} strokeWidth={1.8} className="shrink-0" />
+                    <span>Прикрепить участок «{activePlot.name}»</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            aiHistory.map((item) => {
+              const linkedSampleIds =
+                item.attachedSampleIds && item.attachedSampleIds.length > 0
+                  ? item.attachedSampleIds
+                  : item.sampleId
+                    ? [item.sampleId]
+                    : [];
+              const linkedSamples = linkedSampleIds
+                .map((id) => sampleMap.get(id))
+                .filter((s): s is SoilSample => Boolean(s));
+
+              const linkedPlotIds = item.attachedPlotIds ?? [];
+              const linkedPlots = linkedPlotIds
+                .map((id) => plotMap.get(id))
+                .filter((p): p is Plot => Boolean(p));
+
+              return (
+                <article
+                  key={item.id}
+                  className="space-y-2.5 border-b border-hairline pb-4 last:border-b-0 last:pb-0"
+                >
+                  {/* User Bubble */}
+                  <div className="ml-auto max-w-[92%] rounded-sheet border border-pine/30 bg-recessed p-3.5 sm:max-w-[82%]">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-ink-muted">
+                      <span>ВЫ</span>
+                      <span>
+                        {new Date(item.createdAt).toLocaleString('ru-RU', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    </div>
+
+                    {(linkedPlots.length > 0 || linkedSamples.length > 0) && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {linkedPlots.map((p) => (
+                          <span
+                            key={`p-${p.id}`}
+                            className="inline-flex items-center gap-1 rounded-[4px] border border-hairline bg-card px-2 py-0.5 font-mono text-[10px] text-ink-secondary"
+                          >
+                            <FolderKanban size={10} />
+                            <span>{p.name}</span>
+                          </span>
+                        ))}
+                        {linkedSamples.map((s) => (
+                          <button
+                            key={`s-${s.id}`}
+                            type="button"
+                            onClick={() => onOpenSampleInJournal(s)}
+                            className="inline-flex items-center gap-1 rounded-[4px] border border-pine/45 bg-card px-2 py-0.5 font-mono text-[10px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+                            title="Открыть пробу в журнале"
+                          >
+                            <Layers size={10} />
+                            <span>
+                              Проба №{String(s.sampleNumber).padStart(2, '0')} · pH{' '}
+                              {s.ph.toFixed(1)}
+                            </span>
+                            <ArrowUpRight size={10} />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {item.photoDataUrl && (
+                      <img
+                        src={item.photoDataUrl}
+                        alt="Прикреплённое фото почвы"
+                        className="mt-2 h-24 w-32 rounded-instrument border border-hairline object-cover"
+                      />
+                    )}
+
+                    <p className="mt-2 text-xs font-semibold text-ink-primary sm:text-sm">
+                      {item.prompt}
+                    </p>
+                  </div>
+
+                  {/* Assistant Bubble */}
+                  <div className="mr-auto max-w-[96%] rounded-sheet border border-hairline bg-card p-3.5 sm:max-w-[88%]">
+                    <div className="flex items-center justify-between gap-2 border-b border-hairline pb-2">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-pine">
+                        ЦИФРОВОЙ ПОЧВОВЕД · {ENGINE_LABELS[item.engine]}
+                      </span>
+                      <span className="font-mono text-[10px] text-ink-muted">
+                        {EXPERIENCE_LEVEL_META[item.experienceLevel ?? experienceLevel].label}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 whitespace-pre-line text-xs leading-relaxed text-ink-primary sm:text-[13px]">
+                      {item.response}
+                    </div>
+                  </div>
+                </article>
+              );
+            })
+          )}
+          <div ref={threadEndRef} />
+        </div>
+
+        {/* Attached Context Chips Bar */}
+        {(attachedPlots.length > 0 ||
+          attachedSamples.length > 0 ||
+          photoDataUrl) && (
+          <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-3">
+            <span className="font-mono text-[10px] uppercase text-ink-muted">
+              КОНТЕКСТ:
+            </span>
+            {attachedPlots.map((p) => (
+              <span
+                key={`chip-p-${p.id}`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-recessed px-2.5 py-1 text-[11px] font-medium text-ink-primary"
+              >
+                <FolderKanban size={11} className="text-pine" />
+                <span>{p.name}</span>
+                <button
+                  type="button"
+                  onClick={() => handleTogglePlotAttachment(p.id)}
+                  aria-label={`Убрать участок ${p.name}`}
+                  className="text-ink-muted hover:text-terracotta"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+            {attachedSamples.map((s) => (
+              <span
+                key={`chip-s-${s.id}`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-pine/45 bg-recessed px-2.5 py-1 font-mono text-[11px] font-medium text-ink-primary"
+              >
+                <Layers size={11} className="text-pine" />
+                <span>№{String(s.sampleNumber).padStart(2, '0')}</span>
+                <button
+                  type="button"
+                  onClick={() => handleToggleSampleAttachment(s.id)}
+                  aria-label={`Убрать пробу №${s.sampleNumber}`}
+                  className="text-ink-muted hover:text-terracotta"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+            {photoDataUrl && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-pine/45 bg-recessed px-2 py-0.5 text-[11px] text-ink-primary">
+                <img
+                  src={photoDataUrl}
+                  alt="Миниатюра фото"
+                  className="h-5 w-5 rounded-full object-cover"
+                />
+                <span>Фото почвы</span>
+                <button
+                  type="button"
+                  onClick={() => setPhotoDataUrl(undefined)}
+                  aria-label="Удалить прикреплённое фото"
+                  className="text-ink-muted hover:text-terracotta"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Dynamic Quick Prompt Chips */}
+        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-hairline pt-3">
+          {quickPrompts.map((chip) => (
+            <button
+              key={chip}
+              type="button"
+              onClick={() => handleSend(chip)}
+              disabled={loading}
+              className="min-h-[34px] rounded-full border border-hairline bg-recessed px-3 py-1 text-left text-[11px] text-ink-secondary transition-colors hover:border-pine hover:text-ink-primary disabled:opacity-50"
+            >
+              {chip}
+            </button>
+          ))}
+        </div>
+
+        {/* Composer Form */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSend();
+          }}
+          className="mt-3 flex flex-wrap items-center gap-2 border-t border-hairline pt-3"
+        >
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handlePhotoUpload}
+          />
+          <button
+            type="button"
+            onClick={() => setAttachModalOpen(true)}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3 text-xs font-semibold text-ink-primary hover:border-pine"
+          >
+            <Paperclip size={14} strokeWidth={1.8} className="text-pine" />
+            <span>+ Прикрепить</span>
+            {(attachedPlots.length > 0 ||
+              attachedSamples.length > 0 ||
+              Boolean(photoDataUrl)) && (
+              <span className="rounded-full bg-pine px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink-onPine">
+                {attachedPlots.length +
+                  attachedSamples.length +
+                  (photoDataUrl ? 1 : 0)}
+              </span>
+            )}
+          </button>
+
+          <input
+            type="text"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder="Задайте вопрос по участку, сравнению проб или удобрениям..."
+            className="min-h-[44px] min-w-[180px] flex-1 rounded-instrument border border-hairline bg-recessed px-3 text-xs text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none sm:text-sm"
+          />
+
+          <button
+            type="submit"
+            disabled={loading || (!question.trim() && !photoDataUrl)}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine disabled:opacity-40"
+          >
+            <Send size={14} strokeWidth={2} />
+            <span>{loading ? 'Думаю...' : 'Отправить'}</span>
+          </button>
+        </form>
+      </section>
+
+      {/* Attachment Selector Modal */}
+      {attachModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[75] flex items-end justify-center bg-black/60 p-3 sm:items-center sm:p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setAttachModalOpen(false);
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ai-attach-title"
+          >
+            <div className="flex max-h-[86dvh] w-full max-w-lg flex-col overflow-hidden rounded-sheet border border-hairline bg-card">
+              <div className="flex items-start justify-between border-b border-hairline px-5 py-4">
+                <div>
+                  <div className="specimen-line">КОНТЕКСТ ДЛЯ ИИ-АНАЛИЗА</div>
+                  <h2
+                    id="ai-attach-title"
+                    className="mt-1 text-lg font-bold text-ink-primary"
+                  >
+                    Прикрепить данные к вопросу
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAttachModalOpen(false)}
+                  aria-label="Закрыть окно выбора"
+                  className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-instrument border border-hairline bg-recessed text-ink-secondary"
+                >
+                  <X size={16} strokeWidth={1.75} />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-5 overflow-y-auto p-5">
+                {/* Photo Attachment */}
+                <div>
+                  <div className="mb-2 font-mono text-[10px] uppercase text-ink-muted">
+                    ФОТОГРАФИЯ ПОЧВЫ (ДО 800 PX)
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => photoInputRef.current?.click()}
+                      className="inline-flex min-h-[40px] items-center gap-2 rounded-instrument border border-hairline bg-recessed px-3.5 text-xs font-medium text-ink-primary hover:border-pine"
+                    >
+                      <Camera size={14} className="text-pine" />
+                      <span>
+                        {photoDataUrl ? 'Заменить фото' : 'Выбрать фото с устройства'}
+                      </span>
+                    </button>
+                    {photoDataUrl && (
+                      <div className="flex items-center gap-2">
+                        <img
+                          src={photoDataUrl}
+                          alt="Предпросмотр фото"
+                          className="h-10 w-12 rounded-[4px] border border-hairline object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setPhotoDataUrl(undefined)}
+                          className="text-xs text-terracotta underline"
+                        >
+                          Убрать
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Plots Checklist */}
+                <div>
+                  <div className="mb-2 font-mono text-[10px] uppercase text-ink-muted">
+                    УЧАСТКИ ({plots.length})
+                  </div>
+                  {plots.length === 0 ? (
+                    <div className="atlas-recessed p-3 text-xs text-ink-muted">
+                      Пока нет созданных участков.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {plots.map((p) => {
+                        const checked = attachedPlotIds.includes(p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => handleTogglePlotAttachment(p.id)}
+                            className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-instrument border px-3 py-2 text-left text-xs ${
+                              checked
+                                ? 'border-pine bg-recessed text-ink-primary'
+                                : 'border-hairline bg-card text-ink-secondary hover:text-ink-primary'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate font-semibold">{p.name}</div>
+                              <div className="truncate font-mono text-[10px] text-ink-muted">
+                                {p.locationLabel} · {p.areaHa.toFixed(1)} га
+                              </div>
+                            </div>
+                            <span
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border ${
+                                checked
+                                  ? 'border-pine bg-pine text-ink-onPine'
+                                  : 'border-hairline bg-recessed'
+                              }`}
+                            >
+                              {checked && <Check size={12} strokeWidth={2.5} />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Samples Checklist Grouped by Plot */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] uppercase text-ink-muted">
+                      ПРОБЫ И РАЗРЕЗЫ ({allUserSamples.length})
+                    </span>
+                    {attachedSampleIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAttachedSampleIds([])}
+                        className="font-mono text-[10px] text-terracotta underline"
+                      >
+                        Сбросить ({attachedSampleIds.length})
+                      </button>
+                    )}
+                  </div>
+                  {groupedSamplesByPlot.length === 0 ? (
+                    <div className="atlas-recessed p-3 text-xs text-ink-muted">
+                      Добавьте хотя бы 1 пробу, чтобы прикрепить её к вопросу или
+                      сравнить с другими точками.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {groupedSamplesByPlot.map((group) => (
+                        <div key={group.plotId} className="space-y-1.5">
+                          <div className="font-mono text-[10px] font-semibold text-ink-muted">
+                            {group.plotName}
+                          </div>
+                          {group.items.map((s) => {
+                            const checked = attachedSampleIds.includes(s.id);
+                            return (
+                              <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => handleToggleSampleAttachment(s.id)}
+                                className={`flex min-h-[42px] w-full items-center justify-between gap-2 rounded-instrument border px-3 py-2 text-left text-xs ${
+                                  checked
+                                    ? 'border-pine bg-recessed text-ink-primary'
+                                    : 'border-hairline bg-card text-ink-secondary hover:text-ink-primary'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="truncate font-semibold">
+                                    Проба №{String(s.sampleNumber).padStart(2, '0')} ·{' '}
+                                    {s.diagnosis.soilType}
+                                  </div>
+                                  <div className="truncate font-mono text-[10px] text-ink-muted">
+                                    pH {s.ph.toFixed(1)} · гумус {s.humusPct.toFixed(1)}% · бонитет{' '}
+                                    {s.diagnosis.bonitetScore}/100
+                                  </div>
+                                </div>
+                                <span
+                                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border ${
+                                    checked
+                                      ? 'border-pine bg-pine text-ink-onPine'
+                                      : 'border-hairline bg-recessed'
+                                  }`}
+                                >
+                                  {checked && <Check size={12} strokeWidth={2.5} />}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-hairline px-5 py-3">
+                <button
+                  type="button"
+                  onClick={() => setAttachModalOpen(false)}
+                  className="min-h-[40px] rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
+                >
+                  Готово (выбрано{' '}
+                  {attachedPlots.length +
+                    attachedSamples.length +
+                    (photoDataUrl ? 1 : 0)}
+                  )
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+};

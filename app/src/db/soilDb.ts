@@ -31,6 +31,27 @@ export class SoilAtlasDatabase extends Dexie {
       settings: 'id',
       users: 'id, &email, mode, createdAt',
     });
+
+    this.version(3)
+      .stores({
+        plots: 'id, userId, name, regionKey, updatedAt',
+        samples: 'id, plotId, userId, sampleNumber, collectedAt, updatedAt, syncStatus',
+        aiReports: 'id, plotId, userId, sampleId, createdAt',
+        settings: 'id',
+        users: 'id, &email, mode, createdAt',
+      })
+      .upgrade(async (tx) => {
+        const settingsTable = tx.table<AppSettings, string>('settings');
+        const current = await settingsTable.get('default');
+        if (current) {
+          await settingsTable.update('default', {
+            navLayout: current.navLayout ?? 'auto',
+            compactMode: current.compactMode ?? false,
+            defaultAreaUnit: current.defaultAreaUnit ?? 'sotka',
+            showMascotButton: current.showMascotButton ?? true,
+          });
+        }
+      });
   }
 }
 

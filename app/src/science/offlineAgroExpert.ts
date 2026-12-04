@@ -1,5 +1,10 @@
-import { calculateLimingPlan } from './fertilizerCalculator';
+import {
+  CROP_SPECS,
+  calculateFertilizerPlan,
+  calculateLimingPlan,
+} from './fertilizerCalculator';
 import { KACHINSKY_BY_ID } from './kachinskyTable';
+import { resolvePlotRFactor } from './usleCalculator';
 import {
   GRANULOMETRY_LABELS,
   MOISTURE_LABELS,
@@ -329,44 +334,212 @@ export function generateOfflinePlotSummary(
   };
 }
 
-export function answerOfflineAgroQuestion(
-  question: string,
-  sample: SoilSample | null,
-  level: ExperienceLevel = 'hobbyist',
-  attachedPhotoScan?: VisionSoilAnalysis | null,
+export interface OfflineAgroContext {
+  plots?: Plot[];
+  samples?: SoilSample[];
+  attachedPhotoScan?: VisionSoilAnalysis | null;
+}
+
+function isOfflineAgroContext(
+  value: VisionSoilAnalysis | OfflineAgroContext | null | undefined,
+): value is OfflineAgroContext {
+  if (!value) return false;
+  return 'plots' in value || 'samples' in value || 'attachedPhotoScan' in value;
+}
+
+function compareSamplesOffline(
+  samples: SoilSample[],
+  plots: Plot[],
+  level: ExperienceLevel,
 ): string {
-  const q = question.toLowerCase();
+  const plotMap = new Map(plots.map((p) => [p.id, p]));
+  const sortedByBonitet = [...samples].sort(
+    (a, b) => b.diagnosis.bonitetScore - a.diagnosis.bonitetScore,
+  );
+  const best = sortedByBonitet[0];
+  const worst = sortedByBonitet[sortedByBonitet.length - 1];
+  const mostAcid = [...samples].sort((a, b) => a.ph - b.ph)[0];
+  const maxErosion = [...samples].sort(
+    (a, b) => b.usle.soilLossTPerHaYr - a.usle.soilLossTPerHaYr,
+  )[0];
 
-  if (attachedPhotoScan) {
-    const breakdown = generateScannerBreakdown(attachedPhotoScan, level);
-    return `${breakdown.conclusion}\n\nРекомендуемые шаги:\n- ${breakdown.nextSteps.join('\n- ')}`;
+  const rows = samples.map((s) => {
+    const pName = plotMap.get(s.plotId)?.name;
+    const prefix = pName ? `${pName} · ` : '';
+    const num = String(s.sampleNumber).padStart(2, '0');
+    if (level === 'pro') {
+      return `- ${prefix}Проба №${num}: ${s.diagnosis.soilType}, pH(KCl)=${s.ph.toFixed(1)}, гумус=${s.humusPct.toFixed(1)}%, A₁=${s.a1ThicknessCm} см, бонитет ${s.diagnosis.bonitetScore}/100, смыв ${s.usle.soilLossTPerHaYr.toFixed(2)} т/га·год.`;
+    }
+    return `- ${prefix}Проба №${num} (${s.title}): pH ${s.ph.toFixed(1)}, перегной ${s.humusPct.toFixed(1)}%, плодородие ${s.diagnosis.bonitetScore}/100, риск смыва ${s.usle.soilLossTPerHaYr.toFixed(1)} т/га.`;
+  });
+
+  const actions: string[] = [];
+  if (mostAcid.ph < 5.6) {
+    const liming = calculateLimingPlan(mostAcid.ph, mostAcid.granulometry);
+    const bedGrams = Math.round(liming.dolomiteKgPerSotka * 10 * 3);
+    actions.push(
+      level === 'pro'
+        ? `Точка №${String(mostAcid.sampleNumber).padStart(2, '0')} имеет наименьший pH (${mostAcid.ph.toFixed(1)}): показана мелиорация CaCO₃ (${liming.dolomiteTPerHa} т/га доломитовой муки / ${liming.dolomiteKgPerSotka} кг/сотку).`
+        : `Самая кислая точка — №${String(mostAcid.sampleNumber).padStart(2, '0')} (pH ${mostAcid.ph.toFixed(1)}): осенью внесите ${liming.dolomiteKgPerSotka} кг доломитовой муки на сотку (примерно ${bedGrams} г на грядку 3×1 м).`,
+    );
+  } else {
+    actions.push('Кислотность во всех сравниваемых пробах в норме (pH ≥ 5.6) — раскисление не нужно.');
   }
 
-  if (!sample) {
-    return 'Выберите пробу в журнале или прикрепите фотографию почвы в чат — я сразу разберу её состав и подскажу дальнейшие действия.';
+  if (maxErosion.usle.soilLossTPerHaYr >= 5) {
+    actions.push(
+      `Наибольший смыв в пробе №${String(maxErosion.sampleNumber).padStart(2, '0')} (${maxErosion.usle.soilLossTPerHaYr.toFixed(1)} т/га·год при уклоне ${maxErosion.usle.slopeDeg}°): обязательны залужение, мульча или контурные борозды.`,
+    );
   }
 
+  actions.push(
+    `Лидер по плодородию — проба №${String(best.sampleNumber).padStart(2, '0')} (бонитет ${best.diagnosis.bonitetScore}/100); больше внимания требует точка №${String(worst.sampleNumber).padStart(2, '0')} (${worst.diagnosis.bonitetScore}/100).`,
+  );
+
+  return [
+    `Сравнительный разбор ${samples.length} проб:`,
+    rows.join('\n'),
+    '',
+    'Выводы и приоритеты:',
+    `- ${actions.join('\n- ')}`,
+  ].join('\n');
+}
+
+function buildSingleSampleAdvice(
+  sample: SoilSample,
+  level: ExperienceLevel,
+  q: string,
+): string {
   const report = generateOfflineSampleReport(sample, level);
+  const liming = calculateLimingPlan(sample.ph, sample.granulometry);
+  const vegPlan = calculateFertilizerPlan({
+    cropKey: 'vegetables',
+    targetYieldTPerHa: 32,
+    areaHa: 0.01,
+    humusPct: sample.humusPct,
+    ph: sample.ph,
+    granulometry: sample.granulometry,
+  });
+
+  const dolomiteBedGrams = Math.round(liming.dolomiteKgPerSotka * 10 * 3);
+  const nitroPerSotkaKg = vegPlan.perSotkaKg.nitroammophoskaKgPerHa;
+  const nitroBedGrams = Math.round(nitroPerSotkaKg * 10 * 3);
+
+  const suitedCrops = CROP_SPECS.filter(
+    (c) => sample.ph >= c.optimalPh[0] - 0.1 && sample.ph <= c.optimalPh[1] + 0.25,
+  ).map((c) => c.label);
 
   if (q.includes('кисл') || q.includes('ph') || q.includes('извест') || q.includes('доломит')) {
-    const liming = calculateLimingPlan(sample.ph, sample.granulometry);
     if (!liming.needsLiming) {
       return level === 'pro'
         ? `Проба №${sample.sampleNumber}: pH(KCl)=${sample.ph.toFixed(1)} ≥ 5.6 — известкование не требуется. Избегайте избытка физиологически кислых аммонийных удобрений.`
         : `В пробе №${sample.sampleNumber} кислотность pH ${sample.ph.toFixed(1)} — это норма! Доломитовую муку или известь добавлять не нужно.`;
     }
-    return level === 'hobbyist'
-      ? `В пробе №${sample.sampleNumber} почва кислая (pH ${sample.ph.toFixed(1)}). Чтобы её раскислить, внесите осенью ${liming.dolomiteKgPerSotka} кг доломитовой муки на сотку (${Math.round(liming.dolomiteKgPerSotka * 10)} г/м²) и заделайте на глубину штыка лопаты.`
+    return level === 'hobbyist' || level === 'beginner'
+      ? `В пробе №${sample.sampleNumber} почва кислая (pH ${sample.ph.toFixed(1)}). Чтобы её раскислить, внесите осенью ${liming.dolomiteKgPerSotka} кг доломитовой муки на сотку (~${Math.round(liming.dolomiteKgPerSotka * 10)} г/м² или ~${dolomiteBedGrams} г на грядку 3×1 м) и заделайте на глубину штыка лопаты.`
       : `Для пробы №${sample.sampleNumber} (pH ${sample.ph.toFixed(1)}, ${GRANULOMETRY_LABELS[sample.granulometry]}) расчётная норма CaCO₃ составляет ${liming.caco3TPerHa} т/га (${liming.dolomiteTPerHa} т/га доломитовой муки или ${liming.dolomiteKgPerSotka} кг/сотку).`;
+  }
+
+  if (q.includes('удобр') || q.includes('npk') || q.includes('норм') || q.includes('гряд') || q.includes('сколько')) {
+    const lines = [
+      `Расчёт питания по пробе №${String(sample.sampleNumber).padStart(2, '0')} (гумус ${sample.humusPct.toFixed(1)}%, pH ${sample.ph.toFixed(1)}):`,
+      liming.needsLiming
+        ? `- Раскисление: ${liming.dolomiteKgPerSotka} кг доломитовой муки на сотку (~${dolomiteBedGrams} г на грядку 3×1 м).`
+        : '- Известкование: не требуется (кислотность в норме).',
+      `- Базовое весеннее удобрение (нитроаммофоска 16-16-16 под овощи): ${nitroPerSotkaKg} кг на сотку (~${nitroBedGrams} г на грядку 3×1 м).`,
+      level === 'pro'
+        ? `- В действующем веществе на гектар: N=${vegPlan.activeIngredientKgPerHa.n} кг, P₂O₅=${vegPlan.activeIngredientKgPerHa.p2o5} кг, K₂O=${vegPlan.activeIngredientKgPerHa.k2o} кг.`
+        : `- Органика: добавьте ${sample.humusPct < 4 ? '4–5 кг' : '2–3 кг'} перепревшего компоста на 1 м² перед перекопкой.`,
+    ];
+    return lines.join('\n');
   }
 
   if (q.includes('смыв') || q.includes('эроз') || q.includes('склон')) {
     return `По пробе №${sample.sampleNumber} (уклон ${sample.usle.slopeDeg}°) расчётный смыв составляет ${sample.usle.soilLossTPerHaYr.toFixed(2)} т/га·год. ${report.agrotechnicBullets[0]}`;
   }
 
-  if (q.includes('севооборот') || q.includes('культур') || q.includes('посадить') || q.includes('сидерат')) {
-    return `${report.rotationSuggestion}`;
+  if (q.includes('севооборот') || q.includes('культур') || q.includes('посад') || q.includes('сидерат')) {
+    const cropsLine =
+      suitedCrops.length > 0
+        ? `Без коррекции pH сейчас лучше всего подойдут: ${suitedCrops.join(', ')}.`
+        : 'Для требовательных овощей (капуста, свёкла, томат) сначала проведите осеннее известкование.';
+    return `${cropsLine}\n\n${report.rotationSuggestion}`;
   }
 
-  return `${report.headline}.\n\nРиски:\n- ${report.riskBullets.join('\n- ')}\n\nЧто делать:\n- ${report.agrotechnicBullets.join('\n- ')}`;
+  return [
+    report.headline,
+    '',
+    'Риски:',
+    `- ${report.riskBullets.join('\n- ')}`,
+    '',
+    suitedCrops.length > 0
+      ? `Подходящие культуры по текущему pH (${sample.ph.toFixed(1)}): ${suitedCrops.join(', ')}.`
+      : 'Для большинства овощей рекомендуется предварительное известкование.',
+    '',
+    `Ориентир по дозам: нитроаммофоска ~${nitroPerSotkaKg} кг/сотку (~${nitroBedGrams} г на грядку 3×1 м)${
+      liming.needsLiming ? `; доломитовая мука ${liming.dolomiteKgPerSotka} кг/сотку (~${dolomiteBedGrams} г на грядку 3×1 м)` : ''
+    }.`,
+    '',
+    'Рекомендации:',
+    `- ${report.agrotechnicBullets.join('\n- ')}`,
+  ].join('\n');
+}
+
+export function answerOfflineAgroQuestion(
+  question: string,
+  sample: SoilSample | null,
+  level: ExperienceLevel = 'hobbyist',
+  attachedPhotoScanOrContext?: VisionSoilAnalysis | OfflineAgroContext | null,
+): string {
+  const q = question.toLowerCase();
+  const ctx = isOfflineAgroContext(attachedPhotoScanOrContext)
+    ? attachedPhotoScanOrContext
+    : { attachedPhotoScan: attachedPhotoScanOrContext ?? null };
+
+  const plots = ctx.plots ?? [];
+  const contextSamples =
+    ctx.samples && ctx.samples.length > 0
+      ? ctx.samples
+      : sample
+        ? [sample]
+        : [];
+  const attachedPhotoScan = ctx.attachedPhotoScan ?? null;
+
+  const sections: string[] = [];
+
+  if (attachedPhotoScan) {
+    const breakdown = generateScannerBreakdown(attachedPhotoScan, level);
+    sections.push(
+      `${breakdown.conclusion}\n\nРекомендуемые шаги по фото:\n- ${breakdown.nextSteps.join('\n- ')}`,
+    );
+  }
+
+  if (contextSamples.length >= 2) {
+    sections.push(compareSamplesOffline(contextSamples, plots, level));
+  } else if (contextSamples.length === 1) {
+    sections.push(buildSingleSampleAdvice(contextSamples[0], level, q));
+  } else if (plots.length > 0) {
+    const primaryPlot = plots[0];
+    const rFactor = resolvePlotRFactor(primaryPlot.regionKey);
+    sections.push(
+      [
+        `План работ по участку «${primaryPlot.name}» (${primaryPlot.areaHa.toFixed(1)} га, индекс ливней R=${rFactor}):`,
+        '- Весна: замерьте кислотность в 2–3 точках, при уплотнении прорыхлите почву, внесите компост под перекопку.',
+        '- Лето: мульчируйте междурядья на участках с уклоном, при необходимости заложите пробу для контроля гумуса и влажности.',
+        '- Осень: посейте сидераты (горчица, озимая рожь) вместо голой земли на зиму; при низком pH внесите доломитовую муку.',
+        '',
+        'Совет: прикрепите хотя бы 1 пробу кнопкой «+ Прикрепить», чтобы получить точные граммы удобрений на сотку и грядку.',
+      ].join('\n'),
+    );
+  } else if (!attachedPhotoScan) {
+    if (q.includes('кисл') || q.includes('ph') || q.includes('доломит')) {
+      return 'Без лаборатории оценить кислотность помогают 9% уксус (вскипание = щелочная/карбонатная почва), лакмусовая полоска и растения-индикаторы (хвощ и щавель любят кислую среду, крапива — плодородную нейтральную). Для точного расчёта доломитовой муки прикрепите пробу к сообщению.';
+    }
+    if (q.includes('смыв') || q.includes('склон') || q.includes('уклон')) {
+      return 'На склонах круче 4° верхний гумусовый горизонт быстро смывается талыми и ливневыми водами. Поперечное направление грядок, полосы многолетних трав и осенние сидераты резко снижают потери почвы.';
+    }
+    return 'Прикрепите участок, несколько проб для сравнения или фото почвы через кнопку «+ Прикрепить» — я сделаю сравнительный разбор, подберу культуры и рассчитаю нормы удобрений на сотку и грядку.';
+  }
+
+  return sections.join('\n\n---\n\n');
 }

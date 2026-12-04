@@ -1,3 +1,4 @@
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import {
   APP_VERSION,
   GITHUB_LATEST_RELEASE_API,
@@ -45,17 +46,18 @@ export function compareSemver(remoteVersion: string, localVersion: string): numb
   return 0;
 }
 
-/**
- * Checks GitHub Releases API for a newer Android APK when running natively online.
- * Silently returns null if offline or unreachable so field usage is never blocked.
- */
-export async function checkForAndroidAppUpdate(): Promise<AppUpdateInfo | null> {
-  if (!isNativePlatform() || !navigator.onLine) {
-    return null;
+export type ManualUpdateCheckResult =
+  | { status: 'up-to-date'; currentVersion: string; latestVersion: string }
+  | { status: 'update-available'; info: AppUpdateInfo }
+  | { status: 'error'; message: string };
+
+async function queryLatestRelease(timeoutMs = 5000): Promise<ManualUpdateCheckResult> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { status: 'error', message: 'Нет подключения к интернету.' };
   }
 
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 4500);
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const res = await fetch(GITHUB_LATEST_RELEASE_API, {
@@ -67,17 +69,25 @@ export async function checkForAndroidAppUpdate(): Promise<AppUpdateInfo | null> 
     });
 
     if (!res.ok) {
-      return null;
+      return {
+        status: 'error',
+        message: `GitHub Releases вернул статус HTTP ${res.status}.`,
+      };
     }
 
     const release = (await res.json()) as GitHubLatestRelease;
     const tagName = release.tag_name?.trim();
     if (!tagName) {
-      return null;
+      return { status: 'error', message: 'Не найден тег последнего релиза.' };
     }
 
+    const latestClean = tagName.replace(/^v/i, '');
     if (compareSemver(tagName, APP_VERSION) <= 0) {
-      return null;
+      return {
+        status: 'up-to-date',
+        currentVersion: APP_VERSION,
+        latestVersion: latestClean,
+      };
     }
 
     const apkAsset = release.assets?.find((a) =>
@@ -89,18 +99,84 @@ export async function checkForAndroidAppUpdate(): Promise<AppUpdateInfo | null> 
       'https://github.com/carlush/SoilAtlas/releases/latest';
 
     return {
-      currentVersion: APP_VERSION,
-      latestVersion: tagName.replace(/^v/i, ''),
-      tagName,
-      releaseName: release.name?.trim() || `Версия ${tagName}`,
-      changelog:
-        release.body?.trim() ||
-        'Вышла новая версия приложения «Почвовед» с обновлениями и исправлениями.',
-      downloadUrl,
+      status: 'update-available',
+      info: {
+        currentVersion: APP_VERSION,
+        latestVersion: latestClean,
+        tagName,
+        releaseName: release.name?.trim() || `Версия ${tagName}`,
+        changelog:
+          release.body?.trim() ||
+          'Вышла новая версия приложения «Почвовед» с обновлениями и исправлениями.',
+        downloadUrl,
+      },
     };
   } catch {
-    return null;
+    return {
+      status: 'error',
+      message: 'Не удалось связаться с GitHub Releases (тайм-аут или сбой сети).',
+    };
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+/**
+ * Checks GitHub Releases API for a newer Android APK when running natively online.
+ * Silently returns null if offline or unreachable so field usage is never blocked.
+ */
+export async function checkForAndroidAppUpdate(): Promise<AppUpdateInfo | null> {
+  if (!isNativePlatform() || !navigator.onLine) {
+    return null;
+  }
+  const result = await queryLatestRelease(4500);
+  return result.status === 'update-available' ? result.info : null;
+}
+
+/**
+ * Manual update check invoked from Settings on both Android and Web.
+ */
+export async function checkForAppUpdateManual(): Promise<ManualUpdateCheckResult> {
+  return queryLatestRelease(6000);
+}
+
+export interface ApkDownloadProgress {
+  percent: number;
+  downloadedMb: number;
+  totalMb: number;
+}
+
+export interface ApkDownloadStartResult {
+  started: boolean;
+  needsPermission?: boolean;
+}
+
+interface ApkUpdaterPlugin {
+  downloadAndInstall(options: {
+    url: string;
+    fileName?: string;
+  }): Promise<ApkDownloadStartResult>;
+  addListener(
+    eventName: 'downloadProgress',
+    listenerFunc: (event: ApkDownloadProgress) => void,
+  ): Promise<PluginListenerHandle>;
+}
+
+const ApkUpdater = registerPlugin<ApkUpdaterPlugin>('ApkUpdater');
+
+export function addApkDownloadProgressListener(
+  listener: (progress: ApkDownloadProgress) => void,
+): Promise<PluginListenerHandle> | null {
+  if (!isNativePlatform()) return null;
+  return ApkUpdater.addListener('downloadProgress', listener);
+}
+
+export async function downloadAndInstallApk(
+  url: string,
+  fileName?: string,
+): Promise<ApkDownloadStartResult> {
+  if (!isNativePlatform()) {
+    return { started: false };
+  }
+  return ApkUpdater.downloadAndInstall({ url, fileName });
 }

@@ -84,9 +84,19 @@ function getContextualAdvice(
     };
   }
 
+  if (tab === 'ai') {
+    return {
+      heading: 'Цифровой почвовед и сравнение проб',
+      tip:
+        level === 'pro'
+          ? 'Прикрепите сразу несколько разрезов, участок или фото: ИИ сравнит pH(KCl), гумус, ΔE, бонитет и смыв USLE — локально офлайн или через облачный ключ.'
+          : 'Прикрепите одну или несколько проб через кнопку «+ Прикрепить»: ИИ сравнит их, подскажет подходящие культуры и посчитает норму доломитовой муки и удобрений на сотку и грядку.',
+    };
+  }
+
   return {
-    heading: 'Паспорт участка, ИИ-чат и экспорт',
-    tip: 'Здесь можно задать вопрос «Цифровому почвоведу» с прикреплением фото, скачать 4-листовую таблицу Excel или распечатать готовый агрохимический паспорт.',
+    heading: 'Паспорт участка и экспорт',
+    tip: 'Здесь собраны аналитика по разрезам, смыв USLE, экспорт в Excel и печать агрохимического паспорта. Для диалога с ИИ перейдите во вкладку «ИИ».',
   };
 }
 
@@ -123,7 +133,7 @@ export const MascotAssistant: React.FC<MascotAssistantProps> = ({
           type="button"
           data-tour="mascot-floating-btn"
           onClick={onOpen}
-          className="fixed bottom-[calc(4.85rem+var(--safe-bottom))] right-3 z-30 flex min-h-[44px] items-center gap-2 rounded-full border border-pine/55 bg-card/95 px-2.5 py-1.5 text-xs font-semibold text-ink-primary backdrop-blur-sm transition-transform hover:border-pine active:scale-95 sm:px-3.5 lg:bottom-6 lg:right-6 no-print"
+          className="fixed bottom-[calc(4.85rem+var(--safe-bottom))] right-3 z-30 flex min-h-[44px] items-center gap-2 rounded-full border border-pine bg-card px-2.5 py-1.5 text-xs font-semibold text-ink-primary transition-transform hover:border-pine active:scale-95 sm:px-3.5 lg:bottom-6 lg:right-6 no-print"
           aria-label="Подсказка маскота по текущему экрану"
           title="Подсказка маскота по текущему экрану"
         >

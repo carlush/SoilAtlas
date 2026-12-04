@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ScreenHintBanner } from '@/components/help/ScreenHintBanner';
 import { DesktopSidebar } from './DesktopSidebar';
@@ -7,6 +7,7 @@ import { TopHeader } from './TopHeader';
 import type {
   AppSettings,
   ExperienceLevel,
+  NavLayout,
   NavTab,
   Plot,
   ThemeMode,
@@ -41,6 +42,7 @@ interface AppShellProps {
   onOpenMascotHint?: () => void;
   onOpenQuickSearch?: () => void;
   onOpenGlossary?: () => void;
+  onOpenSettings: () => void;
   createPlotSignal?: number;
   children: React.ReactNode;
 }
@@ -65,16 +67,40 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenMascotHint,
   onOpenQuickSearch,
   onOpenGlossary,
+  onOpenSettings,
   createPlotSignal,
   children,
 }) => {
+  const navLayout: NavLayout = settings?.navLayout ?? 'auto';
+  const compactMode = settings?.compactMode ?? false;
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (navLayout !== 'sidebar') {
+      setMobileDrawerOpen(false);
+    }
+  }, [navLayout]);
+
+  const mainBottomPaddingClass =
+    navLayout === 'bottom'
+      ? 'pb-[calc(5.5rem+var(--safe-bottom))]'
+      : navLayout === 'sidebar'
+        ? 'pb-[calc(1.5rem+var(--safe-bottom))]'
+        : 'pb-[calc(5.5rem+var(--safe-bottom))] lg:pb-6';
+
   return (
-    <div className="relative flex min-h-dvh w-full bg-paper text-ink-primary">
+    <div
+      data-compact={compactMode ? 'true' : 'false'}
+      className="relative flex min-h-dvh w-full bg-paper text-ink-primary"
+    >
       <DesktopSidebar
         activeTab={activeTab}
         onSelectTab={onSelectTab}
         activePlot={activePlot}
         sampleCount={sampleCount}
+        navLayout={navLayout}
+        mobileDrawerOpen={mobileDrawerOpen}
+        onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -96,14 +122,14 @@ export const AppShell: React.FC<AppShellProps> = ({
           onOpenMascotHint={onOpenMascotHint}
           onOpenQuickSearch={onOpenQuickSearch}
           onOpenGlossary={onOpenGlossary}
+          onOpenSettings={onOpenSettings}
+          navLayout={navLayout}
+          onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
           createPlotSignal={createPlotSignal}
         />
 
         <main
-          className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-6 sm:py-6"
-          style={{
-            paddingBottom: 'calc(5.5rem + var(--safe-bottom))',
-          }}
+          className={`mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-6 sm:py-6 ${mainBottomPaddingClass}`}
         >
           <ScreenHintBanner
             tab={activeTab}
@@ -124,7 +150,11 @@ export const AppShell: React.FC<AppShellProps> = ({
         </main>
       </div>
 
-      <MobileBottomNav activeTab={activeTab} onSelectTab={onSelectTab} />
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={onSelectTab}
+        navLayout={navLayout}
+      />
     </div>
   );
 };

@@ -1,20 +1,26 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   BookOpen,
   Compass,
   FileSpreadsheet,
   Map as MapIcon,
   Plus,
+  Sparkles,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
-import type { NavTab, Plot } from '@/types/soil';
+import { useRegisterBackLayer } from '@/services/backNavigation';
+import type { NavLayout, NavTab, Plot } from '@/types/soil';
 
 interface DesktopSidebarProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   activePlot: Plot | null;
   sampleCount: number;
+  navLayout?: NavLayout;
+  mobileDrawerOpen?: boolean;
+  onCloseMobileDrawer?: () => void;
 }
 
 interface NavItemConfig {
@@ -52,9 +58,15 @@ const NAV_ITEMS: NavItemConfig[] = [
     icon: Compass,
   },
   {
+    id: 'ai',
+    label: 'ИИ-помощник',
+    subtitle: 'Разбор проб и советы',
+    icon: Sparkles,
+  },
+  {
     id: 'passport',
     label: 'Паспорт',
-    subtitle: 'Отчёты, ИИ, экспорт',
+    subtitle: 'Отчёты и экспорт',
     icon: FileSpreadsheet,
   },
 ];
@@ -64,22 +76,65 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   onSelectTab,
   activePlot,
   sampleCount,
+  navLayout = 'auto',
+  mobileDrawerOpen = false,
+  onCloseMobileDrawer,
 }) => {
-  return (
-    <aside className="hidden w-[272px] shrink-0 flex-col justify-between border-r border-hairline bg-card lg:flex no-print">
+  const isDrawerOpen = Boolean(navLayout === 'sidebar' && mobileDrawerOpen);
+
+  useRegisterBackLayer(
+    isDrawerOpen,
+    () => onCloseMobileDrawer?.(),
+    'mobile-nav-drawer',
+  );
+
+  useEffect(() => {
+    if (!isDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCloseMobileDrawer?.();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isDrawerOpen, onCloseMobileDrawer]);
+
+  if (navLayout === 'bottom') {
+    return null;
+  }
+
+  const handleSelect = (tab: NavTab) => {
+    onSelectTab(tab);
+    onCloseMobileDrawer?.();
+  };
+
+  const renderSidebarBody = (isMobileDrawer: boolean) => (
+    <>
       <div>
         <div className="border-b border-hairline px-5 py-5">
-          <div className="flex items-center gap-3">
-            <AtlasEmblem size={34} />
-            <div>
-              <div className="flex items-center gap-2 text-lg font-bold leading-none text-ink-primary">
-                <span>Почвовед</span>
-                <span className="h-2 w-2 rounded-full bg-pine" aria-hidden="true" />
-              </div>
-              <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                SOILATLAS · FIELD OS
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <AtlasEmblem size={34} />
+              <div>
+                <div className="flex items-center gap-2 text-lg font-bold leading-none text-ink-primary">
+                  <span>Почвовед</span>
+                  <span className="h-2 w-2 rounded-full bg-pine" aria-hidden="true" />
+                </div>
+                <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                  SOILATLAS · FIELD OS
+                </div>
               </div>
             </div>
+            {isMobileDrawer && (
+              <button
+                type="button"
+                onClick={onCloseMobileDrawer}
+                aria-label="Закрыть меню навигации"
+                className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-instrument border border-hairline bg-recessed text-ink-secondary hover:text-ink-primary"
+              >
+                <X size={16} strokeWidth={1.75} />
+              </button>
+            )}
           </div>
 
           {activePlot && (
@@ -109,7 +164,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                   key={item.id}
                   type="button"
                   data-tour={`nav-${item.id}`}
-                  onClick={() => onSelectTab(item.id)}
+                  onClick={() => handleSelect(item.id)}
                   className="my-2 flex min-h-[48px] w-full items-center gap-3 rounded-instrument bg-pine px-3.5 py-2.5 text-left text-ink-onPine transition-transform active:scale-[0.99]"
                 >
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-instrument bg-black/15">
@@ -132,7 +187,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                 key={item.id}
                 type="button"
                 data-tour={`nav-${item.id}`}
-                onClick={() => onSelectTab(item.id)}
+                onClick={() => handleSelect(item.id)}
                 className={`relative flex min-h-[46px] w-full items-center gap-3 rounded-instrument border px-3 py-2 text-left transition-colors ${
                   active
                     ? 'border-hairline bg-recessed text-ink-primary'
@@ -172,6 +227,32 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           МОУ «Самарская СОШ» · Куркинский МО, Тульская обл.
         </p>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      <aside className="hidden w-[272px] shrink-0 flex-col justify-between border-r border-hairline bg-card lg:flex no-print">
+        {renderSidebarBody(false)}
+      </aside>
+
+      {isDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Боковая навигация"
+        >
+          <div
+            className="fixed inset-0 bg-black/55"
+            onClick={onCloseMobileDrawer}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex h-full w-[min(84vw,296px)] flex-col justify-between overflow-y-auto border-r border-hairline bg-card">
+            {renderSidebarBody(true)}
+          </aside>
+        </div>
+      )}
+    </>
   );
 };

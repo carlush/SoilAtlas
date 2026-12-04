@@ -322,6 +322,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showHints: true,
   dismissedHints: [],
   onboardedUsers: [],
+  navLayout: 'auto',
+  compactMode: false,
+  defaultAreaUnit: 'sotka',
+  showMascotButton: true,
   aiProvider: 'offline',
   aiApiKey: '',
   aiBaseUrl: 'https://openrouter.ai/api/v1',
@@ -347,16 +351,32 @@ export async function ensureSeedData(): Promise<void> {
 
     if (!existingSettings) {
       await soilDb.settings.put(DEFAULT_SETTINGS);
-    } else if (
-      existingSettings.showHints === undefined ||
-      !Array.isArray(existingSettings.dismissedHints) ||
-      !Array.isArray(existingSettings.onboardedUsers)
-    ) {
-      await soilDb.settings.update('default', {
-        showHints: existingSettings.showHints ?? true,
-        dismissedHints: existingSettings.dismissedHints ?? [],
-        onboardedUsers: existingSettings.onboardedUsers ?? [],
-      });
+    } else {
+      const activeUser = existingSettings.activeUserId
+        ? await soilDb.users.get(existingSettings.activeUserId).catch(() => undefined)
+        : undefined;
+      const fallbackAreaUnit =
+        activeUser?.experienceLevel === 'pro' ? 'ha' : 'sotka';
+
+      if (
+        existingSettings.showHints === undefined ||
+        !Array.isArray(existingSettings.dismissedHints) ||
+        !Array.isArray(existingSettings.onboardedUsers) ||
+        existingSettings.navLayout === undefined ||
+        existingSettings.compactMode === undefined ||
+        existingSettings.defaultAreaUnit === undefined ||
+        existingSettings.showMascotButton === undefined
+      ) {
+        await soilDb.settings.update('default', {
+          showHints: existingSettings.showHints ?? true,
+          dismissedHints: existingSettings.dismissedHints ?? [],
+          onboardedUsers: existingSettings.onboardedUsers ?? [],
+          navLayout: existingSettings.navLayout ?? 'auto',
+          compactMode: existingSettings.compactMode ?? false,
+          defaultAreaUnit: existingSettings.defaultAreaUnit ?? fallbackAreaUnit,
+          showMascotButton: existingSettings.showMascotButton ?? true,
+        });
+      }
     }
   })();
 

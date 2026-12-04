@@ -105,6 +105,28 @@
   animation: mascotPop 2.4s ease-in-out infinite;
 }
 
+/* Compact Mode spacing reductions */
+[data-compact='true'] .atlas-surface {
+  border-radius: 6px;
+}
+
+[data-compact='true'] main .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.75rem;
+}
+
+[data-compact='true'] main .p-5,
+[data-compact='true'] main .sm\:p-6 {
+  padding: 0.75rem;
+}
+
+[data-compact='true'] main .p-4 {
+  padding: 0.625rem;
+}
+
+[data-compact='true'] main .atlas-recessed {
+  padding: 0.5rem 0.625rem;
+}
+
 /* Custom hairline scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

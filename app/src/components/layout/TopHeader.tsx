@@ -11,9 +11,11 @@ import {
   Loader2,
   LogOut,
   MapPin,
+  Menu,
   Moon,
   Plus,
   Search,
+  Settings,
   Sparkles,
   Sun,
   User as UserIcon,
@@ -41,6 +43,7 @@ import {
   EXPERIENCE_LEVEL_META,
   type AppSettings,
   type ExperienceLevel,
+  type NavLayout,
   type Plot,
   type ThemeMode,
   type UserProfile,
@@ -72,6 +75,9 @@ interface TopHeaderProps {
   onOpenMascotHint?: () => void;
   onOpenQuickSearch?: () => void;
   onOpenGlossary?: () => void;
+  onOpenSettings: () => void;
+  navLayout?: NavLayout;
+  onOpenMobileDrawer?: () => void;
   createPlotSignal?: number;
 }
 
@@ -102,6 +108,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onOpenMascotHint,
   onOpenQuickSearch,
   onOpenGlossary,
+  onOpenSettings,
+  navLayout = 'auto',
+  onOpenMobileDrawer,
   createPlotSignal,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -266,19 +275,43 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   return (
     <>
       <header
-        className="sticky top-0 z-30 border-b border-hairline bg-paper/95 no-print"
+        className="sticky top-0 z-30 border-b border-hairline bg-paper no-print"
         style={{ paddingTop: 'var(--safe-top)' }}
       >
-        <div className="mx-auto flex min-h-[58px] max-w-6xl items-center justify-between gap-1 px-2 sm:gap-2 sm:px-6">
-          <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
-            <AtlasEmblem size={24} />
+        <div className="mx-auto flex min-h-[58px] max-w-6xl items-center justify-between gap-1 px-1.5 sm:gap-2 sm:px-6">
+          <div
+            className={`flex shrink-0 items-center gap-1.5 ${
+              navLayout === 'bottom' ? 'flex' : 'flex lg:hidden'
+            }`}
+          >
+            {navLayout === 'sidebar' && onOpenMobileDrawer && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setHelpOpen(false);
+                  setProfileOpen(false);
+                  onOpenMobileDrawer();
+                }}
+                aria-label="Открыть боковую навигацию"
+                title="Меню навигации"
+                className="flex min-h-[34px] min-w-[30px] items-center justify-center rounded-instrument border border-hairline bg-card text-ink-primary hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px] lg:hidden"
+              >
+                <Menu size={16} strokeWidth={1.8} />
+              </button>
+            )}
+            <AtlasEmblem size={22} />
             <div className="flex items-center gap-1 text-base font-bold tracking-tight text-ink-primary">
               <span className="hidden sm:inline">Почвовед</span>
               <span className="h-1.5 w-1.5 rounded-full bg-pine" aria-hidden="true" />
             </div>
           </div>
 
-          <div className="hidden items-center gap-2.5 lg:flex">
+          <div
+            className={`hidden items-center gap-2.5 ${
+              navLayout === 'bottom' ? '' : 'lg:flex'
+            }`}
+          >
             <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-muted">
               ПОЛИГОН
             </span>
@@ -301,7 +334,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 }}
                 aria-label="Поиск по приложению"
                 title="Быстрый поиск (Ctrl+K)"
-                className="flex min-h-[36px] min-w-[34px] shrink-0 items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-card px-2 text-xs font-medium text-ink-primary transition-colors hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px] sm:px-2.5"
+                className="flex min-h-[34px] min-w-[30px] shrink-0 items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-card px-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px] sm:px-2.5"
               >
                 <Search size={15} strokeWidth={1.8} className="text-pine" />
                 <span className="hidden text-xs text-ink-secondary lg:inline">Поиск</span>
@@ -321,15 +354,15 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                   setHelpOpen(false);
                   setProfileOpen(false);
                 }}
-                className="flex min-h-[36px] max-w-full items-center gap-1 rounded-instrument border border-hairline bg-card px-2 py-1 text-left transition-colors hover:border-pine/60 sm:min-h-[40px] sm:gap-1.5 sm:px-3 sm:py-1.5"
+                className="flex min-h-[34px] max-w-full items-center gap-1 rounded-instrument border border-hairline bg-card px-1.5 py-1 text-left transition-colors hover:border-pine/60 sm:min-h-[40px] sm:gap-1.5 sm:px-3 sm:py-1.5"
                 aria-expanded={menuOpen}
                 aria-label="Выбрать участок"
               >
-                <span className="max-w-[56px] truncate text-xs font-medium text-ink-primary sm:max-w-[210px] md:max-w-[260px] sm:text-sm">
+                <span className="max-w-[46px] truncate text-xs font-medium text-ink-primary sm:max-w-[200px] md:max-w-[250px] sm:text-sm">
                   {activePlot?.name ?? 'Участок'}
                 </span>
                 <ChevronDown
-                  size={13}
+                  size={12}
                   strokeWidth={1.75}
                   className={`shrink-0 text-ink-muted transition-transform ${
                     menuOpen ? 'rotate-180' : ''
@@ -402,25 +435,25 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
           {/* Profile & Experience Level Pill */}
           <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setProfileOpen((prev) => !prev);
-                setHelpOpen(false);
-                setMenuOpen(false);
-              }}
-              className="flex min-h-[36px] items-center gap-1 rounded-instrument border border-hairline bg-card px-1.5 text-xs font-medium text-ink-primary hover:border-pine/60 sm:min-h-[40px] sm:gap-1.5 sm:px-2.5"
-              aria-expanded={profileOpen}
-              aria-label="Профиль и уровень опыта"
-            >
-              <UserIcon size={13} strokeWidth={1.75} className="shrink-0 text-pine" />
-              <span className="hidden max-w-[110px] truncate sm:inline">
-                {activeUser.fullName.split(' ')[0]}
-              </span>
-              <span className="rounded-[4px] bg-recessed px-1 py-0.5 font-mono text-[10px] font-semibold text-pine sm:px-1.5">
-                {EXPERIENCE_LEVEL_META[activeUser.experienceLevel].label}
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileOpen((prev) => !prev);
+                  setHelpOpen(false);
+                  setMenuOpen(false);
+                }}
+                className="flex min-h-[34px] items-center gap-1 rounded-instrument border border-hairline bg-card px-1.5 text-xs font-medium text-ink-primary hover:border-pine/60 sm:min-h-[40px] sm:gap-1.5 sm:px-2.5"
+                aria-expanded={profileOpen}
+                aria-label="Профиль и уровень опыта"
+              >
+                <UserIcon size={13} strokeWidth={1.75} className="hidden shrink-0 text-pine sm:inline" />
+                <span className="hidden max-w-[110px] truncate sm:inline">
+                  {activeUser.fullName.split(' ')[0]}
+                </span>
+                <span className="rounded-[4px] bg-recessed px-1 py-0.5 font-mono text-[9.5px] font-semibold text-pine sm:px-1.5 sm:text-[10px]">
+                  {EXPERIENCE_LEVEL_META[activeUser.experienceLevel].label}
+                </span>
+              </button>
 
             {profileOpen && (
               <>
@@ -481,19 +514,33 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                       {isOnline ? 'ОНЛАЙН' : 'ОФЛАЙН'}
                     </span>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        onLogout();
-                      }}
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3 text-xs font-medium text-ink-primary hover:border-terracotta hover:text-terracotta"
-                    >
-                      <LogOut size={13} strokeWidth={1.75} />
-                      <span>
-                        {isNativePlatform() ? 'Выйти' : 'Очистить'}
-                      </span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileOpen(false);
+                          onOpenSettings();
+                        }}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-instrument border border-hairline bg-recessed px-2.5 text-xs font-medium text-ink-primary hover:border-pine/60"
+                      >
+                        <Settings size={12} strokeWidth={1.75} className="text-pine" />
+                        <span>Настройки</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileOpen(false);
+                          onLogout();
+                        }}
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-2.5 text-xs font-medium text-ink-primary hover:border-terracotta hover:text-terracotta"
+                      >
+                        <LogOut size={13} strokeWidth={1.75} />
+                        <span>
+                          {isNativePlatform() ? 'Выйти' : 'Очистить'}
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </>
@@ -512,9 +559,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               }}
               aria-expanded={helpOpen}
               aria-label="Справка, онбординг и тур"
-              className="flex min-h-[36px] min-w-[34px] items-center justify-center rounded-instrument border border-hairline bg-card text-ink-primary hover:border-pine sm:min-h-[40px] sm:min-w-[40px]"
+              className="flex min-h-[34px] min-w-[30px] items-center justify-center rounded-instrument border border-hairline bg-card text-ink-primary hover:border-pine sm:min-h-[40px] sm:min-w-[40px]"
             >
-              <HelpCircle size={16} strokeWidth={1.75} className="text-pine" />
+              <HelpCircle size={15} strokeWidth={1.75} className="text-pine" />
             </button>
 
             {helpOpen && (
@@ -610,7 +657,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           <button
             type="button"
             onClick={onToggleTheme}
-            className="flex min-h-[36px] min-w-[34px] items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-card px-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px] sm:px-2.5"
+            className="flex min-h-[34px] min-w-[30px] shrink-0 items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-card px-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px] sm:px-2.5"
             aria-label={
               theme === 'light'
                 ? 'Включить тёмную тему'
@@ -619,13 +666,30 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             title={theme === 'light' ? 'Тёмная тема' : 'Светлая тема'}
           >
             {theme === 'light' ? (
-              <Moon size={16} strokeWidth={1.6} className="text-ink-secondary" />
+              <Moon size={15} strokeWidth={1.6} className="text-ink-secondary" />
             ) : (
-              <Sun size={16} strokeWidth={1.6} className="text-ochre" />
+              <Sun size={15} strokeWidth={1.6} className="text-ochre" />
             )}
             <span className="hidden font-mono text-[11px] uppercase tracking-[0.04em] md:inline">
               {theme === 'light' ? 'Тёмная' : 'Светлая'}
             </span>
+          </button>
+
+          {/* Settings Gear */}
+          <button
+            type="button"
+            data-tour="settings-button"
+            onClick={() => {
+              setMenuOpen(false);
+              setHelpOpen(false);
+              setProfileOpen(false);
+              onOpenSettings();
+            }}
+            aria-label="Открыть настройки приложения"
+            title="Настройки"
+            className="flex min-h-[34px] min-w-[30px] shrink-0 items-center justify-center rounded-instrument border border-hairline bg-card text-ink-primary transition-colors hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px]"
+          >
+            <Settings size={15} strokeWidth={1.7} className="text-ink-secondary" />
           </button>
         </div>
       </div>

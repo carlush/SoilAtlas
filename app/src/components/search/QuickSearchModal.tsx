@@ -25,7 +25,6 @@ import {
 import { soilDb } from '@/db/soilDb';
 import type { InstrumentTab } from '@/pages/InstrumentsPage';
 import type { CaptureInputMode } from '@/pages/CaptureSamplePage';
-import type { PassportSubTab } from '@/pages/PassportPage';
 import { resolvePlotRFactor } from '@/science/usleCalculator';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 import type { NavTab, Plot, SoilSample } from '@/types/soil';
@@ -34,7 +33,7 @@ export type QuickSearchAction =
   | { type: 'tab'; tab: NavTab }
   | { type: 'instrument'; subTab: InstrumentTab }
   | { type: 'capture'; mode: CaptureInputMode }
-  | { type: 'passport'; subTab: PassportSubTab }
+  | { type: 'settings' }
   | { type: 'create_plot' }
   | { type: 'glossary' }
   | { type: 'tour' }
@@ -109,29 +108,29 @@ const FEATURE_CATALOG: QuickFeatureItem[] = [
   {
     id: 'feat-ai-chat',
     title: 'Чат с ИИ-почвоведом',
-    subtitle: 'Консультация по участку, прикрепление фото и рекомендации',
-    category: 'Паспорт',
-    keywords: 'чат с ии почвоведом консультант ассистент вопрос фото совет ответ',
+    subtitle: 'Сравнение проб, разбор участка, фото и советы по удобрениям',
+    category: 'ИИ-помощник',
+    keywords: 'чат с ии почвоведом консультант ассистент вопрос фото совет сравнение проб',
     icon: MessageSquare,
-    action: { type: 'passport', subTab: 'ai' },
+    action: { type: 'tab', tab: 'ai' },
   },
   {
     id: 'feat-export',
-    title: 'Экспорт Excel / PDF и графики',
+    title: 'Паспорт, экспорт Excel / PDF и графики',
     subtitle: '4-листовой отчёт XLSX, печатный паспорт PDF и диаграммы',
     category: 'Паспорт',
     keywords: 'экспорт excel xlsx pdf печать паспорт графики отчёт скачать',
     icon: FileSpreadsheet,
-    action: { type: 'passport', subTab: 'analytics' },
+    action: { type: 'tab', tab: 'passport' },
   },
   {
     id: 'feat-settings',
-    title: 'Настройки ИИ-ключей и облака',
-    subtitle: 'Подключение OpenRouter / ProxyAPI / Gemini, уровень опыта и Supabase',
-    category: 'Паспорт',
-    keywords: 'настройки ключ api gemini openrouter proxyapi supabase синхронизация профиль',
+    title: 'Настройки: интерфейс, облако, бэкап и ИИ',
+    subtitle: 'Навигация, единицы площади, Supabase, JSON-архив, обновления и ключи ИИ',
+    category: 'Система',
+    keywords: 'настройки ключ api gemini openrouter proxyapi supabase навигация тема сотки гектары бэкап обновление',
     icon: Settings,
-    action: { type: 'passport', subTab: 'settings' },
+    action: { type: 'settings' },
   },
   {
     id: 'feat-atlas-gps',

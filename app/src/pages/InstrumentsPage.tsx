@@ -54,6 +54,7 @@ interface InstrumentsPageProps {
   plot: Plot | null;
   samples: SoilSample[];
   experienceLevel: ExperienceLevel;
+  defaultAreaUnit?: 'ha' | 'sotka';
   requestedSubTab?: InstrumentTab | null;
   onClearRequestedSubTab?: () => void;
 }
@@ -62,6 +63,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
   plot,
   samples,
   experienceLevel,
+  defaultAreaUnit,
   requestedSubTab,
   onClearRequestedSubTab,
 }) => {
@@ -128,27 +130,27 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
   }, [plot?.id, plot?.regionKey, seed]);
 
   // NPK & Liming State
+  const resolvedDefaultAreaUnit = defaultAreaUnit ?? copy.defaultAreaUnit;
   const [cropKey, setCropKey] = useState<CropKey>('winter_wheat');
   const [targetYield, setTargetYield] = useState<number>(4.5);
-  const [areaUnit, setAreaUnit] = useState<'ha' | 'sotka'>(copy.defaultAreaUnit);
+  const [areaUnit, setAreaUnit] = useState<'ha' | 'sotka'>(resolvedDefaultAreaUnit);
   const [areaValue, setAreaValue] = useState<number>(() =>
-    copy.defaultAreaUnit === 'sotka'
+    resolvedDefaultAreaUnit === 'sotka'
       ? Number(((plot?.areaHa ?? 1.0) * 100).toFixed(0))
       : plot?.areaHa ?? 4.8,
   );
 
   useEffect(() => {
-    const targetUnit = copy.defaultAreaUnit;
     setAreaUnit((prevUnit) => {
-      if (prevUnit === targetUnit) return prevUnit;
+      if (prevUnit === resolvedDefaultAreaUnit) return prevUnit;
       setAreaValue((prevVal) =>
-        targetUnit === 'sotka'
+        resolvedDefaultAreaUnit === 'sotka'
           ? Math.max(0.5, Number((prevVal * 100).toFixed(1)))
           : Math.max(0.01, Number((prevVal / 100).toFixed(2))),
       );
-      return targetUnit;
+      return resolvedDefaultAreaUnit;
     });
-  }, [copy.defaultAreaUnit]);
+  }, [resolvedDefaultAreaUnit]);
 
   const loadFromSample = (sample: SoilSample) => {
     setPh(sample.ph);

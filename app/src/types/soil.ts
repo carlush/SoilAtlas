@@ -150,6 +150,9 @@ export interface AiReportRecord {
   plotId: string;
   userId?: string;
   sampleId?: string;
+  attachedPlotIds?: string[];
+  attachedSampleIds?: string[];
+  attachedSummaryLabels?: string[];
   engine: 'offline' | 'gemini' | 'openrouter' | 'custom';
   experienceLevel?: ExperienceLevel;
   prompt: string;
@@ -160,7 +163,15 @@ export interface AiReportRecord {
 
 export type ThemeMode = 'light' | 'dark';
 
-export type NavTab = 'atlas' | 'journal' | 'capture' | 'instruments' | 'passport';
+export type NavLayout = 'auto' | 'bottom' | 'sidebar';
+
+export type NavTab =
+  | 'atlas'
+  | 'journal'
+  | 'capture'
+  | 'instruments'
+  | 'ai'
+  | 'passport';
 
 export interface AppSettings {
   id: 'default';
@@ -170,6 +181,10 @@ export interface AppSettings {
   showHints: boolean;
   dismissedHints: string[];
   onboardedUsers: string[];
+  navLayout?: NavLayout;
+  compactMode?: boolean;
+  defaultAreaUnit?: 'ha' | 'sotka';
+  showMascotButton?: boolean;
   aiProvider: 'offline' | 'gemini' | 'openrouter' | 'custom';
   aiApiKey: string;
   aiBaseUrl: string;
