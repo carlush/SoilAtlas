@@ -75,12 +75,15 @@ jobs:
       - name: Rename APK artifact
         run: |
           cp app/android/app/build/outputs/apk/debug/app-debug.apk SoilAtlas-v${{ env.APP_VERSION }}.apk
+          cp app/android/app/build/outputs/apk/debug/app-debug.apk SoilAtlas-latest.apk
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: SoilAtlas-v${{ env.APP_VERSION }}-apk
-          path: SoilAtlas-v${{ env.APP_VERSION }}.apk
+          path: |
+            SoilAtlas-v${{ env.APP_VERSION }}.apk
+            SoilAtlas-latest.apk
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
@@ -88,7 +91,9 @@ jobs:
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', env.APP_VERSION) }}
           name: Почвовед (SoilAtlas) ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', env.APP_VERSION) }}
-          files: SoilAtlas-v${{ env.APP_VERSION }}.apk
+          files: |
+            SoilAtlas-v${{ env.APP_VERSION }}.apk
+            SoilAtlas-latest.apk
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
