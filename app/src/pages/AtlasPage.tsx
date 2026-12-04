@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { HelpTip } from '@/components/help/HelpTip';
 import { MapLocationSearchBox } from '@/components/map/MapLocationSearchBox';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 import {
@@ -623,9 +624,9 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
 
         {/* Analytical Legend Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-card px-4 py-2.5 font-mono text-[11px] text-ink-secondary">
-          <div className="flex items-center gap-2">
-            <Layers size={14} strokeWidth={1.75} className="text-pine" />
-            <span>
+          <div className="flex min-w-0 items-center gap-2">
+            <Layers size={14} strokeWidth={1.75} className="shrink-0 text-pine" />
+            <span className="truncate">
               Слой:{' '}
               <strong className="text-ink-primary">
                 {metricLayer === 'bonitet'
@@ -635,6 +636,15 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                     : 'Водная эрозия USLE (т/га·год)'}
               </strong>
             </span>
+            <HelpTip
+              topic={
+                metricLayer === 'bonitet'
+                  ? 'bonitet'
+                  : metricLayer === 'ph'
+                    ? 'ph'
+                    : 'usle'
+              }
+            />
           </div>
           <div className="flex flex-wrap items-center gap-3 text-[10px]">
             <span className="inline-flex items-center gap-1">
@@ -786,52 +796,71 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                     label={selectedSample.diagnosis.stampLabel}
                     tone={selectedSample.diagnosis.stampTone}
                   />
-                  <span className="font-mono text-xs text-ink-secondary">
-                    {GRANULOMETRY_LABELS[selectedSample.granulometry]}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-ink-secondary">
+                    <span>{GRANULOMETRY_LABELS[selectedSample.granulometry]}</span>
+                    <HelpTip topic="granulometry" />
+                  </div>
                 </div>
 
                 {/* Mini Proportional Horizons */}
-                <div className="flex h-3 w-full overflow-hidden rounded-[3px] border border-hairline">
-                  {selectedSample.horizons.map((h) => {
-                    const max = Math.max(
-                      100,
-                      selectedSample.horizons[selectedSample.horizons.length - 1]
-                        ?.bottomCm ?? 120,
-                    );
-                    return (
-                      <div
-                        key={h.id}
-                        style={{
-                          width: `${Math.max(4, ((h.bottomCm - h.topCm) / max) * 100)}%`,
-                          backgroundColor: h.colorHex,
-                        }}
-                      />
-                    );
-                  })}
+                <div>
+                  <div className="mb-1 flex items-center justify-between gap-2 font-mono text-[10px] text-ink-muted">
+                    <HelpTip topic="horizons" inlineText="Горизонты профиля" />
+                    <span>A₁ = {selectedSample.a1ThicknessCm} см</span>
+                  </div>
+                  <div className="flex h-3 w-full overflow-hidden rounded-[3px] border border-hairline">
+                    {selectedSample.horizons.map((h) => {
+                      const max = Math.max(
+                        100,
+                        selectedSample.horizons[selectedSample.horizons.length - 1]
+                          ?.bottomCm ?? 120,
+                      );
+                      return (
+                        <div
+                          key={h.id}
+                          style={{
+                            width: `${Math.max(4, ((h.bottomCm - h.topCm) / max) * 100)}%`,
+                            backgroundColor: h.colorHex,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 rounded-instrument border border-hairline bg-recessed p-3 text-center sm:grid-cols-4">
                   <div className="min-w-0">
-                    <div className="font-mono text-[10px] text-ink-muted">pH</div>
+                    <div className="flex items-center justify-center gap-1 font-mono text-[10px] text-ink-muted">
+                      <span>pH</span>
+                      <HelpTip topic="ph" />
+                    </div>
                     <div className="tabular-mono text-base font-bold text-pine">
                       {selectedSample.ph.toFixed(1)}
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <div className="font-mono text-[10px] text-ink-muted">ГУМУС</div>
+                    <div className="flex items-center justify-center gap-1 font-mono text-[10px] text-ink-muted">
+                      <span>ГУМУС</span>
+                      <HelpTip topic="humus" />
+                    </div>
                     <div className="tabular-mono text-base font-bold text-ink-primary">
                       {selectedSample.humusPct.toFixed(1)}%
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <div className="font-mono text-[10px] text-ink-muted">БОНИТЕТ</div>
+                    <div className="flex items-center justify-center gap-1 font-mono text-[10px] text-ink-muted">
+                      <span>БОНИТЕТ</span>
+                      <HelpTip topic="bonitet" />
+                    </div>
                     <div className="tabular-mono text-base font-bold text-ink-primary">
                       {selectedSample.diagnosis.bonitetScore}
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <div className="font-mono text-[10px] text-ink-muted">USLE</div>
+                    <div className="flex items-center justify-center gap-1 font-mono text-[10px] text-ink-muted">
+                      <span>USLE</span>
+                      <HelpTip topic="usle" />
+                    </div>
                     <div className="tabular-mono text-base font-bold text-ink-primary">
                       {selectedSample.usle.soilLossTPerHaYr.toFixed(1)}
                     </div>

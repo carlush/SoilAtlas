@@ -1,8 +1,9 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { HelpCircle, X } from 'lucide-react';
+import { ArrowUpRight, HelpCircle, X } from 'lucide-react';
 import { HELP_GLOSSARY, type HelpTopicId } from '@/data/helpGlossary';
 import { useRegisterBackLayer } from '@/services/backNavigation';
+import { canOpenGlossaryTopic, openGlossaryTopic } from '@/services/glossaryNav';
 
 interface HelpTipProps {
   topic?: HelpTopicId;
@@ -10,11 +11,14 @@ interface HelpTipProps {
   text?: string;
   fieldTip?: string;
   impact?: string;
+  practicalMeaning?: string;
+  inlineText?: string;
   className?: string;
 }
 
 /**
- * Interactive (?) popover explaining soil terms in plain Russian without overflowing viewport edges.
+ * Interactive (?) or inline clickable term trigger opening a viewport-clamped popover
+ * with practical meaning and one-click jump to the Glossary tab.
  */
 export const HelpTip: React.FC<HelpTipProps> = ({
   topic,
@@ -22,6 +26,8 @@ export const HelpTip: React.FC<HelpTipProps> = ({
   text,
   fieldTip,
   impact,
+  practicalMeaning,
+  inlineText,
   className = '',
 }) => {
   const [open, setOpen] = useState(false);
@@ -37,7 +43,9 @@ export const HelpTip: React.FC<HelpTipProps> = ({
   const finalTitle = title ?? entry?.title ?? 'Справка';
   const finalText = text ?? entry?.text ?? '';
   const finalFieldTip = fieldTip ?? entry?.fieldTip;
+  const finalPractical = practicalMeaning ?? entry?.practicalMeaning;
   const finalImpact = impact ?? entry?.impact;
+  const glossaryAvailable = Boolean(topic && canOpenGlossaryTopic());
 
   useLayoutEffect(() => {
     if (!open || typeof window === 'undefined') return;
@@ -119,7 +127,7 @@ export const HelpTip: React.FC<HelpTipProps> = ({
   }, [open]);
 
   return (
-    <span ref={rootRef} className={`relative inline-flex items-center ${className}`}>
+    <span ref={rootRef} className={`relative inline-flex max-w-full min-w-0 items-center ${className}`}>
       <button
         ref={buttonRef}
         type="button"
@@ -129,9 +137,20 @@ export const HelpTip: React.FC<HelpTipProps> = ({
         }}
         aria-label={`Подсказка: ${finalTitle}`}
         aria-expanded={open}
-        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-hairline bg-recessed text-ink-secondary transition-colors hover:border-pine hover:text-pine"
+        className={
+          inlineText
+            ? 'inline-flex max-w-full min-w-0 items-center gap-1 rounded-[4px] border border-dashed border-hairline bg-recessed px-1.5 py-0.5 text-left text-[10px] font-medium text-ink-secondary transition-colors hover:border-pine hover:text-pine'
+            : 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-hairline bg-recessed text-ink-secondary transition-colors hover:border-pine hover:text-pine'
+        }
       >
-        <HelpCircle size={13} strokeWidth={1.85} />
+        {inlineText ? (
+          <>
+            <span className="min-w-0 truncate">{inlineText}</span>
+            <HelpCircle size={11} strokeWidth={1.85} className="shrink-0 text-pine" />
+          </>
+        ) : (
+          <HelpCircle size={13} strokeWidth={1.85} />
+        )}
       </button>
 
       {open &&
@@ -146,9 +165,16 @@ export const HelpTip: React.FC<HelpTipProps> = ({
             className="z-[90] overflow-y-auto rounded-sheet border border-pine bg-card p-4 text-left"
           >
             <div className="flex items-start justify-between gap-2 border-b border-hairline pb-2">
-              <span className="min-w-0 flex-1 break-words text-xs font-bold text-ink-primary">
-                {finalTitle}
-              </span>
+              <div className="min-w-0 flex-1">
+                {entry?.category && (
+                  <div className="font-mono text-[9px] uppercase tracking-[0.06em] text-pine">
+                    {entry.category}
+                  </div>
+                )}
+                <span className="block break-words text-xs font-bold text-ink-primary">
+                  {finalTitle}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -161,6 +187,11 @@ export const HelpTip: React.FC<HelpTipProps> = ({
 
             <div className="mt-2.5 space-y-2 text-xs leading-relaxed">
               <p className="break-words text-ink-primary">{finalText}</p>
+              {finalPractical && (
+                <div className="break-words rounded-[5px] border border-hairline bg-paper px-2.5 py-2 text-[11px] text-ink-secondary">
+                  <strong className="text-ink-primary">На практике:</strong> {finalPractical}
+                </div>
+              )}
               {finalFieldTip && (
                 <div className="break-words rounded-[5px] border border-hairline bg-recessed px-2.5 py-2 text-[11px] text-ink-secondary">
                   <strong className="text-pine">В поле:</strong> {finalFieldTip}
@@ -170,6 +201,21 @@ export const HelpTip: React.FC<HelpTipProps> = ({
                 <p className="break-words text-[11px] text-ink-muted">
                   <strong className="text-ink-secondary">Зачем нужно:</strong> {finalImpact}
                 </p>
+              )}
+              {glossaryAvailable && topic && (
+                <div className="border-t border-hairline pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      openGlossaryTopic(topic);
+                    }}
+                    className="inline-flex min-h-[30px] items-center gap-1 rounded-[4px] border border-pine bg-recessed px-2.5 text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+                  >
+                    <span>Открыть в словаре</span>
+                    <ArrowUpRight size={12} strokeWidth={2} className="shrink-0" />
+                  </button>
+                </div>
               )}
             </div>
           </div>,

@@ -15,6 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { HelpTip } from '@/components/help/HelpTip';
+import { findMatchingGlossaryTerms } from '@/data/helpGlossary';
 import { soilDb } from '@/db/soilDb';
 import { askDigitalSoilScientist } from '@/services/agroChatAi';
 import { useRegisterBackLayer } from '@/services/backNavigation';
@@ -598,6 +600,27 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                     <div className="mt-2.5 whitespace-pre-line break-words text-xs leading-relaxed text-ink-primary sm:text-[13px]">
                       {item.response}
                     </div>
+                    {(() => {
+                      const detectedTerms = findMatchingGlossaryTerms(
+                        `${item.prompt}\n${item.response}`,
+                        5,
+                      );
+                      if (detectedTerms.length === 0) return null;
+                      return (
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-2.5">
+                          <span className="shrink-0 font-mono text-[10px] uppercase text-ink-muted">
+                            ТЕРМИНЫ:
+                          </span>
+                          {detectedTerms.map((term) => (
+                            <HelpTip
+                              key={term.id}
+                              topic={term.id}
+                              inlineText={term.term}
+                            />
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </article>
               );

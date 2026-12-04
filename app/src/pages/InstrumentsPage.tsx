@@ -468,34 +468,44 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
 
               {/* USLE Factors Breakdown (Pro or expanded) */}
               {advancedUsleOpen && (
-                <div className="mt-4 grid grid-cols-5 gap-2 rounded-instrument border border-hairline bg-recessed p-2.5 text-center">
-                  <div>
-                    <div className="font-mono text-[10px] text-ink-muted">R</div>
-                    <div className="tabular-mono text-xs font-bold text-ink-primary">
+                <div className="mt-4 grid grid-cols-5 gap-1.5 rounded-instrument border border-hairline bg-recessed p-2.5 text-center sm:gap-2">
+                  <div className="min-w-0">
+                    <div className="flex justify-center">
+                      <HelpTip topic="r_factor" inlineText="R" />
+                    </div>
+                    <div className="tabular-mono mt-1 text-xs font-bold text-ink-primary">
                       {usleResult.rFactor}
                     </div>
                   </div>
-                  <div>
-                    <div className="font-mono text-[10px] text-ink-muted">K</div>
-                    <div className="tabular-mono text-xs font-bold text-ink-primary">
+                  <div className="min-w-0">
+                    <div className="flex justify-center">
+                      <HelpTip topic="k_factor" inlineText="K" />
+                    </div>
+                    <div className="tabular-mono mt-1 text-xs font-bold text-ink-primary">
                       {usleResult.kFactor}
                     </div>
                   </div>
-                  <div>
-                    <div className="font-mono text-[10px] text-ink-muted">LS</div>
-                    <div className="tabular-mono text-xs font-bold text-ink-primary">
+                  <div className="min-w-0">
+                    <div className="flex justify-center">
+                      <HelpTip topic="ls_factor" inlineText="LS" />
+                    </div>
+                    <div className="tabular-mono mt-1 text-xs font-bold text-ink-primary">
                       {usleResult.lsFactor}
                     </div>
                   </div>
-                  <div>
-                    <div className="font-mono text-[10px] text-ink-muted">C</div>
-                    <div className="tabular-mono text-xs font-bold text-ink-primary">
+                  <div className="min-w-0">
+                    <div className="flex justify-center">
+                      <HelpTip topic="c_factor" inlineText="C" />
+                    </div>
+                    <div className="tabular-mono mt-1 text-xs font-bold text-ink-primary">
                       {usleResult.cFactor}
                     </div>
                   </div>
-                  <div>
-                    <div className="font-mono text-[10px] text-ink-muted">P</div>
-                    <div className="tabular-mono text-xs font-bold text-ink-primary">
+                  <div className="min-w-0">
+                    <div className="flex justify-center">
+                      <HelpTip topic="p_factor" inlineText="P" />
+                    </div>
+                    <div className="tabular-mono mt-1 text-xs font-bold text-ink-primary">
                       {usleResult.pFactor}
                     </div>
                   </div>
@@ -547,8 +557,9 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                   <div className="mt-3 space-y-4">
                     <div className="rounded-instrument border border-hairline bg-recessed p-3">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                          {copy.rFactorLabel}
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                          <span>{copy.rFactorLabel}</span>
+                          <HelpTip topic="r_factor" />
                         </span>
                         <button
                           type="button"
@@ -588,8 +599,9 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                     </div>
 
                     <div>
-                      <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                        РАСТИТЕЛЬНЫЙ ПОКРОВ (C)
+                      <span className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                        <span>РАСТИТЕЛЬНЫЙ ПОКРОВ (C)</span>
+                        <HelpTip topic="c_factor" />
                       </span>
                       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                         {COVER_C_PRESETS.map((c) => (
@@ -610,8 +622,9 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                     </div>
 
                     <div>
-                      <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                        ПРОТИВОЭРОЗИОННЫЕ МЕРЫ (P)
+                      <span className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                        <span>ПРОТИВОЭРОЗИОННЫЕ МЕРЫ (P)</span>
+                        <HelpTip topic="p_factor" />
                       </span>
                       <div className="grid grid-cols-2 gap-1.5">
                         {PRACTICE_P_PRESETS.map((p) => (
@@ -762,6 +775,15 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
             </div>
 
             <div className="atlas-surface p-5">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                  ГРАНУЛОМЕТРИЯ И ТЕСТ КАЧИНСКОГО
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <HelpTip topic="granulometry" inlineText="Состав" />
+                  <HelpTip topic="physical_clay" inlineText="Глина &lt; 0.01 мм" />
+                </div>
+              </div>
               <KachinskyRibbonPicker
                 value={granulometry}
                 onChange={setGranulometry}
@@ -796,28 +818,36 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
               </p>
 
               {/* Bonitet 4-axis breakdown */}
-              <div className="mt-4 grid grid-cols-4 gap-2 rounded-instrument border border-hairline bg-recessed p-2.5 text-center">
-                <div>
-                  <div className="font-mono text-[10px] text-ink-muted">ГУМУС 40%</div>
-                  <div className="tabular-mono text-sm font-bold text-ink-primary">
+              <div className="mt-4 grid grid-cols-2 gap-2 rounded-instrument border border-hairline bg-recessed p-2.5 text-center sm:grid-cols-4">
+                <div className="min-w-0">
+                  <div className="flex justify-center">
+                    <HelpTip topic="humus" inlineText="ГУМУС 40%" />
+                  </div>
+                  <div className="tabular-mono mt-1 text-sm font-bold text-ink-primary">
                     {dokuchaevResult.bonitetBreakdown.humusScore}
                   </div>
                 </div>
-                <div>
-                  <div className="font-mono text-[10px] text-ink-muted">A₁ 20%</div>
-                  <div className="tabular-mono text-sm font-bold text-ink-primary">
+                <div className="min-w-0">
+                  <div className="flex justify-center">
+                    <HelpTip topic="a1_horizon" inlineText="A₁ 20%" />
+                  </div>
+                  <div className="tabular-mono mt-1 text-sm font-bold text-ink-primary">
                     {dokuchaevResult.bonitetBreakdown.thicknessScore}
                   </div>
                 </div>
-                <div>
-                  <div className="font-mono text-[10px] text-ink-muted">pH 20%</div>
-                  <div className="tabular-mono text-sm font-bold text-ink-primary">
+                <div className="min-w-0">
+                  <div className="flex justify-center">
+                    <HelpTip topic="ph" inlineText="pH 20%" />
+                  </div>
+                  <div className="tabular-mono mt-1 text-sm font-bold text-ink-primary">
                     {dokuchaevResult.bonitetBreakdown.phScore}
                   </div>
                 </div>
-                <div>
-                  <div className="font-mono text-[10px] text-ink-muted">СТР 20%</div>
-                  <div className="tabular-mono text-sm font-bold text-ink-primary">
+                <div className="min-w-0">
+                  <div className="flex justify-center">
+                    <HelpTip topic="structure" inlineText="СТР 20%" />
+                  </div>
+                  <div className="tabular-mono mt-1 text-sm font-bold text-ink-primary">
                     {dokuchaevResult.bonitetBreakdown.structureScore}
                   </div>
                 </div>
@@ -1001,10 +1031,13 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
               )}
 
               {highlightSotka && (
-                <div className="mt-3 rounded-instrument border border-pine/30 bg-recessed px-3.5 py-2 text-xs text-ink-secondary">
-                  Для дачи и огорода ориентируйтесь на выделенную колонку{' '}
-                  <strong className="font-semibold text-pine">«кг / сотка»</strong>{' '}
-                  (1 сотка = 100 м², это примерно 10×10 метров).
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-instrument border border-pine/30 bg-recessed px-3.5 py-2 text-xs text-ink-secondary">
+                  <span>
+                    Для дачи и огорода ориентируйтесь на выделенную колонку{' '}
+                    <strong className="font-semibold text-pine">«кг / сотка»</strong>{' '}
+                    (1 сотка = 100 м², это примерно 10×10 метров).
+                  </span>
+                  <HelpTip topic="sotka_calc" inlineText="Как считать на грядку" />
                 </div>
               )}
 
@@ -1124,7 +1157,10 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
             {/* Liming Module */}
             <div className="atlas-surface p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="specimen-line">ИЗВЕСТКОВАНИЕ КИСЛЫХ ПОЧВ</div>
+                <div className="flex items-center gap-1.5">
+                  <div className="specimen-line">ИЗВЕСТКОВАНИЕ КИСЛЫХ ПОЧВ</div>
+                  <HelpTip topic="lime_dolomite" />
+                </div>
                 <StatusBadge
                   label={
                     fertilizerPlan.liming.needsLiming

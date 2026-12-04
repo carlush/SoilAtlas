@@ -47,12 +47,17 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
     return GLOSSARY_LIST.filter((entry) => {
       if (category !== 'Все' && entry.category !== category) return false;
       if (!q) return true;
-      return (
-        entry.term.toLowerCase().includes(q) ||
-        entry.plainName.toLowerCase().includes(q) ||
-        entry.text.toLowerCase().includes(q) ||
-        entry.fieldTip.toLowerCase().includes(q)
-      );
+      const haystack = [
+        entry.term,
+        entry.plainName,
+        entry.text,
+        entry.practicalMeaning ?? '',
+        entry.fieldTip,
+        ...(entry.synonyms ?? []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
     });
   }, [query, category]);
 

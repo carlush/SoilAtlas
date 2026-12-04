@@ -28,6 +28,7 @@ import { GlossaryPage } from '@/pages/GlossaryPage';
 import { InstrumentsPage, type InstrumentTab } from '@/pages/InstrumentsPage';
 import { JournalPage } from '@/pages/JournalPage';
 import { PassportPage } from '@/pages/PassportPage';
+import { HELP_GLOSSARY, type HelpTopicId } from '@/data/helpGlossary';
 import {
   checkForAndroidAppUpdate,
   type AppUpdateInfo,
@@ -43,13 +44,24 @@ import {
   recordTabTransition,
   resetTabHistory,
 } from '@/services/backNavigation';
+import { registerGlossaryOpener } from '@/services/glossaryNav';
 import { isNativePlatform } from '@/services/supabaseClient';
 import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import type { ExperienceLevel, NavTab, SoilSample } from '@/types/soil';
 
+function readInitialTermFromUrl(): HelpTopicId | null {
+  if (typeof window === 'undefined') return null;
+  const raw = new URLSearchParams(window.location.search).get('term');
+  return raw && raw in HELP_GLOSSARY ? (raw as HelpTopicId) : null;
+}
+
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<NavTab>('journal');
-  const activeTabRef = useRef<NavTab>('journal');
+  const [focusedGlossaryTopic, setFocusedGlossaryTopic] =
+    useState<HelpTopicId | null>(() => readInitialTermFromUrl());
+  const [activeTab, setActiveTab] = useState<NavTab>(() =>
+    readInitialTermFromUrl() ? 'glossary' : 'journal',
+  );
+  const activeTabRef = useRef<NavTab>(activeTab);
   activeTabRef.current = activeTab;
 
   const [editingSample, setEditingSample] = useState<SoilSample | null>(null);
@@ -161,6 +173,14 @@ export const App: React.FC = () => {
     recordTabTransition(tab);
     setActiveTab(tab);
   }, []);
+
+  useEffect(() => {
+    registerGlossaryOpener((topicId) => {
+      setFocusedGlossaryTopic(topicId);
+      navigateToTab('glossary');
+    });
+    return () => registerGlossaryOpener(null);
+  }, [navigateToTab]);
 
   const handleEditSample = useCallback(
     (sample: SoilSample) => {
@@ -458,7 +478,12 @@ export const App: React.FC = () => {
             onOpenSettings={() => handleOpenSettings('ai')}
           />
         )}
-        {activeTab === 'glossary' && <GlossaryPage />}
+        {activeTab === 'glossary' && (
+          <GlossaryPage
+            focusedTopicId={focusedGlossaryTopic}
+            onClearFocusedTopic={() => setFocusedGlossaryTopic(null)}
+          />
+        )}
         {activeTab === 'passport' && (
           <PassportPage
             plot={activePlot}

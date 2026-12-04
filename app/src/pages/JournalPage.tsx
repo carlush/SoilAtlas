@@ -16,6 +16,7 @@ import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
 import { VernierPhScale, describePhLevel } from '@/components/instruments/VernierPhScale';
+import { getHorizonTopicId } from '@/data/helpGlossary';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 import { getLevelCopy } from '@/utils/levelLabels';
@@ -358,30 +359,30 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                   {/* Prominent KPI Row */}
                   <div className="mt-4 grid grid-cols-3 gap-2.5 sm:gap-3">
                     <div className="min-w-0">
-                      <div className="truncate font-mono text-[10px] uppercase text-ink-muted">
-                        {copy.phCardLabel}
+                      <div className="mb-1">
+                        <HelpTip topic="ph" inlineText={copy.phCardLabel} />
                       </div>
                       <div
-                        className="tabular-mono mt-0.5 text-xl font-bold leading-none sm:text-2xl"
+                        className="tabular-mono text-xl font-bold leading-none sm:text-2xl"
                         style={{ color: phInfo.color }}
                       >
                         {sample.ph.toFixed(1)}
                       </div>
                     </div>
                     <div className="min-w-0">
-                      <div className="truncate font-mono text-[10px] uppercase text-ink-muted">
-                        {copy.humusCardLabel}
+                      <div className="mb-1">
+                        <HelpTip topic="humus" inlineText={copy.humusCardLabel} />
                       </div>
-                      <div className="tabular-mono mt-0.5 text-xl font-bold leading-none text-ink-primary sm:text-2xl">
+                      <div className="tabular-mono text-xl font-bold leading-none text-ink-primary sm:text-2xl">
                         {sample.humusPct.toFixed(1)}%
                       </div>
                     </div>
                     <div className="min-w-0">
-                      <div className="truncate font-mono text-[10px] uppercase text-ink-muted">
-                        {copy.usleCardLabel}
+                      <div className="mb-1">
+                        <HelpTip topic="usle" inlineText={copy.usleCardLabel} />
                       </div>
                       <div
-                        className={`tabular-mono mt-0.5 flex flex-wrap items-baseline gap-x-0.5 text-xl font-bold leading-none sm:text-2xl ${
+                        className={`tabular-mono flex flex-wrap items-baseline gap-x-0.5 text-xl font-bold leading-none sm:text-2xl ${
                           sample.usle.soilLossTPerHaYr >= 12
                             ? 'text-status-danger'
                             : sample.usle.soilLossTPerHaYr >= 5
@@ -413,9 +414,13 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                 {/* Geometric Horizon Strip */}
                 <div className="mt-4 w-full min-w-0 rounded-instrument border border-hairline bg-recessed p-2.5">
                   <div className="mb-1.5 flex items-center justify-between gap-2 font-mono text-[10px] text-ink-muted">
-                    <span className="min-w-0 truncate">
-                      ГОРИЗОНТЫ · {GRANULOMETRY_LABELS[sample.granulometry]}
-                    </span>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <HelpTip topic="horizons" inlineText="Горизонты" />
+                      <HelpTip
+                        topic="granulometry"
+                        inlineText={GRANULOMETRY_LABELS[sample.granulometry]}
+                      />
+                    </div>
                     <span className="shrink-0">0–{totalDepth} СМ</span>
                   </div>
                   <div className="flex h-3 w-full overflow-hidden rounded-[3px] border border-hairline/70">
@@ -506,16 +511,22 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                       onSelectHorizon={setSelectedHorizon}
                     />
                     {selectedHorizon && (
-                      <div className="mt-2 break-words rounded-instrument border border-hairline bg-recessed px-3 py-2 text-xs text-ink-secondary">
-                        <strong className="font-mono text-ink-primary">
-                          {selectedHorizon.code}
-                        </strong>{' '}
-                        · {selectedHorizon.label} ({selectedHorizon.topCm}–
-                        {selectedHorizon.bottomCm} см
-                        {selectedHorizon.munsellCode
-                          ? `, Munsell ${selectedHorizon.munsellCode}`
-                          : ''}
-                        )
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 break-words rounded-instrument border border-hairline bg-recessed px-3 py-2 text-xs text-ink-secondary">
+                        <div className="min-w-0 flex-1">
+                          <strong className="font-mono text-ink-primary">
+                            {selectedHorizon.code}
+                          </strong>{' '}
+                          · {selectedHorizon.label} ({selectedHorizon.topCm}–
+                          {selectedHorizon.bottomCm} см
+                          {selectedHorizon.munsellCode
+                            ? `, Munsell ${selectedHorizon.munsellCode}`
+                            : ''}
+                          )
+                        </div>
+                        <HelpTip
+                          topic={getHorizonTopicId(selectedHorizon.code)}
+                          inlineText={`О слое ${selectedHorizon.code}`}
+                        />
                       </div>
                     )}
                   </div>
@@ -616,8 +627,9 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                         <span className="min-w-0 truncate">ГРАНУЛОМЕТРИЯ (КАЧИНСКИЙ)</span>
                         <HelpTip topic="kachinsky" />
                       </dt>
-                      <dd className="mt-0.5 break-words font-semibold text-ink-primary">
-                        {GRANULOMETRY_LABELS[selectedSample.granulometry]}
+                      <dd className="mt-0.5 flex flex-wrap items-center gap-1.5 font-semibold text-ink-primary">
+                        <span>{GRANULOMETRY_LABELS[selectedSample.granulometry]}</span>
+                        <HelpTip topic="granulometry" inlineText="Что это?" />
                       </dd>
                     </div>
                     <div className="min-w-0 border-t border-hairline p-3.5 sm:border-l sm:border-t-0">
