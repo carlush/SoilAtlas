@@ -500,6 +500,7 @@ export const App: React.FC = () => {
           glossaryOpen ||
           settingsOpen ||
           Boolean(updateInfo) ||
+          activeTab === 'ai' ||
           settings.showMascotButton === false
         }
         activeTab={activeTab}

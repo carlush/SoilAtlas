@@ -686,7 +686,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                 className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-card px-4 py-3 sm:px-5"
                 style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom))' }}
               >
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                   <button
                     type="button"
                     onClick={() => {
@@ -694,7 +694,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                       setSelectedSample(null);
                       onEditSample(target);
                     }}
-                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-primary hover:border-pine"
+                    className="inline-flex min-h-[40px] flex-1 shrink-0 items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-primary hover:border-pine sm:flex-initial"
                   >
                     <Pencil size={14} strokeWidth={1.75} className="shrink-0" />
                     <span>Редактировать</span>
@@ -705,7 +705,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                       setSelectedSample(null);
                       onNavigate('instruments');
                     }}
-                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-primary hover:border-pine"
+                    className="inline-flex min-h-[40px] flex-1 shrink-0 items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-primary hover:border-pine sm:flex-initial"
                   >
                     <Sparkles size={14} strokeWidth={1.75} className="shrink-0 text-pine" />
                     <span>В приборах</span>
@@ -714,7 +714,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedSample(null)}
-                  className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-instrument bg-pine px-5 text-xs font-semibold text-ink-onPine"
+                  className="inline-flex min-h-[40px] w-full shrink-0 items-center justify-center rounded-instrument bg-pine px-5 text-xs font-semibold text-ink-onPine sm:w-auto"
                 >
                   Готово
                 </button>

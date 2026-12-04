@@ -8,11 +8,11 @@
   <img src="./qr-code.png" alt="QR-код для открытия SoilAtlas на телефоне" width="180" />
 </p>
 
-Наведите камеру телефона на QR-код, чтобы сразу скачать актуальный Android APK (`SoilAtlas-latest.apk`, текущая версия `v1.3.1`):
+Наведите камеру телефона на QR-код, чтобы сразу скачать актуальный Android APK (`SoilAtlas-latest.apk`, текущая версия `v1.3.2`):
 
 - **Лендинг и быстрый вход:** https://carlush.github.io/SoilAtlas/
 - **Веб-версия (PWA):** https://carlush.github.io/SoilAtlas/app/
-- **Скачать Android `.apk` (`v1.3.1`, всегда свежий релиз):** https://github.com/carlush/SoilAtlas/releases/latest/download/SoilAtlas-latest.apk
+- **Скачать Android `.apk` (`v1.3.2`, всегда свежий релиз):** https://github.com/carlush/SoilAtlas/releases/latest/download/SoilAtlas-latest.apk
 - **Репозиторий:** https://github.com/carlush/SoilAtlas
 
 ## Как подключить ИИ (и работать без VPN)
@@ -35,7 +35,7 @@
 - `/server` — сервер синхронизации и JWT-авторизации (ASP.NET Core .NET 8 + EF Core + SQLite)
 - `/landing` — промо-лендинг для корня GitHub Pages (`/`)
 - `/qr-code.png` — рабочий QR-код (коррекция ошибок `H`) со ссылкой на прямую загрузку `SoilAtlas-latest.apk`
-- `/.github/workflows` — CI/CD автоматической сборки `SoilAtlas-latest.apk` / `SoilAtlas-v1.3.1.apk` и деплоя GitHub Pages
+- `/.github/workflows` — CI/CD автоматической сборки `SoilAtlas-latest.apk` / `SoilAtlas-v1.3.2.apk` и деплоя GitHub Pages
 
 ## Научная и учебная база
 

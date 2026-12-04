@@ -83,10 +83,10 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const mainBottomPaddingClass =
     navLayout === 'bottom'
-      ? 'pb-[calc(5.5rem+var(--safe-bottom))]'
+      ? 'pb-[calc(6.25rem+var(--safe-bottom))]'
       : navLayout === 'sidebar'
-        ? 'pb-[calc(1.5rem+var(--safe-bottom))]'
-        : 'pb-[calc(5.5rem+var(--safe-bottom))] lg:pb-6';
+        ? 'pb-[calc(4.5rem+var(--safe-bottom))] lg:pb-20'
+        : 'pb-[calc(6.25rem+var(--safe-bottom))] lg:pb-20';
 
   return (
     <div

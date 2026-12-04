@@ -58,7 +58,8 @@ export const GlossaryPage: React.FC = () => {
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
             />
             <input
-              type="search"
+              type="text"
+              role="searchbox"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Найти термин (гумус, pH, доломитка, USLE, Манселл)..."

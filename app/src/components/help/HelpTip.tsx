@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { HelpCircle, X } from 'lucide-react';
 import { HELP_GLOSSARY, type HelpTopicId } from '@/data/helpGlossary';
 import { useRegisterBackLayer } from '@/services/backNavigation';
@@ -13,7 +14,7 @@ interface HelpTipProps {
 }
 
 /**
- * Interactive (?) popover explaining soil terms in plain Russian without cluttering screens.
+ * Interactive (?) popover explaining soil terms in plain Russian without overflowing viewport edges.
  */
 export const HelpTip: React.FC<HelpTipProps> = ({
   topic,
@@ -24,7 +25,10 @@ export const HelpTip: React.FC<HelpTipProps> = ({
   className = '',
 }) => {
   const [open, setOpen] = useState(false);
+  const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
   const rootRef = useRef<HTMLSpanElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const tipId = useId();
 
   useRegisterBackLayer(open, () => setOpen(false), `help-tip-${tipId}`);
@@ -35,13 +39,74 @@ export const HelpTip: React.FC<HelpTipProps> = ({
   const finalFieldTip = fieldTip ?? entry?.fieldTip;
   const finalImpact = impact ?? entry?.impact;
 
+  useLayoutEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+
+    const updatePosition = () => {
+      const margin = 12;
+      if (window.innerWidth < 640) {
+        setPopoverStyle({
+          position: 'fixed',
+          left: margin,
+          right: margin,
+          bottom: 'calc(5.2rem + var(--safe-bottom))',
+          maxHeight: '65dvh',
+        });
+        return;
+      }
+
+      const rect = buttonRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      const popWidth = Math.min(320, window.innerWidth - margin * 2);
+      const clampedLeft = Math.max(
+        margin,
+        Math.min(rect.left, window.innerWidth - popWidth - margin),
+      );
+      const spaceBelow = window.innerHeight - rect.bottom - margin;
+      const openAbove = spaceBelow < 240 && rect.top > 240;
+
+      if (openAbove) {
+        setPopoverStyle({
+          position: 'fixed',
+          left: clampedLeft,
+          bottom: Math.max(margin, window.innerHeight - rect.top + 8),
+          width: popWidth,
+          maxHeight: Math.max(180, rect.top - margin - 8),
+        });
+      } else {
+        setPopoverStyle({
+          position: 'fixed',
+          left: clampedLeft,
+          top: Math.min(window.innerHeight - 160, rect.bottom + 8),
+          width: popWidth,
+          maxHeight: Math.max(180, window.innerHeight - rect.bottom - margin - 8),
+        });
+      }
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
     };
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const insideTrigger = Boolean(rootRef.current?.contains(target));
+      const insidePopover = Boolean(popoverRef.current?.contains(target));
+      if (!insideTrigger && !insidePopover) {
         setOpen(false);
       }
     };
@@ -56,6 +121,7 @@ export const HelpTip: React.FC<HelpTipProps> = ({
   return (
     <span ref={rootRef} className={`relative inline-flex items-center ${className}`}>
       <button
+        ref={buttonRef}
         type="button"
         onClick={(e) => {
           e.stopPropagation();
@@ -63,45 +129,52 @@ export const HelpTip: React.FC<HelpTipProps> = ({
         }}
         aria-label={`Подсказка: ${finalTitle}`}
         aria-expanded={open}
-        className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-hairline bg-recessed text-ink-secondary transition-colors hover:border-pine hover:text-pine"
+        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-hairline bg-recessed text-ink-secondary transition-colors hover:border-pine hover:text-pine"
       >
         <HelpCircle size={13} strokeWidth={1.85} />
       </button>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-label={finalTitle}
-          onClick={(e) => e.stopPropagation()}
-          className="fixed inset-x-3 bottom-20 z-50 rounded-sheet border border-pine/50 bg-card p-4 text-left sm:absolute sm:inset-auto sm:left-0 sm:top-full sm:mt-2 sm:w-80"
-        >
-          <div className="flex items-start justify-between gap-2 border-b border-hairline pb-2">
-            <span className="text-xs font-bold text-ink-primary">{finalTitle}</span>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] border border-hairline text-ink-muted hover:text-ink-primary"
-              aria-label="Закрыть подсказку"
-            >
-              <X size={13} strokeWidth={1.75} />
-            </button>
-          </div>
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            role="dialog"
+            aria-label={finalTitle}
+            style={popoverStyle}
+            onClick={(e) => e.stopPropagation()}
+            className="z-[90] overflow-y-auto rounded-sheet border border-pine bg-card p-4 text-left"
+          >
+            <div className="flex items-start justify-between gap-2 border-b border-hairline pb-2">
+              <span className="min-w-0 flex-1 break-words text-xs font-bold text-ink-primary">
+                {finalTitle}
+              </span>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] border border-hairline text-ink-muted hover:text-ink-primary"
+                aria-label="Закрыть подсказку"
+              >
+                <X size={13} strokeWidth={1.75} />
+              </button>
+            </div>
 
-          <div className="mt-2.5 space-y-2 text-xs leading-relaxed">
-            <p className="text-ink-primary">{finalText}</p>
-            {finalFieldTip && (
-              <div className="rounded-[5px] border border-hairline bg-recessed px-2.5 py-2 text-[11px] text-ink-secondary">
-                <strong className="text-pine">В поле:</strong> {finalFieldTip}
-              </div>
-            )}
-            {finalImpact && (
-              <p className="text-[11px] text-ink-muted">
-                <strong className="text-ink-secondary">Зачем нужно:</strong> {finalImpact}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
+            <div className="mt-2.5 space-y-2 text-xs leading-relaxed">
+              <p className="break-words text-ink-primary">{finalText}</p>
+              {finalFieldTip && (
+                <div className="break-words rounded-[5px] border border-hairline bg-recessed px-2.5 py-2 text-[11px] text-ink-secondary">
+                  <strong className="text-pine">В поле:</strong> {finalFieldTip}
+                </div>
+              )}
+              {finalImpact && (
+                <p className="break-words text-[11px] text-ink-muted">
+                  <strong className="text-ink-secondary">Зачем нужно:</strong> {finalImpact}
+                </p>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
     </span>
   );
 };
