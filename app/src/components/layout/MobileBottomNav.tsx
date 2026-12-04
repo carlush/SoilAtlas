@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   BookOpen,
+  ClipboardList,
   Compass,
   FileSpreadsheet,
   Map as MapIcon,
@@ -39,8 +40,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         aria-current={active ? 'page' : undefined}
         aria-label={label}
       >
-        <Icon size={19} strokeWidth={active ? 2 : 1.6} />
-        <span className="max-w-full truncate text-[9.5px] font-medium leading-none sm:text-[10px]">
+        <Icon size={17} strokeWidth={active ? 2 : 1.6} className="shrink-0 sm:h-[19px] sm:w-[19px]" />
+        <span className="w-full truncate text-center text-[9px] font-medium leading-none tracking-[-0.02em] sm:text-[10px] sm:tracking-normal">
           {label}
         </span>
         {active && (
@@ -65,23 +66,24 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         paddingRight: 'calc(0.25rem + var(--safe-right))',
       }}
     >
-      <div className="mx-auto flex max-w-2xl items-center justify-between gap-0.5 pt-1.5">
+      <div className="mx-auto flex max-w-3xl items-center justify-between gap-0.5 pt-1.5">
         {renderTabButton('atlas', 'Карта', MapIcon)}
-        {renderTabButton('journal', 'Дневник', BookOpen)}
+        {renderTabButton('journal', 'Дневник', ClipboardList)}
+        {renderTabButton('instruments', 'Приборы', Compass)}
 
         <button
           type="button"
           data-tour="nav-capture"
           onClick={() => onSelectTab('capture')}
-          className="flex h-[44px] min-w-[46px] shrink-0 items-center justify-center rounded-sheet bg-pine px-2.5 text-ink-onPine transition-transform active:scale-95 sm:min-w-[56px] sm:px-3.5"
+          className="flex h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-sheet bg-pine px-2 text-ink-onPine transition-transform active:scale-95 sm:h-[44px] sm:min-w-[54px] sm:px-3.5"
           aria-current={activeTab === 'capture' ? 'page' : undefined}
           aria-label="Добавить пробу"
         >
-          <Plus size={21} strokeWidth={2.25} />
+          <Plus size={20} strokeWidth={2.25} className="shrink-0" />
         </button>
 
-        {renderTabButton('instruments', 'Приборы', Compass)}
         {renderTabButton('ai', 'ИИ', Sparkles)}
+        {renderTabButton('glossary', 'Словарь', BookOpen)}
         {renderTabButton('passport', 'Паспорт', FileSpreadsheet)}
       </div>
     </nav>

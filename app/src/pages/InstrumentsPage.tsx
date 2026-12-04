@@ -57,6 +57,7 @@ interface InstrumentsPageProps {
   defaultAreaUnit?: 'ha' | 'sotka';
   requestedSubTab?: InstrumentTab | null;
   onClearRequestedSubTab?: () => void;
+  onOpenGlossary?: () => void;
 }
 
 export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
@@ -66,6 +67,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
   defaultAreaUnit,
   requestedSubTab,
   onClearRequestedSubTab,
+  onOpenGlossary,
 }) => {
   const seed = samples[0];
   const copy = getLevelCopy(experienceLevel);
@@ -322,16 +324,16 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
   return (
     <div className="space-y-5">
       {/* Header + Quick Sample Preset Loader */}
-      <section className="atlas-surface p-5 sm:p-6">
+      <section className="atlas-surface min-w-0 p-4 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <div className="specimen-line">
+          <div className="min-w-0 flex-1">
+            <div className="specimen-line break-words">
               ПОЛЕВЫЕ ПРИБОРЫ И НАУЧНОЕ ЯДРО · {plot?.name ?? 'ПОЛИГОН'}
             </div>
-            <h1 className="mt-1 text-2xl font-bold text-ink-primary sm:text-3xl">
+            <h1 className="mt-1 break-words text-2xl font-bold text-ink-primary sm:text-3xl">
               Измерительные приборы и калькуляторы
             </h1>
-            <p className="mt-1 text-sm text-ink-secondary">
+            <p className="mt-1 text-xs leading-relaxed text-ink-secondary sm:text-sm">
               Уклономер, USLE, линейка-нониус pH, гранулометрия Качинского,
               классификатор Докучаева и расчёт NPK / известкования.
             </p>
@@ -354,13 +356,13 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setSubTab(tab.id)}
-                  className={`inline-flex min-h-[42px] items-center gap-2 rounded-instrument border px-3.5 text-xs font-semibold transition-colors ${
+                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-instrument border px-3.5 text-xs font-semibold transition-colors ${
                     active
                       ? 'border-pine bg-pine text-ink-onPine'
                       : 'border-hairline bg-recessed text-ink-secondary hover:text-ink-primary'
                   }`}
                 >
-                  <Icon size={15} strokeWidth={1.75} />
+                  <Icon size={15} strokeWidth={1.75} className="shrink-0" />
                   <span>{tab.label}</span>
                 </button>
               );
@@ -1015,7 +1017,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       <th className="px-3 py-2.5 text-right">кг / га</th>
                       <th
                         className={`px-3 py-2.5 text-right ${
-                          highlightSotka ? 'bg-pine/10 font-bold text-pine' : ''
+                          highlightSotka ? 'bg-recessed font-bold text-pine' : ''
                         }`}
                       >
                         кг / сотка
@@ -1033,7 +1035,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       </td>
                       <td
                         className={`tabular-mono px-3 py-2.5 text-right ${
-                          highlightSotka ? 'bg-pine/10 font-bold text-pine' : ''
+                          highlightSotka ? 'bg-recessed font-bold text-pine' : ''
                         }`}
                       >
                         {fertilizerPlan.perSotkaKg.ammoniumNitrateKgPerHa}
@@ -1051,7 +1053,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       </td>
                       <td
                         className={`tabular-mono px-3 py-2.5 text-right ${
-                          highlightSotka ? 'bg-pine/10 font-bold text-pine' : ''
+                          highlightSotka ? 'bg-recessed font-bold text-pine' : ''
                         }`}
                       >
                         {fertilizerPlan.perSotkaKg.ureaKgPerHa}
@@ -1069,7 +1071,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       </td>
                       <td
                         className={`tabular-mono px-3 py-2.5 text-right ${
-                          highlightSotka ? 'bg-pine/10 font-bold text-pine' : ''
+                          highlightSotka ? 'bg-recessed font-bold text-pine' : ''
                         }`}
                       >
                         {fertilizerPlan.perSotkaKg.superphosphateKgPerHa}
@@ -1087,7 +1089,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       </td>
                       <td
                         className={`tabular-mono px-3 py-2.5 text-right ${
-                          highlightSotka ? 'bg-pine/10 font-bold text-pine' : ''
+                          highlightSotka ? 'bg-recessed font-bold text-pine' : ''
                         }`}
                       >
                         {fertilizerPlan.perSotkaKg.potassiumChlorideKgPerHa}
@@ -1096,7 +1098,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                         {fertilizerPlan.totalPlotKg.potassiumChlorideKgPerHa} кг
                       </td>
                     </tr>
-                    <tr className="bg-recessed/50">
+                    <tr className="bg-recessed">
                       <td className="px-3.5 py-2.5 font-semibold text-pine">
                         Нитроаммофоска (16-16-16, база)
                       </td>
@@ -1105,7 +1107,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       </td>
                       <td
                         className={`tabular-mono px-3 py-2.5 text-right font-bold ${
-                          highlightSotka ? 'bg-pine/10 text-pine' : ''
+                          highlightSotka ? 'bg-recessed text-pine' : ''
                         }`}
                       >
                         {fertilizerPlan.perSotkaKg.nitroammophoskaKgPerHa}
@@ -1138,8 +1140,8 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
               </p>
 
               {fertilizerPlan.liming.needsLiming && (
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  <div className="atlas-recessed p-3">
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="atlas-recessed min-w-0 p-3">
                     <div className="font-mono text-[10px] uppercase text-ink-muted">
                       ДОЛОМИТОВАЯ МУКА
                     </div>
@@ -1169,7 +1171,9 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
       )}
 
       {/* TAB 4: Field Reference Handbook */}
-      {subTab === 'handbook' && <FieldHandbookPanel />}
+      {subTab === 'handbook' && (
+        <FieldHandbookPanel onOpenGlossary={onOpenGlossary} />
+      )}
     </div>
   );
 };

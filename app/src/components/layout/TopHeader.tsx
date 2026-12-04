@@ -406,7 +406,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                           className={`flex min-h-[44px] w-full items-start justify-between gap-2 rounded-instrument border px-2.5 py-2 text-left transition-colors ${
                             selected
                               ? 'border-pine bg-recessed'
-                              : 'border-transparent hover:bg-recessed/60'
+                              : 'border-transparent hover:bg-recessed'
                           }`}
                         >
                           <div className="min-w-0">
@@ -707,13 +707,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             aria-modal="true"
             aria-labelledby="create-plot-title"
           >
-            <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-sheet border border-hairline bg-card">
-            <div className="flex items-start justify-between border-b border-hairline px-5 py-4">
-              <div>
+            <div className="flex max-h-[92dvh] w-full max-w-lg min-w-0 flex-col overflow-hidden rounded-sheet border border-hairline bg-card">
+            <div className="flex items-start justify-between gap-3 border-b border-hairline px-4 py-3.5 sm:px-5 sm:py-4">
+              <div className="min-w-0 flex-1">
                 <div className="specimen-line">НОВЫЙ ПОЛИГОН</div>
                 <h2
                   id="create-plot-title"
-                  className="mt-1 text-xl font-bold text-ink-primary"
+                  className="mt-1 break-words text-xl font-bold text-ink-primary"
                 >
                   Создать участок мониторинга
                 </h2>
@@ -721,7 +721,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-instrument border border-hairline text-ink-secondary hover:bg-recessed"
+                className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-instrument border border-hairline text-ink-secondary hover:bg-recessed"
                 aria-label="Закрыть"
               >
                 <X size={18} strokeWidth={1.6} />
@@ -730,7 +730,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
             <form
               onSubmit={handleCreateSubmit}
-              className="space-y-3.5 overflow-y-auto px-5 py-4"
+              className="flex-1 space-y-3.5 overflow-y-auto overflow-x-hidden px-4 py-4 sm:px-5"
             >
               <div>
                 <label className="mb-1 block font-mono text-[11px] uppercase tracking-[0.06em] text-ink-secondary">
@@ -821,7 +821,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => setRegionSpoilerOpen((v) => !v)}
-                  className="flex min-h-[42px] w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-ink-primary hover:bg-recessed/60"
+                  className="flex min-h-[42px] w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
                   aria-expanded={regionSpoilerOpen}
                 >
                   <span>
@@ -902,17 +902,20 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 border-t border-hairline pt-3">
+              <div
+                className="flex flex-wrap items-center justify-end gap-2 border-t border-hairline pt-3"
+                style={{ paddingBottom: 'var(--safe-bottom)' }}
+              >
                 <button
                   type="button"
                   onClick={() => setCreateOpen(false)}
-                  className="min-h-[42px] rounded-instrument border border-hairline bg-paper px-4 text-sm font-medium text-ink-secondary hover:text-ink-primary"
+                  className="min-h-[42px] shrink-0 rounded-instrument border border-hairline bg-paper px-4 text-sm font-medium text-ink-secondary hover:text-ink-primary"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[42px] rounded-instrument bg-pine px-4 text-sm font-semibold text-ink-onPine"
+                  className="min-h-[42px] shrink-0 rounded-instrument bg-pine px-4 text-sm font-semibold text-ink-onPine"
                 >
                   Создать участок
                 </button>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { BookOpen } from 'lucide-react';
 import { KACHINSKY_CLASSES } from '@/science/kachinskyTable';
 
 const CROP_PH_OPTIMA = [
@@ -86,7 +87,13 @@ const NPK_DEFICIENCY = [
   },
 ];
 
-export const FieldHandbookPanel: React.FC = () => {
+interface FieldHandbookPanelProps {
+  onOpenGlossary?: () => void;
+}
+
+export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
+  onOpenGlossary,
+}) => {
   const [sotki, setSotki] = useState<number>(10);
   const [doseTHa, setDoseTHa] = useState<number>(3.0);
 
@@ -97,16 +104,35 @@ export const FieldHandbookPanel: React.FC = () => {
 
   return (
     <div className="space-y-5">
+      {onOpenGlossary && (
+        <section className="atlas-surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <div className="specimen-line text-pine">ТЕРМИНОЛОГИЯ</div>
+            <div className="mt-0.5 text-sm font-bold text-ink-primary">
+              Нужно простое объяснение терминов (pH, гумус, USLE, Манселл)?
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenGlossary}
+            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
+          >
+            <BookOpen size={14} strokeWidth={1.85} className="shrink-0" />
+            <span>Открыть словарь терминов →</span>
+          </button>
+        </section>
+      )}
+
       {/* Quick Field Unit Converter */}
-      <section className="atlas-surface p-5">
+      <section className="atlas-surface min-w-0 p-4 sm:p-5">
         <div className="specimen-line">ПОЛЕВОЙ КОНВЕРТЕР ЕДИНИЦ</div>
         <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="atlas-recessed p-4">
+          <div className="atlas-recessed min-w-0 p-4">
             <div className="font-mono text-[10px] uppercase text-ink-muted">
               ПЛОЩАДЬ: СОТКИ ↔ ГА ↔ М²
             </div>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              <div>
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="min-w-0">
                 <label className="block font-mono text-[10px] text-ink-muted">
                   Сотки
                 </label>
@@ -116,16 +142,16 @@ export const FieldHandbookPanel: React.FC = () => {
                   step={1}
                   value={sotki}
                   onChange={(e) => setSotki(Math.max(0.1, Number(e.target.value) || 0.1))}
-                  className="tabular-mono mt-1 min-h-[40px] w-full rounded-instrument border border-hairline bg-card px-2.5 text-sm font-bold text-ink-primary focus:border-pine focus:outline-none"
+                  className="tabular-mono mt-1 min-h-[40px] w-full min-w-0 rounded-instrument border border-hairline bg-card px-2.5 text-sm font-bold text-ink-primary focus:border-pine focus:outline-none"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="font-mono text-[10px] text-ink-muted">Гектары</div>
                 <div className="tabular-mono mt-1 flex min-h-[40px] items-center rounded-instrument border border-hairline bg-paper px-2.5 text-sm font-semibold text-pine">
                   {ha} га
                 </div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="font-mono text-[10px] text-ink-muted">Метры²</div>
                 <div className="tabular-mono mt-1 flex min-h-[40px] items-center rounded-instrument border border-hairline bg-paper px-2.5 text-sm font-semibold text-ink-primary">
                   {sqMeters} м²
@@ -134,12 +160,12 @@ export const FieldHandbookPanel: React.FC = () => {
             </div>
           </div>
 
-          <div className="atlas-recessed p-4">
+          <div className="atlas-recessed min-w-0 p-4">
             <div className="font-mono text-[10px] uppercase text-ink-muted">
               НОРМА ВНЕСЕНИЯ: Т/ГА ↔ КГ/СОТКА ↔ Г/М²
             </div>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              <div>
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="min-w-0">
                 <label className="block font-mono text-[10px] text-ink-muted">
                   т / га
                 </label>
@@ -149,16 +175,16 @@ export const FieldHandbookPanel: React.FC = () => {
                   step={0.1}
                   value={doseTHa}
                   onChange={(e) => setDoseTHa(Math.max(0.01, Number(e.target.value) || 0.1))}
-                  className="tabular-mono mt-1 min-h-[40px] w-full rounded-instrument border border-hairline bg-card px-2.5 text-sm font-bold text-ink-primary focus:border-pine focus:outline-none"
+                  className="tabular-mono mt-1 min-h-[40px] w-full min-w-0 rounded-instrument border border-hairline bg-card px-2.5 text-sm font-bold text-ink-primary focus:border-pine focus:outline-none"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="font-mono text-[10px] text-ink-muted">кг / сотку</div>
                 <div className="tabular-mono mt-1 flex min-h-[40px] items-center rounded-instrument border border-hairline bg-paper px-2.5 text-sm font-semibold text-pine">
                   {kgPerSotka} кг
                 </div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="font-mono text-[10px] text-ink-muted">г / м²</div>
                 <div className="tabular-mono mt-1 flex min-h-[40px] items-center rounded-instrument border border-hairline bg-paper px-2.5 text-sm font-semibold text-ink-primary">
                   {gPerSqM} г
@@ -225,7 +251,7 @@ export const FieldHandbookPanel: React.FC = () => {
                 >
                   {h.code}
                 </span>
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="text-xs font-bold text-ink-primary">{h.name}</div>
                   <div className="mt-0.5 text-[11px] leading-relaxed text-ink-secondary">
                     {h.desc}
@@ -236,7 +262,7 @@ export const FieldHandbookPanel: React.FC = () => {
           </div>
         </section>
 
-        <section className="atlas-surface p-5">
+        <section className="atlas-surface min-w-0 p-4 sm:p-5">
           <div className="specimen-line">ВИЗУАЛЬНЫЙ ОПРЕДЕЛИТЕЛЬ ДЕФИЦИТА NPK</div>
           <div className="mt-3 space-y-3">
             {NPK_DEFICIENCY.map((item) => (
@@ -253,9 +279,9 @@ export const FieldHandbookPanel: React.FC = () => {
                   />
                   <line x1="22" y1="8" x2="22" y2="38" stroke="#FFFFFF" strokeOpacity="0.4" strokeWidth="1.2" />
                 </svg>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-pine">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="shrink-0 font-mono text-xs font-bold text-pine">
                       {item.element}
                     </span>
                     <span className="text-xs font-bold text-ink-primary">
@@ -273,16 +299,18 @@ export const FieldHandbookPanel: React.FC = () => {
       </div>
 
       {/* Optimal pH for 16 Crops */}
-      <section className="atlas-surface p-5">
+      <section className="atlas-surface min-w-0 p-4 sm:p-5">
         <div className="specimen-line">ОПТИМАЛЬНЫЙ ДИАПАЗОН pH (KCl) ДЛЯ КУЛЬТУР</div>
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {CROP_PH_OPTIMA.map((item) => (
             <div
               key={item.crop}
-              className="flex items-center justify-between rounded-instrument border border-hairline bg-recessed px-3 py-2 text-xs"
+              className="flex min-w-0 items-center justify-between gap-2 rounded-instrument border border-hairline bg-recessed px-3 py-2 text-xs"
             >
-              <span className="font-medium text-ink-primary">{item.crop}</span>
-              <span className="tabular-mono font-mono font-bold text-pine">
+              <span className="min-w-0 truncate font-medium text-ink-primary">
+                {item.crop}
+              </span>
+              <span className="tabular-mono shrink-0 font-mono font-bold text-pine">
                 {item.range}
               </span>
             </div>

@@ -91,7 +91,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   return (
     <div
       data-compact={compactMode ? 'true' : 'false'}
-      className="relative flex min-h-dvh w-full bg-paper text-ink-primary"
+      className="relative flex min-h-dvh w-full overflow-x-clip bg-paper text-ink-primary"
     >
       <DesktopSidebar
         activeTab={activeTab}
@@ -129,7 +129,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         />
 
         <main
-          className={`mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-6 sm:py-6 ${mainBottomPaddingClass}`}
+          className={`mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-hidden px-3 py-4 sm:px-6 sm:py-6 ${mainBottomPaddingClass}`}
         >
           <ScreenHintBanner
             tab={activeTab}

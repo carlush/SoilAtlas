@@ -24,6 +24,7 @@ import {
   type CaptureCoordsDraft,
   type CaptureInputMode,
 } from '@/pages/CaptureSamplePage';
+import { GlossaryPage } from '@/pages/GlossaryPage';
 import { InstrumentsPage, type InstrumentTab } from '@/pages/InstrumentsPage';
 import { JournalPage } from '@/pages/JournalPage';
 import { PassportPage } from '@/pages/PassportPage';
@@ -289,7 +290,7 @@ export const App: React.FC = () => {
           setCreatePlotSignal((n) => n + 1);
           break;
         case 'glossary':
-          setGlossaryOpen(true);
+          navigateToTab('glossary');
           break;
         case 'tour':
           void handleStartTour();
@@ -390,7 +391,7 @@ export const App: React.FC = () => {
         onStartTour={handleStartTour}
         onOpenMascotHint={() => setMascotHintOpen(true)}
         onOpenQuickSearch={() => setQuickSearchOpen(true)}
-        onOpenGlossary={() => setGlossaryOpen(true)}
+        onOpenGlossary={() => navigateToTab('glossary')}
         onOpenSettings={() => handleOpenSettings('profile')}
         createPlotSignal={createPlotSignal}
       >
@@ -441,6 +442,7 @@ export const App: React.FC = () => {
             defaultAreaUnit={settings.defaultAreaUnit}
             requestedSubTab={requestedInstrumentTab}
             onClearRequestedSubTab={() => setRequestedInstrumentTab(null)}
+            onOpenGlossary={() => navigateToTab('glossary')}
           />
         )}
         {activeTab === 'ai' && (
@@ -456,6 +458,7 @@ export const App: React.FC = () => {
             onOpenSettings={() => handleOpenSettings('ai')}
           />
         )}
+        {activeTab === 'glossary' && <GlossaryPage />}
         {activeTab === 'passport' && (
           <PassportPage
             plot={activePlot}

@@ -431,13 +431,13 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
   return (
     <div className="space-y-5">
       {/* Controls & Map Canvas */}
-      <section className="atlas-surface">
+      <section className="atlas-surface min-w-0 overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-hairline p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="specimen-line">
+          <div className="min-w-0 flex-1">
+            <div className="specimen-line break-words">
               ПОЧВЕННЫЙ АТЛАС · {plot?.name ?? 'ПОЛИГОН'}
             </div>
-            <h1 className="mt-0.5 text-xl font-bold text-ink-primary sm:text-2xl">
+            <h1 className="mt-0.5 break-words text-xl font-bold text-ink-primary sm:text-2xl">
               Интерактивная карта разрезов
             </h1>
           </div>
@@ -494,7 +494,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
         </div>
 
         {/* Address / Coordinates Search Bar for Main Map */}
-        <div className="relative z-30 border-b border-hairline bg-recessed/70 px-4 py-2.5">
+        <div className="relative z-30 border-b border-hairline bg-recessed px-4 py-2.5">
           <MapLocationSearchBox
             placeholder="Найти город, посёлок, улицу или 54.193, 37.617..."
             onSelect={handleSelectSearchPlace}
@@ -551,7 +551,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
               className={`pointer-events-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-instrument border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 liveGpsActive
                   ? 'border-[#2563EB] bg-[#2563EB] text-white'
-                  : 'border-hairline bg-card/95 text-ink-primary backdrop-blur-sm hover:border-pine'
+                  : 'border-hairline bg-card text-ink-primary hover:border-pine'
               }`}
               aria-pressed={liveGpsActive}
             >
@@ -593,7 +593,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                     { animate: true },
                   );
                 }}
-                className="pointer-events-auto inline-flex min-h-[32px] items-center gap-1 rounded-instrument border border-hairline bg-card/95 px-2.5 font-mono text-[10px] font-medium text-ink-secondary backdrop-blur-sm hover:border-[#2563EB] hover:text-ink-primary"
+                className="pointer-events-auto inline-flex min-h-[32px] items-center gap-1 rounded-instrument border border-hairline bg-card px-2.5 font-mono text-[10px] font-medium text-ink-secondary hover:border-[#2563EB] hover:text-ink-primary"
               >
                 <Crosshair size={12} strokeWidth={2} className="text-[#3B82F6]" />
                 <span>Центрировать</span>
@@ -605,10 +605,10 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
           {(gpsError || (liveGpsActive && gpsPosition)) && (
             <div className="pointer-events-none absolute bottom-3 left-3 z-20 max-w-[calc(100%-6rem)]">
               <div
-                className={`rounded-instrument border px-2.5 py-1 font-mono text-[10px] backdrop-blur-sm ${
+                className={`rounded-instrument border px-2.5 py-1 font-mono text-[10px] ${
                   gpsError
-                    ? 'border-terracotta/50 bg-card/95 text-terracotta'
-                    : 'border-hairline bg-card/95 text-ink-secondary'
+                    ? 'border-terracotta/50 bg-card text-terracotta'
+                    : 'border-hairline bg-card text-ink-secondary'
                 }`}
               >
                 {gpsError
@@ -686,9 +686,9 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
               key={s.id}
               type="button"
               onClick={() => setSelectedSample(s)}
-              className="flex w-full flex-col gap-3 px-4 py-3.5 text-left transition-colors hover:bg-recessed/60 sm:flex-row sm:items-center sm:justify-between"
+              className="flex w-full min-w-0 flex-col gap-3 px-4 py-3.5 text-left transition-colors hover:bg-recessed sm:flex-row sm:items-center sm:justify-between"
             >
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2.5">
                   <span
                     style={{
@@ -699,21 +699,21 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                   >
                     {String(s.sampleNumber).padStart(2, '0')}
                   </span>
-                  <span className="text-base font-semibold text-ink-primary">
+                  <span className="min-w-0 break-words text-base font-semibold text-ink-primary">
                     {s.diagnosis.soilType}
                   </span>
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[11px] text-ink-muted">
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin size={12} strokeWidth={1.6} />
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-ink-muted">
+                  <span className="inline-flex shrink-0 items-center gap-1">
+                    <MapPin size={12} strokeWidth={1.6} className="shrink-0" />
                     {s.latitude.toFixed(4)}° N, {s.longitude.toFixed(4)}° E
                   </span>
-                  {s.altitudeM !== undefined && <span>H = {s.altitudeM} м</span>}
-                  <span>{s.title}</span>
+                  {s.altitudeM !== undefined && <span className="shrink-0">H = {s.altitudeM} м</span>}
+                  <span className="min-w-0 break-words">{s.title}</span>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex shrink-0 flex-wrap items-center gap-3">
                 <div className="tabular-mono text-xs text-ink-secondary">
                   pH <strong className="text-ink-primary">{s.ph.toFixed(1)}</strong> ·{' '}
                   USLE{' '}
@@ -746,33 +746,33 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: '100%', opacity: 0.8 }}
               transition={{ type: 'spring', stiffness: 380, damping: 36 }}
-              className="relative z-10 w-full max-w-lg rounded-t-sheet border border-hairline bg-card p-5 sm:rounded-sheet"
+              className="relative z-10 flex max-h-[90dvh] w-full max-w-lg min-w-0 flex-col overflow-hidden rounded-t-sheet border border-hairline bg-card sm:rounded-sheet"
               role="dialog"
               aria-modal="true"
             >
-              <div className="flex items-start justify-between gap-3 border-b border-hairline pb-3">
-                <div>
-                  <div className="specimen-line">
+              <div className="flex items-start justify-between gap-3 border-b border-hairline px-5 pb-3 pt-4">
+                <div className="min-w-0 flex-1">
+                  <div className="specimen-line break-words">
                     {formatSpecimenHeader(selectedSample)}
                   </div>
-                  <h2 className="mt-1 text-xl font-bold text-ink-primary">
+                  <h2 className="mt-1 break-words text-xl font-bold text-ink-primary">
                     {selectedSample.diagnosis.soilType}
                   </h2>
-                  <p className="text-xs text-ink-secondary">
+                  <p className="break-words text-xs text-ink-secondary">
                     {selectedSample.title}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedSample(null)}
-                  className="flex h-9 w-9 items-center justify-center rounded-instrument border border-hairline text-ink-secondary hover:text-ink-primary"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-instrument border border-hairline text-ink-secondary hover:text-ink-primary"
                   aria-label="Закрыть шторку"
                 >
                   <X size={16} strokeWidth={1.75} />
                 </button>
               </div>
 
-              <div className="mt-3.5 space-y-3.5">
+              <div className="flex-1 space-y-3.5 overflow-y-auto overflow-x-hidden px-5 py-3.5">
                 {selectedSample.photoDataUrl && (
                   <img
                     src={selectedSample.photoDataUrl}
@@ -811,26 +811,26 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                   })}
                 </div>
 
-                <div className="grid grid-cols-4 gap-2 rounded-instrument border border-hairline bg-recessed p-3 text-center">
-                  <div>
+                <div className="grid grid-cols-2 gap-2 rounded-instrument border border-hairline bg-recessed p-3 text-center sm:grid-cols-4">
+                  <div className="min-w-0">
                     <div className="font-mono text-[10px] text-ink-muted">pH</div>
                     <div className="tabular-mono text-base font-bold text-pine">
                       {selectedSample.ph.toFixed(1)}
                     </div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="font-mono text-[10px] text-ink-muted">ГУМУС</div>
                     <div className="tabular-mono text-base font-bold text-ink-primary">
                       {selectedSample.humusPct.toFixed(1)}%
                     </div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="font-mono text-[10px] text-ink-muted">БОНИТЕТ</div>
                     <div className="tabular-mono text-base font-bold text-ink-primary">
                       {selectedSample.diagnosis.bonitetScore}
                     </div>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="font-mono text-[10px] text-ink-muted">USLE</div>
                     <div className="tabular-mono text-base font-bold text-ink-primary">
                       {selectedSample.usle.soilLossTPerHaYr.toFixed(1)}
@@ -839,7 +839,10 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                 </div>
               </div>
 
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div
+                className="flex flex-wrap items-center gap-2 border-t border-hairline bg-card px-5 py-3"
+                style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom))' }}
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -847,9 +850,9 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                     setSelectedSample(null);
                     onEditSample(s);
                   }}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3.5 text-xs font-medium text-ink-primary"
+                  className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3.5 text-xs font-medium text-ink-primary"
                 >
-                  <Pencil size={14} strokeWidth={1.75} />
+                  <Pencil size={14} strokeWidth={1.75} className="shrink-0" />
                   <span>Редактировать</span>
                 </button>
                 <button
@@ -859,10 +862,10 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                     setSelectedSample(null);
                     onInspectSampleInJournal(s);
                   }}
-                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
+                  className="inline-flex min-h-[42px] min-w-[160px] flex-1 items-center justify-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
                 >
-                  <span>Открыть полный разрез</span>
-                  <ArrowRight size={14} strokeWidth={2} />
+                  <span className="truncate">Открыть полный разрез</span>
+                  <ArrowRight size={14} strokeWidth={2} className="shrink-0" />
                 </button>
               </div>
             </motion.div>

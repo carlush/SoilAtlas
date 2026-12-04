@@ -57,9 +57,9 @@ function buildTourSteps(sampleCount: number): TourStep[] {
     },
     {
       selectors: ['[data-tour="nav-passport"]'],
-      title: 'Раздел «Паспорт» и ИИ-почвовед',
+      title: 'Раздел «Паспорт» и отчёты',
       description:
-        'Графики распределения по участку, чат с консультантом, выгрузка 4-листового Excel и печать агрохимического паспорта в PDF.',
+        'Графики распределения по участку, выгрузка 4-листового Excel и печать агрохимического паспорта в PDF.',
     },
     {
       selectors: ['[data-tour="help-button"]', '[data-tour="mascot-floating-btn"]'],

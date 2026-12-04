@@ -70,15 +70,15 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
     >
       <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-sheet border border-hairline bg-card">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-hairline px-5 py-4">
-          <div>
+        <div className="flex items-start justify-between gap-3 border-b border-hairline px-4 py-3.5 sm:px-5 sm:py-4">
+          <div className="min-w-0 flex-1">
             <div className="specimen-line flex items-center gap-1.5 text-pine">
-              <BookOpen size={12} strokeWidth={1.85} />
-              <span>СПРАВОЧНИК ТЕРМИНОВ · {GLOSSARY_LIST.length} СТАТЕЙ</span>
+              <BookOpen size={12} strokeWidth={1.85} className="shrink-0" />
+              <span className="truncate">СПРАВОЧНИК ТЕРМИНОВ · {GLOSSARY_LIST.length} СТАТЕЙ</span>
             </div>
             <h2
               id="glossary-modal-title"
-              className="mt-1 text-xl font-bold text-ink-primary"
+              className="mt-1 break-words text-xl font-bold text-ink-primary"
             >
               Словарь почвоведа и дачника
             </h2>
@@ -87,14 +87,14 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Закрыть словарь терминов"
-            className="flex h-9 w-9 items-center justify-center rounded-instrument border border-hairline text-ink-secondary hover:bg-recessed"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-instrument border border-hairline text-ink-secondary hover:bg-recessed"
           >
             <X size={16} strokeWidth={1.75} />
           </button>
         </div>
 
         {/* Search & Category Filters */}
-        <div className="space-y-3 border-b border-hairline bg-recessed/70 px-5 py-3">
+        <div className="space-y-3 border-b border-hairline bg-recessed px-4 py-3 sm:px-5">
           <div className="relative">
             <Search
               size={15}
@@ -146,15 +146,15 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
                 className="rounded-instrument border border-hairline bg-paper p-3.5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-ink-primary">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="break-words text-sm font-bold text-ink-primary">
                       {item.plainName}
                     </h3>
-                    <div className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.05em] text-pine">
+                    <div className="mt-0.5 break-words font-mono text-[10px] uppercase tracking-[0.05em] text-pine">
                       {item.term}
                     </div>
                   </div>
-                  <span className="rounded-full border border-hairline bg-recessed px-2 py-0.5 font-mono text-[10px] text-ink-secondary">
+                  <span className="shrink-0 rounded-full border border-hairline bg-recessed px-2 py-0.5 font-mono text-[10px] text-ink-secondary">
                     {item.category}
                   </span>
                 </div>

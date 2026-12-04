@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import {
   BookOpen,
+  ClipboardList,
   Compass,
   FileSpreadsheet,
   Map as MapIcon,
@@ -36,7 +37,7 @@ const NAV_ITEMS: NavItemConfig[] = [
     id: 'journal',
     label: 'Журнал полей',
     subtitle: 'Разрезы и пробы',
-    icon: BookOpen,
+    icon: ClipboardList,
   },
   {
     id: 'atlas',
@@ -62,6 +63,12 @@ const NAV_ITEMS: NavItemConfig[] = [
     label: 'ИИ-помощник',
     subtitle: 'Разбор проб и советы',
     icon: Sparkles,
+  },
+  {
+    id: 'glossary',
+    label: 'Словарь',
+    subtitle: 'Термины и советы',
+    icon: BookOpen,
   },
   {
     id: 'passport',
@@ -232,7 +239,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
   return (
     <>
-      <aside className="hidden w-[272px] shrink-0 flex-col justify-between border-r border-hairline bg-card lg:flex no-print">
+      <aside className="hidden w-[272px] shrink-0 flex-col justify-between border-r border-hairline bg-card lg:sticky lg:top-0 lg:flex lg:h-dvh lg:overflow-y-auto no-print">
         {renderSidebarBody(false)}
       </aside>
 

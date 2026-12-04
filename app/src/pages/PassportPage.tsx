@@ -99,19 +99,19 @@ export const PassportPage: React.FC<PassportPageProps> = ({
       {/* Screen Header (Hidden on Print) */}
       <section className="atlas-surface p-5 sm:p-6 no-print">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="specimen-line">КАМЕРАЛЬНЫЙ РЕЖИМ И ЭКСПОРТ</div>
-            <h1 className="mt-1 text-2xl font-bold text-ink-primary sm:text-3xl">
+            <h1 className="mt-1 break-words text-2xl font-bold text-ink-primary sm:text-3xl">
               {plot?.name ?? 'Агрохимический паспорт'}
             </h1>
-            <p className="mt-1 text-xs text-ink-secondary">
+            <p className="mt-1 break-words text-xs text-ink-secondary">
               {settings?.researcherName ?? 'М. А. Морозов, Д. Н. Самсонова'} ·{' '}
               {settings?.institutionName ?? 'МОУ «Самарская СОШ»'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1.5">
+            <div className="inline-flex shrink-0 items-center gap-1.5">
               <StatusBadge
                 label={`Бонитет ${avgBonitet}/100`}
                 tone={avgBonitet >= 75 ? 'ok' : avgBonitet >= 60 ? 'warn' : 'danger'}
@@ -122,18 +122,18 @@ export const PassportPage: React.FC<PassportPageProps> = ({
               type="button"
               onClick={handleExportExcel}
               disabled={!plot || samples.length === 0}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-instrument bg-pine px-3.5 text-xs font-semibold text-ink-onPine disabled:opacity-40"
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-instrument bg-pine px-3.5 text-xs font-semibold text-ink-onPine disabled:opacity-40"
             >
-              <FileSpreadsheet size={15} strokeWidth={1.75} />
+              <FileSpreadsheet size={15} strokeWidth={1.75} className="shrink-0" />
               <span>Excel (.xlsx)</span>
             </button>
             <button
               type="button"
               onClick={handlePrintPassport}
               disabled={!plot || samples.length === 0}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-instrument border border-hairline bg-recessed px-3.5 text-xs font-semibold text-ink-primary hover:border-pine disabled:opacity-40"
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-instrument border border-hairline bg-recessed px-3.5 text-xs font-semibold text-ink-primary hover:border-pine disabled:opacity-40"
             >
-              <Printer size={15} strokeWidth={1.75} />
+              <Printer size={15} strokeWidth={1.75} className="shrink-0" />
               <span>Печать / PDF</span>
             </button>
           </div>
@@ -183,7 +183,7 @@ export const PassportPage: React.FC<PassportPageProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center rounded-instrument border border-hairline bg-card p-0.5">
+            <div className="flex max-w-full items-center overflow-x-auto rounded-instrument border border-hairline bg-card p-0.5">
               {LEVELS.map((lvl) => {
                 const active = experienceLevel === lvl;
                 return (
@@ -247,9 +247,9 @@ export const PassportPage: React.FC<PassportPageProps> = ({
       {/* Recharts Analytics & Plot Summary (Screen) */}
       <div className="space-y-5 no-print">
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <div className="atlas-surface p-5">
+            <div className="atlas-surface min-w-0 p-4 sm:p-5">
               <div className="specimen-line">РАСПРЕДЕЛЕНИЕ pH И ГУМУСА (%) ПО ТОЧКАМ</div>
-              <div className="mt-4 h-64 w-full">
+              <div className="mt-4 h-64 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData}>
                     <CartesianGrid stroke="var(--border-hairline)" strokeDasharray="3 3" vertical={false} />

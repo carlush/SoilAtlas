@@ -140,16 +140,16 @@ export const JournalPage: React.FC<JournalPageProps> = ({
   return (
     <div className="space-y-5">
       {/* Clean High-Contrast Plot Header */}
-      <section className="atlas-surface p-5 sm:p-6">
+      <section className="atlas-surface min-w-0 p-4 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl">
-            <div className="specimen-line">
+          <div className="min-w-0 max-w-2xl flex-1">
+            <div className="specimen-line break-words">
               ПОЛЕВОЙ ЖУРНАЛ · {plot?.locationLabel ?? 'ЛОКАЛЬНАЯ БАЗА'}
             </div>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink-primary sm:text-3xl">
+            <h1 className="mt-1 break-words text-2xl font-bold tracking-tight text-ink-primary sm:text-3xl">
               {plot?.name ?? 'Участок не выбран'}
             </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+            <p className="mt-1.5 break-words text-xs leading-relaxed text-ink-secondary sm:text-sm">
               {plot?.description ??
                 'Реестр почвенных разрезов, морфологических признаков и расчётов плодородия.'}
             </p>
@@ -161,48 +161,48 @@ export const JournalPage: React.FC<JournalPageProps> = ({
             className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-instrument bg-pine px-4 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98]"
           >
             <span>{copy.captureAction}</span>
-            <ArrowUpRight size={16} strokeWidth={2} />
+            <ArrowUpRight size={16} strokeWidth={2} className="shrink-0" />
           </button>
         </div>
 
         {/* 4-Column Tabular Summary Grid */}
         <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <div className="atlas-recessed p-3">
-            <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+          <div className="atlas-recessed min-w-0 p-3">
+            <div className="truncate font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
               ПЛОЩАДЬ / ПРОБ
             </div>
-            <div className="tabular-mono mt-1 text-xl font-bold text-ink-primary">
-              {plot ? `${plot.areaHa.toFixed(1)}` : '—'}{' '}
+            <div className="tabular-mono mt-1 flex flex-wrap items-baseline gap-x-1 text-lg font-bold text-ink-primary sm:text-xl">
+              <span>{plot ? `${plot.areaHa.toFixed(1)}` : '—'}</span>
               <span className="text-xs font-medium text-ink-secondary">
                 га · {samples.length} т.
               </span>
             </div>
           </div>
-          <div className="atlas-recessed p-3">
+          <div className="atlas-recessed min-w-0 p-3">
             <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-              <span>{copy.avgPhHeading}</span>
+              <span className="min-w-0 truncate">{copy.avgPhHeading}</span>
               <HelpTip topic="ph" />
             </div>
-            <div className="tabular-mono mt-1 text-xl font-bold text-pine">
+            <div className="tabular-mono mt-1 text-lg font-bold text-pine sm:text-xl">
               {stats.avgPh}
             </div>
           </div>
-          <div className="atlas-recessed p-3">
+          <div className="atlas-recessed min-w-0 p-3">
             <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-              <span>{copy.avgHumusHeading}</span>
+              <span className="min-w-0 truncate">{copy.avgHumusHeading}</span>
               <HelpTip topic="humus" />
             </div>
-            <div className="tabular-mono mt-1 text-xl font-bold text-ink-primary">
+            <div className="tabular-mono mt-1 text-lg font-bold text-ink-primary sm:text-xl">
               {stats.avgHumus}%
             </div>
           </div>
-          <div className="atlas-recessed p-3">
+          <div className="atlas-recessed min-w-0 p-3">
             <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-              <span>{copy.avgBonitetHeading}</span>
+              <span className="min-w-0 truncate">{copy.avgBonitetHeading}</span>
               <HelpTip topic="bonitet" />
             </div>
-            <div className="tabular-mono mt-1 text-xl font-bold text-ink-primary">
-              {stats.avgBonitet}
+            <div className="tabular-mono mt-1 flex flex-wrap items-baseline gap-x-1 text-lg font-bold text-ink-primary sm:text-xl">
+              <span>{stats.avgBonitet}</span>
               <span className="text-xs font-medium text-ink-secondary">
                 /100 · {stats.maxErosion} т/га
               </span>
@@ -330,58 +330,58 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                     openSample(sample);
                   }
                 }}
-                className="atlas-surface group flex w-full cursor-pointer flex-col justify-between p-4 text-left transition-all hover:border-pine active:scale-[0.99] sm:p-5"
+                className="atlas-surface group flex w-full min-w-0 cursor-pointer flex-col justify-between overflow-hidden p-4 text-left transition-all hover:border-pine active:scale-[0.99] sm:p-5"
               >
-                <div className="w-full">
+                <div className="w-full min-w-0">
                   {/* Top Metadata Line */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="specimen-line">
+                    <span className="specimen-line min-w-0 break-words">
                       {formatSpecimenHeader(sample)}
                     </span>
                     {sample.munsellCode && (
-                      <span className="font-mono text-[10px] font-medium text-ink-secondary">
+                      <span className="shrink-0 font-mono text-[10px] font-medium text-ink-secondary">
                         {sample.munsellCode}
                       </span>
                     )}
                   </div>
 
                   {/* Title + Subtitle */}
-                  <div className="mt-2">
-                    <h2 className="text-xl font-bold leading-snug text-ink-primary group-hover:text-pine transition-colors">
+                  <div className="mt-2 min-w-0">
+                    <h2 className="break-words text-xl font-bold leading-snug text-ink-primary transition-colors group-hover:text-pine">
                       {sample.diagnosis.soilType}
                     </h2>
-                    <p className="mt-0.5 text-xs font-medium text-ink-secondary">
+                    <p className="mt-0.5 break-words text-xs font-medium text-ink-secondary">
                       {sample.title}
                     </p>
                   </div>
 
                   {/* Prominent KPI Row */}
-                  <div className="mt-4 grid grid-cols-3 gap-3">
-                    <div>
-                      <div className="font-mono text-[10px] uppercase text-ink-muted">
+                  <div className="mt-4 grid grid-cols-3 gap-2.5 sm:gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate font-mono text-[10px] uppercase text-ink-muted">
                         {copy.phCardLabel}
                       </div>
                       <div
-                        className="tabular-mono mt-0.5 text-2xl font-bold leading-none"
+                        className="tabular-mono mt-0.5 text-xl font-bold leading-none sm:text-2xl"
                         style={{ color: phInfo.color }}
                       >
                         {sample.ph.toFixed(1)}
                       </div>
                     </div>
-                    <div>
-                      <div className="font-mono text-[10px] uppercase text-ink-muted">
+                    <div className="min-w-0">
+                      <div className="truncate font-mono text-[10px] uppercase text-ink-muted">
                         {copy.humusCardLabel}
                       </div>
-                      <div className="tabular-mono mt-0.5 text-2xl font-bold leading-none text-ink-primary">
+                      <div className="tabular-mono mt-0.5 text-xl font-bold leading-none text-ink-primary sm:text-2xl">
                         {sample.humusPct.toFixed(1)}%
                       </div>
                     </div>
-                    <div>
-                      <div className="font-mono text-[10px] uppercase text-ink-muted">
+                    <div className="min-w-0">
+                      <div className="truncate font-mono text-[10px] uppercase text-ink-muted">
                         {copy.usleCardLabel}
                       </div>
                       <div
-                        className={`tabular-mono mt-0.5 text-2xl font-bold leading-none ${
+                        className={`tabular-mono mt-0.5 flex flex-wrap items-baseline gap-x-0.5 text-xl font-bold leading-none sm:text-2xl ${
                           sample.usle.soilLossTPerHaYr >= 12
                             ? 'text-status-danger'
                             : sample.usle.soilLossTPerHaYr >= 5
@@ -389,8 +389,8 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                               : 'text-ink-primary'
                         }`}
                       >
-                        {sample.usle.soilLossTPerHaYr.toFixed(1)}
-                        <span className="ml-0.5 text-[11px] font-normal text-ink-muted">
+                        <span>{sample.usle.soilLossTPerHaYr.toFixed(1)}</span>
+                        <span className="text-[10px] font-normal text-ink-muted sm:text-[11px]">
                           т/га
                         </span>
                       </div>
@@ -403,18 +403,20 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                       label={sample.diagnosis.stampLabel}
                       tone={sample.diagnosis.stampTone}
                     />
-                    <span className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[6px] bg-pine px-3.5 py-1.5 text-xs font-bold text-ink-onPine transition-transform group-hover:translate-x-0.5">
+                    <span className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-[6px] bg-pine px-3.5 py-1.5 text-xs font-bold text-ink-onPine transition-transform group-hover:translate-x-0.5">
                       <span>Открыть</span>
-                      <ArrowRight size={14} strokeWidth={2.25} />
+                      <ArrowRight size={14} strokeWidth={2.25} className="shrink-0" />
                     </span>
                   </div>
                 </div>
 
                 {/* Geometric Horizon Strip */}
-                <div className="mt-4 w-full rounded-instrument border border-hairline bg-recessed p-2.5">
-                  <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-ink-muted">
-                    <span>ГОРИЗОНТЫ · {GRANULOMETRY_LABELS[sample.granulometry]}</span>
-                    <span>0–{totalDepth} СМ</span>
+                <div className="mt-4 w-full min-w-0 rounded-instrument border border-hairline bg-recessed p-2.5">
+                  <div className="mb-1.5 flex items-center justify-between gap-2 font-mono text-[10px] text-ink-muted">
+                    <span className="min-w-0 truncate">
+                      ГОРИЗОНТЫ · {GRANULOMETRY_LABELS[sample.granulometry]}
+                    </span>
+                    <span className="shrink-0">0–{totalDepth} СМ</span>
                   </div>
                   <div className="flex h-3 w-full overflow-hidden rounded-[3px] border border-hairline/70">
                     {sample.horizons.map((h) => {
@@ -455,44 +457,44 @@ export const JournalPage: React.FC<JournalPageProps> = ({
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', stiffness: 360, damping: 36 }}
-              className="flex h-full w-full max-w-2xl flex-col border-l border-hairline bg-paper"
+              className="flex h-full w-full max-w-2xl min-w-0 flex-col overflow-hidden border-l border-hairline bg-paper"
               role="dialog"
               aria-modal="true"
               aria-label={`Разрез №${selectedSample.sampleNumber}`}
             >
-              <div className="flex items-start justify-between border-b border-hairline bg-card px-5 py-4">
-                <div>
-                  <div className="specimen-line">
+              <div className="flex items-start justify-between gap-3 border-b border-hairline bg-card px-4 py-3.5 sm:px-5 sm:py-4">
+                <div className="min-w-0 flex-1">
+                  <div className="specimen-line break-words">
                     {formatSpecimenHeader(selectedSample)}
                   </div>
-                  <h2 className="mt-1 text-2xl font-bold text-ink-primary">
+                  <h2 className="mt-1 break-words text-xl font-bold text-ink-primary sm:text-2xl">
                     {selectedSample.diagnosis.soilType}
                   </h2>
-                  <p className="text-xs font-medium text-ink-secondary">
+                  <p className="break-words text-xs font-medium text-ink-secondary">
                     {selectedSample.title}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedSample(null)}
-                  className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-instrument border border-hairline bg-paper text-ink-secondary hover:border-pine hover:text-ink-primary"
+                  className="flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-instrument border border-hairline bg-paper text-ink-secondary hover:border-pine hover:text-ink-primary"
                   aria-label="Закрыть карточку"
                 >
                   <X size={18} strokeWidth={1.75} />
                 </button>
               </div>
 
-              <div className="flex-1 space-y-5 overflow-y-auto p-5">
+              <div className="min-w-0 flex-1 space-y-5 overflow-y-auto overflow-x-hidden p-4 sm:p-5">
                 {/* Split Hardware View: Cutaway Profile (left) + KPI Stack (right) */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-                  <div className="atlas-surface p-3.5 sm:col-span-7">
-                    <div className="mb-2 flex items-center justify-between">
+                  <div className="atlas-surface min-w-0 p-3.5 sm:col-span-7">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
                         <span>ВЕРТИКАЛЬНЫЙ РАЗРЕЗ</span>
                         <HelpTip topic="horizons" />
                       </span>
                       {selectedHorizon && (
-                        <span className="font-mono text-[10px] font-semibold text-pine">
+                        <span className="shrink-0 font-mono text-[10px] font-semibold text-pine">
                           {selectedHorizon.code}: {selectedHorizon.topCm}–
                           {selectedHorizon.bottomCm} см
                         </span>
@@ -504,7 +506,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                       onSelectHorizon={setSelectedHorizon}
                     />
                     {selectedHorizon && (
-                      <div className="mt-2 rounded-instrument border border-hairline bg-recessed px-3 py-2 text-xs text-ink-secondary">
+                      <div className="mt-2 break-words rounded-instrument border border-hairline bg-recessed px-3 py-2 text-xs text-ink-secondary">
                         <strong className="font-mono text-ink-primary">
                           {selectedHorizon.code}
                         </strong>{' '}
@@ -519,7 +521,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                   </div>
 
                   {/* Right KPI Metric Stack */}
-                  <div className="flex flex-col gap-3 sm:col-span-5">
+                  <div className="flex min-w-0 flex-col gap-3 sm:col-span-5">
                     <div className="atlas-surface p-4">
                       <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
                         <span>КИСЛОТНОСТЬ pH</span>
@@ -604,48 +606,48 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                 )}
 
                 {/* Morphological Details */}
-                <div className="atlas-surface overflow-hidden">
+                <div className="atlas-surface min-w-0 overflow-hidden">
                   <div className="border-b border-hairline px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
                     МОРФОЛОГИЧЕСКИЕ СВОЙСТВА
                   </div>
-                  <dl className="grid grid-cols-2 divide-y divide-hairline text-xs sm:text-sm">
-                    <div className="p-3.5">
+                  <dl className="grid grid-cols-1 text-xs sm:grid-cols-2 sm:text-sm">
+                    <div className="min-w-0 p-3.5">
                       <dt className="flex items-center gap-1 font-mono text-[10px] text-ink-muted">
-                        <span>ГРАНУЛОМЕТРИЯ (КАЧИНСКИЙ)</span>
+                        <span className="min-w-0 truncate">ГРАНУЛОМЕТРИЯ (КАЧИНСКИЙ)</span>
                         <HelpTip topic="kachinsky" />
                       </dt>
-                      <dd className="mt-0.5 font-semibold text-ink-primary">
+                      <dd className="mt-0.5 break-words font-semibold text-ink-primary">
                         {GRANULOMETRY_LABELS[selectedSample.granulometry]}
                       </dd>
                     </div>
-                    <div className="border-l border-hairline p-3.5">
+                    <div className="min-w-0 border-t border-hairline p-3.5 sm:border-l sm:border-t-0">
                       <dt className="flex items-center gap-1 font-mono text-[10px] text-ink-muted">
-                        <span>СТРУКТУРА</span>
+                        <span className="min-w-0 truncate">СТРУКТУРА</span>
                         <HelpTip topic="structure" />
                       </dt>
-                      <dd className="mt-0.5 font-semibold text-ink-primary">
+                      <dd className="mt-0.5 break-words font-semibold text-ink-primary">
                         {STRUCTURE_LABELS[selectedSample.structure]}
                       </dd>
                     </div>
-                    <div className="p-3.5">
+                    <div className="min-w-0 border-t border-hairline p-3.5">
                       <dt className="flex items-center gap-1 font-mono text-[10px] text-ink-muted">
-                        <span>ВЛАЖНОСТЬ</span>
+                        <span className="min-w-0 truncate">ВЛАЖНОСТЬ</span>
                         <HelpTip topic="moisture" />
                       </dt>
                       <dd className="mt-0.5 flex items-center gap-1.5 font-semibold text-ink-primary">
-                        <Droplets size={13} strokeWidth={1.75} className="text-pine" />
-                        <span>
+                        <Droplets size={13} strokeWidth={1.75} className="shrink-0 text-pine" />
+                        <span className="min-w-0 break-words">
                           {MOISTURE_LABELS[selectedSample.moistureState]} (
                           {selectedSample.moisturePct}%)
                         </span>
                       </dd>
                     </div>
-                    <div className="border-l border-hairline p-3.5">
+                    <div className="min-w-0 border-t border-hairline p-3.5 sm:border-l">
                       <dt className="flex items-center gap-1 font-mono text-[10px] text-ink-muted">
-                        <span>ВСКИПАНИЕ (HCl / УКСУС)</span>
+                        <span className="min-w-0 truncate">ВСКИПАНИЕ (HCl / УКСУС)</span>
                         <HelpTip topic="effervescence" />
                       </dt>
-                      <dd className="mt-0.5 font-semibold text-ink-primary">
+                      <dd className="mt-0.5 break-words font-semibold text-ink-primary">
                         {EFFERVESCENCE_LABELS[selectedSample.effervescence]}
                         {selectedSample.carbonatesDepthCm
                           ? ` (${selectedSample.carbonatesDepthCm} см)`
@@ -656,10 +658,10 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                 </div>
 
                 {/* Notes */}
-                <div className="atlas-recessed space-y-2 p-4 text-xs leading-relaxed text-ink-secondary">
+                <div className="atlas-recessed min-w-0 space-y-2 break-words p-4 text-xs leading-relaxed text-ink-secondary">
                   <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                    <MapPin size={12} strokeWidth={1.75} />
-                    <span>{selectedSample.reliefPosition}</span>
+                    <MapPin size={12} strokeWidth={1.75} className="shrink-0" />
+                    <span className="min-w-0 break-words">{selectedSample.reliefPosition}</span>
                   </div>
                   <div>
                     <strong className="text-ink-primary">Растительность:</strong>{' '}
@@ -680,8 +682,11 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-card px-5 py-3">
-                <div className="flex flex-wrap gap-2">
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-card px-4 py-3 sm:px-5"
+                style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom))' }}
+              >
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -689,9 +694,9 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                       setSelectedSample(null);
                       onEditSample(target);
                     }}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-primary hover:border-pine"
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-primary hover:border-pine"
                   >
-                    <Pencil size={14} strokeWidth={1.75} />
+                    <Pencil size={14} strokeWidth={1.75} className="shrink-0" />
                     <span>Редактировать</span>
                   </button>
                   <button
@@ -700,16 +705,16 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                       setSelectedSample(null);
                       onNavigate('instruments');
                     }}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-primary hover:border-pine"
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-primary hover:border-pine"
                   >
-                    <Sparkles size={14} strokeWidth={1.75} className="text-pine" />
+                    <Sparkles size={14} strokeWidth={1.75} className="shrink-0 text-pine" />
                     <span>В приборах</span>
                   </button>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedSample(null)}
-                  className="min-h-[42px] rounded-instrument bg-pine px-5 text-xs font-semibold text-ink-onPine"
+                  className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-instrument bg-pine px-5 text-xs font-semibold text-ink-onPine"
                 >
                   Готово
                 </button>

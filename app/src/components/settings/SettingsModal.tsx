@@ -467,14 +467,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-sheet border border-hairline bg-card">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-hairline px-5 py-4">
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="specimen-line flex items-center gap-1.5 text-pine">
-              <Settings size={12} strokeWidth={1.85} />
-              <span>ПАРАМЕТРЫ · SOILATLAS v{APP_VERSION}</span>
+              <Settings size={12} strokeWidth={1.85} className="shrink-0" />
+              <span className="truncate">ПАРАМЕТРЫ · SOILATLAS v{APP_VERSION}</span>
             </div>
             <h2
               id="settings-modal-title"
-              className="mt-1 text-xl font-bold text-ink-primary"
+              className="mt-1 break-words text-xl font-bold text-ink-primary"
             >
               Настройки приложения
             </h2>
@@ -483,14 +483,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Закрыть настройки"
-            className="flex h-9 w-9 items-center justify-center rounded-instrument border border-hairline text-ink-secondary hover:bg-recessed"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-instrument border border-hairline text-ink-secondary hover:bg-recessed"
           >
             <X size={16} strokeWidth={1.75} />
           </button>
         </div>
 
         {/* Section Tabs */}
-        <div className="flex flex-wrap gap-1.5 border-b border-hairline bg-recessed/70 px-4 py-2.5">
+        <div className="flex flex-wrap gap-1.5 border-b border-hairline bg-recessed px-4 py-2.5">
           {(
             [
               { id: 'profile', label: 'Профиль и облако', icon: UserCheck },
@@ -509,13 +509,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   setSection(tab.id);
                   setNotice(null);
                 }}
-                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-instrument border px-3 text-xs font-semibold transition-colors ${
+                className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-instrument border px-3 text-xs font-semibold transition-colors ${
                   active
                     ? 'border-pine bg-pine text-ink-onPine'
                     : 'border-hairline bg-card text-ink-secondary hover:text-ink-primary'
                 }`}
               >
-                <Icon size={13} strokeWidth={1.8} />
+                <Icon size={13} strokeWidth={1.8} className="shrink-0" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -524,7 +524,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {notice && (
           <div
-            className={`mx-5 mt-3 rounded-instrument border px-3 py-2 font-mono text-xs ${
+            className={`mx-4 mt-3 break-words rounded-instrument border px-3 py-2 font-mono text-xs sm:mx-5 ${
               notice.tone === 'err'
                 ? 'border-status-danger/50 bg-recessed text-status-danger'
                 : 'border-pine/50 bg-recessed text-pine'
@@ -535,17 +535,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         )}
 
         {/* Body */}
-        <div className="space-y-4 overflow-y-auto p-5">
+        <div className="min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden p-4 sm:p-5">
           {/* 1. PROFILE & CLOUD */}
           {section === 'profile' && (
             <div className="space-y-4">
-              <div className="atlas-recessed space-y-2 p-4">
+              <div className="atlas-recessed min-w-0 space-y-2 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <div className="font-mono text-[10px] uppercase text-ink-muted">
                       ТЕКУЩАЯ УЧЁТНАЯ ЗАПИСЬ
                     </div>
-                    <div className="mt-0.5 text-sm font-bold text-ink-primary">
+                    <div className="mt-0.5 truncate text-sm font-bold text-ink-primary">
                       {activeUser.email}
                     </div>
                   </div>
@@ -1059,15 +1059,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </form>
 
-              <div className="atlas-surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+              <div className="atlas-surface flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1">
                   <div className="font-mono text-[10px] uppercase text-ink-muted">
                     О ПРИЛОЖЕНИИ
                   </div>
                   <div className="mt-0.5 text-sm font-bold text-ink-primary">
                     Почвовед (SoilAtlas) v{APP_VERSION}
                   </div>
-                  <div className="text-xs text-ink-muted">
+                  <div className="break-words text-xs text-ink-muted">
                     МОУ «Самарская СОШ» · Local-First + Android APK
                   </div>
                 </div>
@@ -1075,9 +1075,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   disabled={checkingUpdate}
                   onClick={handleManualUpdateCheck}
-                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-instrument border border-pine/50 bg-recessed px-3.5 text-xs font-semibold text-pine hover:bg-pine hover:text-ink-onPine disabled:opacity-50"
+                  className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-instrument border border-pine/50 bg-recessed px-3.5 text-xs font-semibold text-pine hover:bg-pine hover:text-ink-onPine disabled:opacity-50"
                 >
-                  <RefreshCw size={14} className={checkingUpdate ? 'animate-spin' : ''} />
+                  <RefreshCw size={14} className={`shrink-0 ${checkingUpdate ? 'animate-spin' : ''}`} />
                   <span>
                     {checkingUpdate ? 'Проверка...' : 'Проверить обновления вручную'}
                   </span>

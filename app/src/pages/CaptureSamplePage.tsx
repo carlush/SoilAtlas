@@ -572,15 +572,15 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
       )}
 
       {/* Header + Live Diagnosis */}
-      <section className="atlas-surface p-5 sm:p-6">
+      <section className="atlas-surface min-w-0 p-4 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="specimen-line">
               {editingSample
                 ? `РЕДАКТИРОВАНИЕ ПРОБЫ №${String(editingSample.sampleNumber).padStart(2, '0')}`
                 : `${copy.captureTitlePrefix}${String(nextNumber).padStart(2, '0')}`}
             </div>
-            <h1 className="mt-1 text-2xl font-bold text-ink-primary sm:text-3xl">
+            <h1 className="mt-1 break-words text-2xl font-bold text-ink-primary sm:text-3xl">
               {liveDiagnosis.soilType}
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
@@ -608,16 +608,16 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                   onClearEditing();
                   onNavigate('journal');
                 }}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3 text-xs font-medium text-ink-secondary"
+                className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3 text-xs font-medium text-ink-secondary"
               >
-                <X size={15} strokeWidth={1.75} />
+                <X size={15} strokeWidth={1.75} className="shrink-0" />
                 <span>Отмена</span>
               </button>
             )}
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-instrument bg-pine px-5 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98]"
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-instrument bg-pine px-5 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98]"
             >
               <Save size={16} strokeWidth={2} />
               <span>{editingSample ? 'Сохранить изменения' : 'Записать в дневник'}</span>
@@ -879,15 +879,15 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
         </div>
 
         {/* Right Column: Live Cutaway + Collapsible Advanced Scientific Parameters */}
-        <div className="space-y-5 lg:col-span-5">
-          <div className="atlas-surface p-4 sm:p-5">
-            <div className="mb-2 flex items-center justify-between">
+        <div className="min-w-0 space-y-5 lg:col-span-5">
+          <div className="atlas-surface min-w-0 p-4 sm:p-5">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                <Layers size={13} strokeWidth={1.75} className="text-pine" />
+                <Layers size={13} strokeWidth={1.75} className="shrink-0 text-pine" />
                 <span>ЖИВОЙ РАЗРЕЗ ПРОФИЛЯ</span>
                 <HelpTip topic="horizons" />
               </span>
-              <span className="font-mono text-[10px] text-pine">
+              <span className="shrink-0 font-mono text-[10px] text-pine">
                 A₁ = {a1ThicknessCm} СМ · {munsellCode}
               </span>
             </div>
@@ -895,14 +895,14 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
           </div>
 
           {/* Collapsible Advanced Scientific Panel for beginner/hobbyist */}
-          <div className="atlas-surface overflow-hidden">
+          <div className="atlas-surface min-w-0 overflow-hidden">
             <button
               type="button"
               onClick={() => setAdvancedOpen((v) => !v)}
-              className="flex min-h-[48px] w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-recessed/60 sm:px-5"
+              className="flex min-h-[48px] w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-recessed sm:px-5"
               aria-expanded={advancedOpen}
             >
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="font-mono text-[10px] uppercase text-pine">
                   НАУЧНЫЕ ПАРАМЕТРЫ
                 </div>
@@ -1087,7 +1087,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                             type="text"
                             value={h.label}
                             onChange={(e) => updateHorizon(h.id, { label: e.target.value })}
-                            className="col-span-6 min-h-[36px] rounded-instrument border border-hairline bg-card px-2.5 text-xs text-ink-primary focus:border-pine focus:outline-none"
+                            className="col-span-12 min-h-[36px] min-w-0 rounded-instrument border border-hairline bg-card px-2.5 text-xs text-ink-primary focus:border-pine focus:outline-none sm:col-span-6"
                           />
                           <input
                             type="number"
@@ -1097,7 +1097,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                             onChange={(e) =>
                               updateHorizon(h.id, { topCm: Math.max(0, Number(e.target.value) || 0) })
                             }
-                            className="tabular-mono col-span-3 min-h-[36px] rounded-instrument border border-hairline bg-card px-2 text-xs text-ink-primary focus:border-pine focus:outline-none"
+                            className="tabular-mono col-span-6 min-h-[36px] min-w-0 rounded-instrument border border-hairline bg-card px-2 text-xs text-ink-primary focus:border-pine focus:outline-none sm:col-span-3"
                           />
                           <input
                             type="number"
@@ -1109,7 +1109,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                                 bottomCm: Math.max(h.topCm + 1, Number(e.target.value) || 10),
                               })
                             }
-                            className="tabular-mono col-span-3 min-h-[36px] rounded-instrument border border-hairline bg-card px-2 text-xs text-ink-primary focus:border-pine focus:outline-none"
+                            className="tabular-mono col-span-6 min-h-[36px] min-w-0 rounded-instrument border border-hairline bg-card px-2 text-xs text-ink-primary focus:border-pine focus:outline-none sm:col-span-3"
                           />
                         </div>
 

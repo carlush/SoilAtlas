@@ -398,14 +398,14 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
   return (
     <div className="space-y-4">
       {/* Header Surface */}
-      <section className="atlas-surface p-4 sm:p-5">
+      <section className="atlas-surface min-w-0 p-4 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="specimen-line">ЦИФРОВОЙ ПОЧВОВЕД</div>
-            <h1 className="mt-1 text-xl font-bold text-ink-primary sm:text-2xl">
+            <h1 className="mt-1 break-words text-xl font-bold text-ink-primary sm:text-2xl">
               ИИ-помощник и сравнение проб
             </h1>
-            <p className="mt-0.5 text-xs text-ink-secondary">
+            <p className="mt-0.5 break-words text-xs text-ink-secondary">
               Прикрепляйте участки, несколько разрезов или фото · стиль: «
               {EXPERIENCE_LEVEL_META[experienceLevel].label}»
             </p>
@@ -423,9 +423,9 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3 text-xs font-medium text-ink-primary hover:border-pine/60"
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3 text-xs font-medium text-ink-primary hover:border-pine/60"
             >
-              <Settings size={13} strokeWidth={1.75} className="text-pine" />
+              <Settings size={13} strokeWidth={1.75} className="shrink-0 text-pine" />
               <span>Настроить ИИ</span>
             </button>
 
@@ -433,9 +433,9 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
               <button
                 type="button"
                 onClick={() => setClearConfirmOpen(true)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3 text-xs font-medium text-ink-secondary hover:border-terracotta hover:text-terracotta"
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3 text-xs font-medium text-ink-secondary hover:border-terracotta hover:text-terracotta"
               >
-                <Trash2 size={13} strokeWidth={1.75} />
+                <Trash2 size={13} strokeWidth={1.75} className="shrink-0" />
                 <span>Очистить историю</span>
               </button>
             )}
@@ -444,21 +444,21 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
 
         {clearConfirmOpen && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-instrument border border-terracotta/50 bg-recessed px-3.5 py-2.5 text-xs">
-            <span className="font-medium text-ink-primary">
+            <span className="min-w-0 flex-1 font-medium text-ink-primary">
               Удалить все сохранённые сообщения ({aiHistory.length}) без возможности восстановления?
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setClearConfirmOpen(false)}
-                className="min-h-[34px] rounded-instrument border border-hairline bg-card px-3 font-medium text-ink-secondary"
+                className="min-h-[34px] shrink-0 rounded-instrument border border-hairline bg-card px-3 font-medium text-ink-secondary"
               >
                 Отмена
               </button>
               <button
                 type="button"
                 onClick={handleClearHistory}
-                className="min-h-[34px] rounded-instrument bg-terracotta px-3 font-semibold text-white"
+                className="min-h-[34px] shrink-0 rounded-instrument bg-terracotta px-3 font-semibold text-white"
               >
                 Подтвердить очистку
               </button>
@@ -474,9 +474,9 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       </section>
 
       {/* Main Chat Container */}
-      <section className="atlas-surface flex flex-col p-4 sm:p-5">
+      <section className="atlas-surface flex min-w-0 flex-col overflow-hidden p-4 sm:p-5">
         {/* Conversation History or Empty Welcome */}
-        <div className="max-h-[54dvh] min-h-[240px] space-y-4 overflow-y-auto pr-1">
+        <div className="max-h-[54dvh] min-h-[240px] space-y-4 overflow-y-auto overflow-x-hidden pr-1">
           {aiHistory.length === 0 ? (
             <div className="atlas-recessed space-y-3 p-4 sm:p-5">
               <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
@@ -526,13 +526,13 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
               return (
                 <article
                   key={item.id}
-                  className="space-y-2.5 border-b border-hairline pb-4 last:border-b-0 last:pb-0"
+                  className="min-w-0 space-y-2.5 border-b border-hairline pb-4 last:border-b-0 last:pb-0"
                 >
                   {/* User Bubble */}
-                  <div className="ml-auto max-w-[92%] rounded-sheet border border-pine/30 bg-recessed p-3.5 sm:max-w-[82%]">
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-ink-muted">
+                  <div className="ml-auto max-w-[94%] min-w-0 overflow-hidden rounded-sheet border border-pine/30 bg-recessed p-3.5 sm:max-w-[82%]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-ink-muted">
                       <span>ВЫ</span>
-                      <span>
+                      <span className="shrink-0">
                         {new Date(item.createdAt).toLocaleString('ru-RU', {
                           day: '2-digit',
                           month: '2-digit',
@@ -547,10 +547,10 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                         {linkedPlots.map((p) => (
                           <span
                             key={`p-${p.id}`}
-                            className="inline-flex items-center gap-1 rounded-[4px] border border-hairline bg-card px-2 py-0.5 font-mono text-[10px] text-ink-secondary"
+                            className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-[4px] border border-hairline bg-card px-2 py-0.5 font-mono text-[10px] text-ink-secondary"
                           >
-                            <FolderKanban size={10} />
-                            <span>{p.name}</span>
+                            <FolderKanban size={10} className="shrink-0" />
+                            <span className="min-w-0 truncate">{p.name}</span>
                           </span>
                         ))}
                         {linkedSamples.map((s) => (
@@ -558,15 +558,15 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                             key={`s-${s.id}`}
                             type="button"
                             onClick={() => onOpenSampleInJournal(s)}
-                            className="inline-flex items-center gap-1 rounded-[4px] border border-pine/45 bg-card px-2 py-0.5 font-mono text-[10px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+                            className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-[4px] border border-pine/45 bg-card px-2 py-0.5 font-mono text-[10px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
                             title="Открыть пробу в журнале"
                           >
-                            <Layers size={10} />
-                            <span>
+                            <Layers size={10} className="shrink-0" />
+                            <span className="min-w-0 truncate">
                               Проба №{String(s.sampleNumber).padStart(2, '0')} · pH{' '}
                               {s.ph.toFixed(1)}
                             </span>
-                            <ArrowUpRight size={10} />
+                            <ArrowUpRight size={10} className="shrink-0" />
                           </button>
                         ))}
                       </div>
@@ -576,26 +576,26 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                       <img
                         src={item.photoDataUrl}
                         alt="Прикреплённое фото почвы"
-                        className="mt-2 h-24 w-32 rounded-instrument border border-hairline object-cover"
+                        className="mt-2 h-24 w-32 max-w-full rounded-instrument border border-hairline object-cover"
                       />
                     )}
 
-                    <p className="mt-2 text-xs font-semibold text-ink-primary sm:text-sm">
+                    <p className="mt-2 break-words text-xs font-semibold text-ink-primary sm:text-sm">
                       {item.prompt}
                     </p>
                   </div>
 
                   {/* Assistant Bubble */}
-                  <div className="mr-auto max-w-[96%] rounded-sheet border border-hairline bg-card p-3.5 sm:max-w-[88%]">
-                    <div className="flex items-center justify-between gap-2 border-b border-hairline pb-2">
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-pine">
+                  <div className="mr-auto max-w-[96%] min-w-0 overflow-hidden rounded-sheet border border-hairline bg-card p-3.5 sm:max-w-[88%]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2">
+                      <span className="min-w-0 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-pine">
                         ЦИФРОВОЙ ПОЧВОВЕД · {ENGINE_LABELS[item.engine]}
                       </span>
-                      <span className="font-mono text-[10px] text-ink-muted">
+                      <span className="shrink-0 font-mono text-[10px] text-ink-muted">
                         {EXPERIENCE_LEVEL_META[item.experienceLevel ?? experienceLevel].label}
                       </span>
                     </div>
-                    <div className="mt-2.5 whitespace-pre-line text-xs leading-relaxed text-ink-primary sm:text-[13px]">
+                    <div className="mt-2.5 whitespace-pre-line break-words text-xs leading-relaxed text-ink-primary sm:text-[13px]">
                       {item.response}
                     </div>
                   </div>
@@ -610,22 +610,22 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         {(attachedPlots.length > 0 ||
           attachedSamples.length > 0 ||
           photoDataUrl) && (
-          <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-3">
-            <span className="font-mono text-[10px] uppercase text-ink-muted">
+          <div className="mt-4 flex min-w-0 flex-wrap items-center gap-1.5 border-t border-hairline pt-3">
+            <span className="shrink-0 font-mono text-[10px] uppercase text-ink-muted">
               КОНТЕКСТ:
             </span>
             {attachedPlots.map((p) => (
               <span
                 key={`chip-p-${p.id}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-recessed px-2.5 py-1 text-[11px] font-medium text-ink-primary"
+                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-hairline bg-recessed px-2.5 py-1 text-[11px] font-medium text-ink-primary"
               >
-                <FolderKanban size={11} className="text-pine" />
-                <span>{p.name}</span>
+                <FolderKanban size={11} className="shrink-0 text-pine" />
+                <span className="min-w-0 truncate">{p.name}</span>
                 <button
                   type="button"
                   onClick={() => handleTogglePlotAttachment(p.id)}
                   aria-label={`Убрать участок ${p.name}`}
-                  className="text-ink-muted hover:text-terracotta"
+                  className="shrink-0 text-ink-muted hover:text-terracotta"
                 >
                   <X size={12} />
                 </button>
@@ -634,33 +634,33 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
             {attachedSamples.map((s) => (
               <span
                 key={`chip-s-${s.id}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-pine/45 bg-recessed px-2.5 py-1 font-mono text-[11px] font-medium text-ink-primary"
+                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-pine/45 bg-recessed px-2.5 py-1 font-mono text-[11px] font-medium text-ink-primary"
               >
-                <Layers size={11} className="text-pine" />
-                <span>№{String(s.sampleNumber).padStart(2, '0')}</span>
+                <Layers size={11} className="shrink-0 text-pine" />
+                <span className="shrink-0">№{String(s.sampleNumber).padStart(2, '0')}</span>
                 <button
                   type="button"
                   onClick={() => handleToggleSampleAttachment(s.id)}
                   aria-label={`Убрать пробу №${s.sampleNumber}`}
-                  className="text-ink-muted hover:text-terracotta"
+                  className="shrink-0 text-ink-muted hover:text-terracotta"
                 >
                   <X size={12} />
                 </button>
               </span>
             ))}
             {photoDataUrl && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-pine/45 bg-recessed px-2 py-0.5 text-[11px] text-ink-primary">
+              <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-pine/45 bg-recessed px-2 py-0.5 text-[11px] text-ink-primary">
                 <img
                   src={photoDataUrl}
                   alt="Миниатюра фото"
-                  className="h-5 w-5 rounded-full object-cover"
+                  className="h-5 w-5 shrink-0 rounded-full object-cover"
                 />
-                <span>Фото почвы</span>
+                <span className="truncate">Фото почвы</span>
                 <button
                   type="button"
                   onClick={() => setPhotoDataUrl(undefined)}
                   aria-label="Удалить прикреплённое фото"
-                  className="text-ink-muted hover:text-terracotta"
+                  className="shrink-0 text-ink-muted hover:text-terracotta"
                 >
                   <X size={12} />
                 </button>
@@ -670,14 +670,14 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         )}
 
         {/* Dynamic Quick Prompt Chips */}
-        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-hairline pt-3">
+        <div className="mt-3 flex min-w-0 flex-wrap gap-1.5 border-t border-hairline pt-3">
           {quickPrompts.map((chip) => (
             <button
               key={chip}
               type="button"
               onClick={() => handleSend(chip)}
               disabled={loading}
-              className="min-h-[34px] rounded-full border border-hairline bg-recessed px-3 py-1 text-left text-[11px] text-ink-secondary transition-colors hover:border-pine hover:text-ink-primary disabled:opacity-50"
+              className="min-h-[34px] max-w-full rounded-full border border-hairline bg-recessed px-3 py-1.5 text-left text-[11px] leading-snug whitespace-normal text-ink-secondary transition-colors hover:border-pine hover:text-ink-primary disabled:opacity-50"
             >
               {chip}
             </button>
@@ -690,7 +690,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
             e.preventDefault();
             void handleSend();
           }}
-          className="mt-3 flex flex-wrap items-center gap-2 border-t border-hairline pt-3"
+          className="mt-3 flex flex-col gap-2 border-t border-hairline pt-3 sm:flex-row sm:items-center"
         >
           <input
             ref={photoInputRef}
@@ -699,40 +699,42 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
             className="hidden"
             onChange={handlePhotoUpload}
           />
-          <button
-            type="button"
-            onClick={() => setAttachModalOpen(true)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3 text-xs font-semibold text-ink-primary hover:border-pine"
-          >
-            <Paperclip size={14} strokeWidth={1.8} className="text-pine" />
-            <span>+ Прикрепить</span>
-            {(attachedPlots.length > 0 ||
-              attachedSamples.length > 0 ||
-              Boolean(photoDataUrl)) && (
-              <span className="rounded-full bg-pine px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink-onPine">
-                {attachedPlots.length +
-                  attachedSamples.length +
-                  (photoDataUrl ? 1 : 0)}
-              </span>
-            )}
-          </button>
-
           <input
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Задайте вопрос по участку, сравнению проб или удобрениям..."
-            className="min-h-[44px] min-w-[180px] flex-1 rounded-instrument border border-hairline bg-recessed px-3 text-xs text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none sm:text-sm"
+            placeholder="Вопрос по участку, сравнению проб или удобрениям..."
+            className="min-h-[44px] w-full min-w-0 rounded-instrument border border-hairline bg-recessed px-3 text-xs text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none sm:order-2 sm:flex-1 sm:text-sm"
           />
 
-          <button
-            type="submit"
-            disabled={loading || (!question.trim() && !photoDataUrl)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine disabled:opacity-40"
-          >
-            <Send size={14} strokeWidth={2} />
-            <span>{loading ? 'Думаю...' : 'Отправить'}</span>
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:contents">
+            <button
+              type="button"
+              onClick={() => setAttachModalOpen(true)}
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3 text-xs font-semibold text-ink-primary hover:border-pine sm:order-1 sm:min-h-[44px]"
+            >
+              <Paperclip size={14} strokeWidth={1.8} className="shrink-0 text-pine" />
+              <span>+ Прикрепить</span>
+              {(attachedPlots.length > 0 ||
+                attachedSamples.length > 0 ||
+                Boolean(photoDataUrl)) && (
+                <span className="shrink-0 rounded-full bg-pine px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink-onPine">
+                  {attachedPlots.length +
+                    attachedSamples.length +
+                    (photoDataUrl ? 1 : 0)}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="submit"
+              disabled={loading || (!question.trim() && !photoDataUrl)}
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine disabled:opacity-40 sm:order-3 sm:min-h-[44px]"
+            >
+              <Send size={14} strokeWidth={2} className="shrink-0" />
+              <span>{loading ? 'Думаю...' : 'Отправить'}</span>
+            </button>
+          </div>
         </form>
       </section>
 
@@ -749,13 +751,13 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
             aria-modal="true"
             aria-labelledby="ai-attach-title"
           >
-            <div className="flex max-h-[86dvh] w-full max-w-lg flex-col overflow-hidden rounded-sheet border border-hairline bg-card">
-              <div className="flex items-start justify-between border-b border-hairline px-5 py-4">
-                <div>
+            <div className="flex max-h-[86dvh] w-full max-w-lg min-w-0 flex-col overflow-hidden rounded-sheet border border-hairline bg-card">
+              <div className="flex items-start justify-between gap-3 border-b border-hairline px-4 py-3.5 sm:px-5 sm:py-4">
+                <div className="min-w-0 flex-1">
                   <div className="specimen-line">КОНТЕКСТ ДЛЯ ИИ-АНАЛИЗА</div>
                   <h2
                     id="ai-attach-title"
-                    className="mt-1 text-lg font-bold text-ink-primary"
+                    className="mt-1 break-words text-lg font-bold text-ink-primary"
                   >
                     Прикрепить данные к вопросу
                   </h2>
@@ -764,13 +766,13 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                   type="button"
                   onClick={() => setAttachModalOpen(false)}
                   aria-label="Закрыть окно выбора"
-                  className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-instrument border border-hairline bg-recessed text-ink-secondary"
+                  className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-instrument border border-hairline bg-recessed text-ink-secondary"
                 >
                   <X size={16} strokeWidth={1.75} />
                 </button>
               </div>
 
-              <div className="flex-1 space-y-5 overflow-y-auto p-5">
+              <div className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden p-4 sm:p-5">
                 {/* Photo Attachment */}
                 <div>
                   <div className="mb-2 font-mono text-[10px] uppercase text-ink-muted">
@@ -922,11 +924,14 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 border-t border-hairline px-5 py-3">
+              <div
+                className="flex flex-wrap items-center justify-end gap-2 border-t border-hairline bg-card px-4 py-3 sm:px-5"
+                style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom))' }}
+              >
                 <button
                   type="button"
                   onClick={() => setAttachModalOpen(false)}
-                  className="min-h-[40px] rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
+                  className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
                 >
                   Готово (выбрано{' '}
                   {attachedPlots.length +

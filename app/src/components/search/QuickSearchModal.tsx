@@ -154,10 +154,10 @@ const FEATURE_CATALOG: QuickFeatureItem[] = [
     id: 'feat-glossary',
     title: 'Словарь почвенных терминов',
     subtitle: 'Понятные объяснения pH, гумуса, USLE, Манселла, сидератов и доломитки',
-    category: 'Помощь',
+    category: 'Словарь',
     keywords: 'словарь терминов глоссарий значение определение перегной гумус бонитет горизонт',
     icon: BookOpen,
-    action: { type: 'glossary' },
+    action: { type: 'tab', tab: 'glossary' },
   },
   {
     id: 'feat-tour',
@@ -341,7 +341,7 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
       aria-modal="true"
       aria-label="Быстрый поиск по приложению"
     >
-      <div className="flex max-h-[82dvh] w-full max-w-xl flex-col overflow-hidden rounded-sheet border border-pine/45 bg-card">
+      <div className="flex max-h-[82dvh] w-full max-w-xl min-w-0 flex-col overflow-hidden rounded-sheet border border-pine bg-card">
         {/* Search Input Header */}
         <div className="flex items-center gap-2 border-b border-hairline px-3.5 py-2.5 sm:px-4">
           <Search size={17} strokeWidth={1.85} className="shrink-0 text-pine" />
@@ -351,9 +351,9 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Поиск: NPK, уклономер, сканер, Excel, участок или № пробы..."
+            placeholder="Поиск: NPK, уклономер, сканер, Excel, словарь, участок..."
             aria-label="Поисковый запрос"
-            className="min-h-[38px] flex-1 bg-transparent text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none"
+            className="min-h-[38px] min-w-0 flex-1 bg-transparent text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none"
           />
           <span className="hidden rounded-[4px] border border-hairline bg-recessed px-1.5 py-0.5 font-mono text-[10px] text-ink-muted sm:inline">
             ESC
@@ -369,7 +369,7 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
         </div>
 
         {/* Search Results Body */}
-        <div className="space-y-4 overflow-y-auto p-3 sm:p-4">
+        <div className="min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden p-3 sm:p-4">
           {flattened.length === 0 ? (
             <div className="rounded-instrument border border-hairline bg-recessed p-5 text-center">
               <Sparkles size={18} className="mx-auto text-pine" />
@@ -401,7 +401,7 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
                           className={`flex w-full items-center justify-between gap-3 rounded-instrument border px-3 py-2 text-left transition-colors ${
                             active
                               ? 'border-pine bg-recessed'
-                              : 'border-transparent hover:bg-recessed/70'
+                              : 'border-transparent hover:bg-recessed'
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
@@ -446,7 +446,7 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
                           className={`flex w-full items-center justify-between gap-3 rounded-instrument border px-3 py-2 text-left transition-colors ${
                             active
                               ? 'border-pine bg-recessed'
-                              : 'border-transparent hover:bg-recessed/70'
+                              : 'border-transparent hover:bg-recessed'
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
@@ -463,7 +463,7 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
                             </div>
                           </div>
                           {isCurrent ? (
-                            <span className="shrink-0 rounded-full bg-pine/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-pine">
+                            <span className="shrink-0 rounded-full border border-pine bg-recessed px-2 py-0.5 font-mono text-[10px] font-semibold text-pine">
                               Активен
                             </span>
                           ) : (
@@ -495,7 +495,7 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
                           className={`flex w-full items-center justify-between gap-3 rounded-instrument border px-3 py-2 text-left transition-colors ${
                             active
                               ? 'border-pine bg-recessed'
-                              : 'border-transparent hover:bg-recessed/70'
+                              : 'border-transparent hover:bg-recessed'
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
@@ -527,7 +527,7 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
         </div>
 
         {/* Footer Shortcut Legend */}
-        <div className="flex items-center justify-between border-t border-hairline bg-recessed px-4 py-2 font-mono text-[10px] text-ink-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-recessed px-4 py-2 font-mono text-[10px] text-ink-muted">
           <span>↑↓ выбор · Enter перейти · Back / Esc закрыть</span>
           <span className="hidden sm:inline">Ctrl+K / Cmd+K</span>
         </div>
