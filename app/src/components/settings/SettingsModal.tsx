@@ -7,7 +7,9 @@ import {
   Database,
   Download,
   HelpCircle,
+  KeyRound,
   Layout,
+  LogIn,
   LogOut,
   RefreshCw,
   RotateCcw,
@@ -18,6 +20,8 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import { CloudAuthPanel } from '@/components/auth/CloudAuthPanel';
+import { PasswordStrengthHint } from '@/components/auth/PasswordStrengthHint';
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { ApiKeyGuideModal } from '@/components/help/ApiKeyGuideModal';
 import { APP_VERSION } from '@/config/appVersion';
@@ -26,6 +30,10 @@ import {
   checkForAppUpdateManual,
   type AppUpdateInfo,
 } from '@/services/appUpdater';
+import {
+  changeAccountPassword,
+  validatePasswordStrength,
+} from '@/services/authStore';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 import { isNativePlatform, isSupabaseConfigured } from '@/services/supabaseClient';
 import {
@@ -152,6 +160,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [fullName, setFullName] = useState(activeUser.fullName);
   const [organization, setOrganization] = useState(activeUser.organization);
   const [syncing, setSyncing] = useState(false);
+  const [cloudAuthOpen, setCloudAuthOpen] = useState(false);
+  const [changePwdOpen, setChangePwdOpen] = useState(false);
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmNewPwd, setConfirmNewPwd] = useState('');
+  const [changingPwd, setChangingPwd] = useState(false);
 
   // Section 3: Data & Storage
   const [storageText, setStorageText] = useState<string>('Оценка...');
@@ -212,6 +225,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setSection(initialSection);
     setConfirmClear(false);
     setNotice(null);
+    setCloudAuthOpen(false);
+    setChangePwdOpen(false);
+    setNewPwd('');
+    setConfirmNewPwd('');
     setFullName(activeUser.fullName);
     setOrganization(activeUser.organization);
     if (settings) {
@@ -321,6 +338,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       });
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (activeUser.mode !== 'supabase') return;
+    const strength = validatePasswordStrength(newPwd);
+    if (!strength.valid) {
+      setNotice({
+        tone: 'err',
+        text: strength.message ?? 'Пароль не соответствует требованиям.',
+      });
+      return;
+    }
+    if (newPwd !== confirmNewPwd) {
+      setNotice({
+        tone: 'err',
+        text: 'Новый пароль и подтверждение не совпадают.',
+      });
+      return;
+    }
+    setChangingPwd(true);
+    setNotice(null);
+    try {
+      await changeAccountPassword(newPwd);
+      setNewPwd('');
+      setConfirmNewPwd('');
+      setChangePwdOpen(false);
+      setNotice({
+        tone: 'ok',
+        text: 'Пароль облачного аккаунта успешно обновлён.',
+      });
+    } catch (err) {
+      setNotice({
+        tone: 'err',
+        text: err instanceof Error ? err.message : 'Не удалось изменить пароль.',
+      });
+    } finally {
+      setChangingPwd(false);
     }
   };
 
@@ -591,18 +647,50 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 )}
                 <div className="flex flex-wrap gap-2 pt-1">
+                  {activeUser.mode !== 'supabase' && (
+                    <button
+                      type="button"
+                      onClick={() => setCloudAuthOpen((prev) => !prev)}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-instrument bg-pine px-3.5 text-xs font-semibold text-ink-onPine"
+                    >
+                      <LogIn size={13} />
+                      <span>
+                        {cloudAuthOpen
+                          ? 'Скрыть форму входа'
+                          : 'Войти в облако (пароль / код)'}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={syncing || activeUser.mode !== 'supabase'}
                     onClick={handleCloudSync}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-instrument bg-pine px-3.5 text-xs font-semibold text-ink-onPine disabled:opacity-45"
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-instrument px-3.5 text-xs font-semibold disabled:opacity-45 ${
+                      activeUser.mode === 'supabase'
+                        ? 'bg-pine text-ink-onPine'
+                        : 'border border-hairline bg-card text-ink-secondary'
+                    }`}
                   >
                     <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
                     <span>{syncing ? 'Синхронизация...' : 'Синхронизировать сейчас'}</span>
                   </button>
+                  {activeUser.mode === 'supabase' && (
+                    <button
+                      type="button"
+                      onClick={() => setChangePwdOpen((prev) => !prev)}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-instrument border border-hairline bg-card px-3.5 text-xs font-semibold text-ink-primary hover:border-pine"
+                    >
+                      <KeyRound size={13} />
+                      <span>{changePwdOpen ? 'Скрыть смену пароля' : 'Сменить пароль'}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={async () => {
+                      setCloudAuthOpen(false);
+                      setChangePwdOpen(false);
+                      setNewPwd('');
+                      setConfirmNewPwd('');
                       onClose();
                       await onLogout();
                     }}
@@ -613,6 +701,87 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 </div>
               </div>
+
+              {activeUser.mode !== 'supabase' && cloudAuthOpen && (
+                <div className="atlas-surface min-w-0 p-4">
+                  <CloudAuthPanel
+                    compactExperienceSelector
+                    serverUrl={settings?.serverUrl ?? ''}
+                    initialExperienceLevel={activeUser.experienceLevel}
+                    onExperienceLevelChange={(lvl) => {
+                      void onChangeExperienceLevel(lvl);
+                    }}
+                    onAuthenticated={() => {
+                      setCloudAuthOpen(false);
+                      setNotice({
+                        tone: 'ok',
+                        text: 'Выполнен вход в облачный аккаунт Supabase и запущена синхронизация.',
+                      });
+                    }}
+                  />
+                </div>
+              )}
+
+              {activeUser.mode === 'supabase' && changePwdOpen && (
+                <form
+                  onSubmit={handleChangePassword}
+                  className="atlas-surface min-w-0 space-y-3 p-4"
+                >
+                  <div className="font-mono text-[10px] uppercase text-ink-muted">
+                    СМЕНА ПАРОЛЯ ОБЛАЧНОГО АККАУНТА
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
+                      НОВЫЙ ПАРОЛЬ
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={newPwd}
+                      onChange={(e) => setNewPwd(e.target.value)}
+                      placeholder="Минимум 8 символов, буква и цифра"
+                      className="min-h-[40px] w-full rounded-instrument border border-hairline bg-paper px-3 text-sm text-ink-primary focus:border-pine focus:outline-none"
+                    />
+                    <div className="mt-2">
+                      <PasswordStrengthHint password={newPwd} />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
+                      ПОДТВЕРДИТЕ НОВЫЙ ПАРОЛЬ
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={confirmNewPwd}
+                      onChange={(e) => setConfirmNewPwd(e.target.value)}
+                      placeholder="Повторите новый пароль"
+                      className="min-h-[40px] w-full rounded-instrument border border-hairline bg-paper px-3 text-sm text-ink-primary focus:border-pine focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="submit"
+                      disabled={changingPwd}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-instrument bg-pine px-3.5 text-xs font-semibold text-ink-onPine disabled:opacity-50"
+                    >
+                      <KeyRound size={13} />
+                      <span>{changingPwd ? 'Сохранение...' : 'Сохранить новый пароль'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChangePwdOpen(false);
+                        setNewPwd('');
+                        setConfirmNewPwd('');
+                      }}
+                      className="inline-flex min-h-[38px] items-center rounded-instrument border border-hairline bg-card px-3 text-xs font-semibold text-ink-secondary hover:text-ink-primary"
+                    >
+                      Отмена
+                    </button>
+                  </div>
+                </form>
+              )}
 
               <form onSubmit={handleSaveProfile} className="atlas-surface space-y-3 p-4">
                 <div>
