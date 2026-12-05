@@ -7,23 +7,16 @@ import {
   Compass,
   Crosshair,
   HelpCircle,
+  Layers,
   Lightbulb,
   Loader2,
-  LogOut,
   MapPin,
   Menu,
-  Moon,
   Plus,
   Search,
-  Settings,
   Sparkles,
-  Sun,
-  User as UserIcon,
-  Wifi,
-  WifiOff,
   X,
 } from 'lucide-react';
-import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
 import { MiniPinMap } from '@/components/map/MiniPinMap';
 import { soilDb } from '@/db/soilDb';
 import {
@@ -38,15 +31,10 @@ import {
   reverseGeocodeLocation,
   type LocationSearchResult,
 } from '@/services/geolocation';
-import { isNativePlatform } from '@/services/supabaseClient';
-import {
-  EXPERIENCE_LEVEL_META,
-  type AppSettings,
-  type ExperienceLevel,
-  type NavLayout,
-  type Plot,
-  type ThemeMode,
-  type UserProfile,
+import type {
+  AppSettings,
+  NavLayout,
+  Plot,
 } from '@/types/soil';
 
 interface TopHeaderProps {
@@ -62,17 +50,9 @@ interface TopHeaderProps {
     centerLat?: number;
     centerLon?: number;
   }) => Promise<void>;
-  theme: ThemeMode;
-  onToggleTheme: () => void;
-  isOnline: boolean;
-  sampleCount: number;
-  activeUser: UserProfile;
   settings: AppSettings | undefined;
-  onChangeExperienceLevel: (level: ExperienceLevel) => Promise<void>;
-  onLogout: () => Promise<void>;
   onOpenOnboarding: () => void;
   onStartTour: () => void;
-  onOpenMascotHint?: () => void;
   onOpenQuickSearch?: () => void;
   onOpenGlossary?: () => void;
   onOpenSettings: () => void;
@@ -81,31 +61,14 @@ interface TopHeaderProps {
   createPlotSignal?: number;
 }
 
-const LEVELS: ExperienceLevel[] = ['beginner', 'hobbyist', 'pro'];
-
-const MODE_LABELS: Record<UserProfile['mode'], string> = {
-  supabase: 'Облако',
-  server: 'Сервер',
-  local: 'Локально',
-  guest: 'Гость',
-};
-
 export const TopHeader: React.FC<TopHeaderProps> = ({
   plots,
   activePlot,
   onSelectPlot,
   onCreatePlot,
-  theme,
-  onToggleTheme,
-  isOnline,
-  sampleCount,
-  activeUser,
   settings,
-  onChangeExperienceLevel,
-  onLogout,
   onOpenOnboarding,
   onStartTour,
-  onOpenMascotHint,
   onOpenQuickSearch,
   onOpenGlossary,
   onOpenSettings,
@@ -115,7 +78,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [plotName, setPlotName] = useState('');
   const [locationLabel, setLocationLabel] = useState('');
@@ -136,23 +98,21 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   const handledCreateSignalRef = useRef(0);
 
   useRegisterBackLayer(menuOpen, () => setMenuOpen(false), 'header-plot-menu');
-  useRegisterBackLayer(profileOpen, () => setProfileOpen(false), 'header-profile-menu');
   useRegisterBackLayer(helpOpen, () => setHelpOpen(false), 'header-help-menu');
   useRegisterBackLayer(createOpen, () => setCreateOpen(false), 'header-create-plot');
 
   useEffect(() => {
-    if (!menuOpen && !helpOpen && !profileOpen && !createOpen) return;
+    if (!menuOpen && !helpOpen && !createOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMenuOpen(false);
         setHelpOpen(false);
-        setProfileOpen(false);
         setCreateOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [menuOpen, helpOpen, profileOpen, createOpen]);
+  }, [menuOpen, helpOpen, createOpen]);
 
   const openCreatePlotModal = () => {
     setPlotName('');
@@ -278,72 +238,42 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         className="sticky top-0 z-30 border-b border-hairline bg-paper no-print"
         style={{ paddingTop: 'var(--safe-top)' }}
       >
-        <div className="mx-auto flex min-h-[58px] max-w-6xl items-center justify-between gap-1 px-1.5 sm:gap-2 sm:px-6">
-          <div
-            className={`flex shrink-0 items-center gap-1.5 ${
-              navLayout === 'bottom' ? 'flex' : 'flex lg:hidden'
-            }`}
-          >
+        <div className="mx-auto flex min-h-[56px] max-w-6xl items-center justify-between gap-2 px-2.5 sm:px-6">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              data-tour="settings-button"
+              onClick={() => {
+                setMenuOpen(false);
+                setHelpOpen(false);
+                onOpenSettings();
+              }}
+              aria-label="Открыть настройки"
+              title="Настройки"
+              className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-instrument border border-hairline bg-card text-ink-primary transition-colors hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px]"
+            >
+              <Menu size={18} strokeWidth={1.85} />
+            </button>
+
             {navLayout === 'sidebar' && onOpenMobileDrawer && (
               <button
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
                   setHelpOpen(false);
-                  setProfileOpen(false);
                   onOpenMobileDrawer();
                 }}
-                aria-label="Открыть боковую навигацию"
-                title="Меню навигации"
-                className="flex min-h-[34px] min-w-[30px] items-center justify-center rounded-instrument border border-hairline bg-card text-ink-primary hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px] lg:hidden"
+                aria-label="Открыть разделы навигации"
+                title="Разделы"
+                className="flex min-h-[38px] items-center gap-1 rounded-instrument border border-hairline bg-card px-2 text-xs font-medium text-ink-secondary hover:border-pine/60 hover:text-ink-primary lg:hidden"
               >
-                <Menu size={16} strokeWidth={1.8} />
+                <Layers size={14} strokeWidth={1.8} className="text-pine" />
+                <span className="hidden xs:inline">Разделы</span>
               </button>
             )}
-            <AtlasEmblem size={22} />
-            <div className="flex items-center gap-1 text-base font-bold tracking-tight text-ink-primary">
-              <span className="hidden sm:inline">Почвовед</span>
-              <span className="h-1.5 w-1.5 rounded-full bg-pine" aria-hidden="true" />
-            </div>
           </div>
 
-          <div
-            className={`hidden items-center gap-2.5 ${
-              navLayout === 'bottom' ? '' : 'lg:flex'
-            }`}
-          >
-            <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-muted">
-              ПОЛИГОН
-            </span>
-            <span className="h-3 w-px bg-hairline" aria-hidden="true" />
-            <span className="font-mono text-[11px] text-ink-secondary">
-              {sampleCount} точек в базе
-            </span>
-          </div>
-
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-1 sm:flex-initial sm:gap-2">
-            {onOpenQuickSearch && (
-              <button
-                type="button"
-                data-tour="quick-search-button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setHelpOpen(false);
-                  setProfileOpen(false);
-                  onOpenQuickSearch();
-                }}
-                aria-label="Поиск по приложению"
-                title="Быстрый поиск (Ctrl+K)"
-                className="flex min-h-[34px] min-w-[30px] shrink-0 items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-card px-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px] sm:px-2.5"
-              >
-                <Search size={15} strokeWidth={1.8} className="text-pine" />
-                <span className="hidden text-xs text-ink-secondary lg:inline">Поиск</span>
-                <kbd className="hidden rounded-[4px] border border-hairline bg-recessed px-1.5 py-0.5 font-mono text-[10px] text-ink-muted xl:inline">
-                  Ctrl+K
-                </kbd>
-              </button>
-            )}
-
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2">
             {/* Plot Selector */}
             <div className="relative min-w-0 shrink">
               <button
@@ -352,17 +282,16 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 onClick={() => {
                   setMenuOpen((prev) => !prev);
                   setHelpOpen(false);
-                  setProfileOpen(false);
                 }}
-                className="flex min-h-[34px] max-w-full items-center gap-1 rounded-instrument border border-hairline bg-card px-1.5 py-1 text-left transition-colors hover:border-pine/60 sm:min-h-[40px] sm:gap-1.5 sm:px-3 sm:py-1.5"
+                className="flex min-h-[38px] max-w-full items-center gap-1 rounded-instrument border border-hairline bg-card px-2.5 py-1 text-left transition-colors hover:border-pine/60 sm:min-h-[40px] sm:gap-1.5 sm:px-3 sm:py-1.5"
                 aria-expanded={menuOpen}
                 aria-label="Выбрать участок"
               >
-                <span className="max-w-[46px] truncate text-xs font-medium text-ink-primary sm:max-w-[200px] md:max-w-[250px] sm:text-sm">
+                <span className="max-w-[140px] truncate text-xs font-medium text-ink-primary sm:max-w-[220px] md:max-w-[260px] sm:text-sm">
                   {activePlot?.name ?? 'Участок'}
                 </span>
                 <ChevronDown
-                  size={12}
+                  size={13}
                   strokeWidth={1.75}
                   className={`shrink-0 text-ink-muted transition-transform ${
                     menuOpen ? 'rotate-180' : ''
@@ -370,329 +299,183 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 />
               </button>
 
-            {menuOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-30"
-                  onClick={() => setMenuOpen(false)}
-                  aria-hidden="true"
-                />
-                <div className="absolute right-0 z-40 mt-1.5 w-[min(92vw,340px)] rounded-sheet border border-hairline bg-card p-2">
-                  <div className="flex items-center justify-between border-b border-hairline px-2 pb-2 pt-1">
-                    <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-                      УЧАСТКИ ({plots.length})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={openCreatePlotModal}
-                      className="inline-flex min-h-[32px] items-center gap-1 rounded-instrument bg-pine px-2.5 py-1 text-xs font-semibold text-ink-onPine"
-                    >
-                      <Plus size={13} strokeWidth={2} />
-                      <span>Новый</span>
-                    </button>
-                  </div>
-
-                  <div className="mt-1.5 max-h-64 space-y-1 overflow-y-auto">
-                    {plots.map((plot) => {
-                      const selected = plot.id === activePlot?.id;
-                      return (
-                        <button
-                          key={plot.id}
-                          type="button"
-                          onClick={() => {
-                            onSelectPlot(plot.id);
-                            setMenuOpen(false);
-                          }}
-                          className={`flex min-h-[44px] w-full items-start justify-between gap-2 rounded-instrument border px-2.5 py-2 text-left transition-colors ${
-                            selected
-                              ? 'border-pine bg-recessed'
-                              : 'border-transparent hover:bg-recessed'
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate text-xs font-semibold text-ink-primary sm:text-sm">
-                              {plot.name}
-                            </div>
-                            <div className="mt-0.5 font-mono text-[10px] text-ink-muted">
-                              {plot.areaHa.toFixed(1)} га · {plot.locationLabel}
-                            </div>
-                          </div>
-                          {selected && (
-                            <Check
-                              size={15}
-                              strokeWidth={2}
-                              className="mt-0.5 shrink-0 text-pine"
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Profile & Experience Level Pill */}
-          <div className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setProfileOpen((prev) => !prev);
-                  setHelpOpen(false);
-                  setMenuOpen(false);
-                }}
-                className="flex min-h-[34px] items-center gap-1 rounded-instrument border border-hairline bg-card px-1.5 text-xs font-medium text-ink-primary hover:border-pine/60 sm:min-h-[40px] sm:gap-1.5 sm:px-2.5"
-                aria-expanded={profileOpen}
-                aria-label="Профиль и уровень опыта"
-              >
-                <UserIcon size={13} strokeWidth={1.75} className="hidden shrink-0 text-pine sm:inline" />
-                <span className="hidden max-w-[110px] truncate sm:inline">
-                  {activeUser.fullName.split(' ')[0]}
-                </span>
-                <span className="rounded-[4px] bg-recessed px-1 py-0.5 font-mono text-[9.5px] font-semibold text-pine sm:px-1.5 sm:text-[10px]">
-                  {EXPERIENCE_LEVEL_META[activeUser.experienceLevel].label}
-                </span>
-              </button>
-
-            {profileOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-30"
-                  onClick={() => setProfileOpen(false)}
-                  aria-hidden="true"
-                />
-                <div className="absolute right-0 z-40 mt-1.5 w-[min(92vw,310px)] rounded-sheet border border-hairline bg-card p-3">
-                  <div className="border-b border-hairline pb-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="truncate text-sm font-bold text-ink-primary">
-                        {activeUser.fullName}
-                      </div>
-                      <span className="rounded-full border border-hairline bg-recessed px-2 py-0.5 font-mono text-[10px] text-pine">
-                        {MODE_LABELS[activeUser.mode]}
+              {menuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setMenuOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="absolute right-0 z-40 mt-1.5 w-[min(92vw,340px)] rounded-sheet border border-hairline bg-card p-2">
+                    <div className="flex items-center justify-between border-b border-hairline px-2 pb-2 pt-1">
+                      <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                        УЧАСТКИ ({plots.length})
                       </span>
+                      <button
+                        type="button"
+                        onClick={openCreatePlotModal}
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-instrument bg-pine px-2.5 py-1 text-xs font-semibold text-ink-onPine"
+                      >
+                        <Plus size={13} strokeWidth={2} />
+                        <span>Новый</span>
+                      </button>
                     </div>
-                    <div className="mt-0.5 truncate text-xs text-ink-secondary">
-                      {activeUser.organization}
-                    </div>
-                  </div>
 
-                  <div className="mt-3">
-                    <div className="mb-1.5 font-mono text-[10px] uppercase text-ink-muted">
-                      УРОВЕНЬ ОПЫТА
-                    </div>
-                    <div className="grid grid-cols-3 gap-1">
-                      {LEVELS.map((lvl) => {
-                        const active = activeUser.experienceLevel === lvl;
+                    <div className="mt-1.5 max-h-64 space-y-1 overflow-y-auto">
+                      {plots.map((plot) => {
+                        const selected = plot.id === activePlot?.id;
                         return (
                           <button
-                            key={lvl}
+                            key={plot.id}
                             type="button"
-                            onClick={async () => {
-                              await onChangeExperienceLevel(lvl);
+                            onClick={() => {
+                              onSelectPlot(plot.id);
+                              setMenuOpen(false);
                             }}
-                            className={`min-h-[34px] rounded-[5px] border px-1.5 text-[11px] font-semibold transition-colors ${
-                              active
-                                ? 'border-pine bg-pine text-ink-onPine'
-                                : 'border-hairline bg-recessed text-ink-secondary hover:text-ink-primary'
+                            className={`flex min-h-[44px] w-full items-start justify-between gap-2 rounded-instrument border px-2.5 py-2 text-left transition-colors ${
+                              selected
+                                ? 'border-pine bg-recessed'
+                                : 'border-transparent hover:bg-recessed'
                             }`}
                           >
-                            {EXPERIENCE_LEVEL_META[lvl].label}
+                            <div className="min-w-0">
+                              <div className="truncate text-xs font-semibold text-ink-primary sm:text-sm">
+                                {plot.name}
+                              </div>
+                              <div className="mt-0.5 font-mono text-[10px] text-ink-muted">
+                                {plot.areaHa.toFixed(1)} га · {plot.locationLabel}
+                              </div>
+                            </div>
+                            {selected && (
+                              <Check
+                                size={15}
+                                strokeWidth={2}
+                                className="mt-0.5 shrink-0 text-pine"
+                              />
+                            )}
                           </button>
                         );
                       })}
                     </div>
                   </div>
+                </>
+              )}
+            </div>
 
-                  <div className="mt-3 flex items-center justify-between border-t border-hairline pt-2.5">
-                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-ink-muted">
-                      {isOnline ? (
-                        <Wifi size={12} strokeWidth={1.75} className="text-pine" />
-                      ) : (
-                        <WifiOff size={12} strokeWidth={1.75} className="text-ochre" />
+            {onOpenQuickSearch && (
+              <button
+                type="button"
+                data-tour="quick-search-button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setHelpOpen(false);
+                  onOpenQuickSearch();
+                }}
+                aria-label="Поиск по приложению"
+                title="Быстрый поиск (Ctrl+K)"
+                className="flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-card px-2 text-xs font-medium text-ink-primary transition-colors hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px] sm:px-2.5"
+              >
+                <Search size={16} strokeWidth={1.8} className="text-pine" />
+                <span className="hidden text-xs text-ink-secondary sm:inline">Поиск</span>
+                <kbd className="hidden rounded-[4px] border border-hairline bg-recessed px-1.5 py-0.5 font-mono text-[10px] text-ink-muted lg:inline">
+                  Ctrl+K
+                </kbd>
+              </button>
+            )}
+
+            {/* Help "?" Button & Menu */}
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                data-tour="help-button"
+                onClick={() => {
+                  setHelpOpen((prev) => !prev);
+                  setMenuOpen(false);
+                }}
+                aria-expanded={helpOpen}
+                aria-label="Справка и словарь терминов"
+                title="Справка и термины"
+                className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-instrument border border-hairline bg-card text-ink-primary hover:border-pine sm:min-h-[40px] sm:min-w-[40px]"
+              >
+                <HelpCircle size={16} strokeWidth={1.8} className="text-pine" />
+              </button>
+
+              {helpOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setHelpOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="absolute right-0 z-40 mt-1.5 w-[min(92vw,280px)] rounded-sheet border border-hairline bg-card p-2">
+                    <div className="border-b border-hairline px-2 pb-1.5 pt-1 font-mono text-[10px] uppercase text-ink-muted">
+                      СПРАВКА И ТЕРМИНЫ
+                    </div>
+                    <div className="mt-1.5 space-y-1">
+                      {onOpenGlossary && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHelpOpen(false);
+                            onOpenGlossary();
+                          }}
+                          className="flex min-h-[40px] w-full items-center gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
+                        >
+                          <BookOpen size={14} strokeWidth={1.75} className="text-pine" />
+                          <span>Все термины (Словарь)</span>
+                        </button>
                       )}
-                      {isOnline ? 'ОНЛАЙН' : 'ОФЛАЙН'}
-                    </span>
 
-                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => {
-                          setProfileOpen(false);
-                          onOpenSettings();
+                          setHelpOpen(false);
+                          onOpenOnboarding();
                         }}
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-instrument border border-hairline bg-recessed px-2.5 text-xs font-medium text-ink-primary hover:border-pine/60"
+                        className="flex min-h-[40px] w-full items-center gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
                       >
-                        <Settings size={12} strokeWidth={1.75} className="text-pine" />
-                        <span>Настройки</span>
+                        <Sparkles size={14} strokeWidth={1.75} className="text-pine" />
+                        <span>Мастер настройки (Онбординг)</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => {
-                          setProfileOpen(false);
-                          onLogout();
+                          setHelpOpen(false);
+                          onStartTour();
                         }}
-                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-2.5 text-xs font-medium text-ink-primary hover:border-terracotta hover:text-terracotta"
+                        className="flex min-h-[40px] w-full items-center gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
                       >
-                        <LogOut size={13} strokeWidth={1.75} />
-                        <span>
-                          {isNativePlatform() ? 'Выйти' : 'Очистить'}
+                        <Compass size={14} strokeWidth={1.75} className="text-pine" />
+                        <span>Тур по кнопкам (7 шагов)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleToggleGlobalHints}
+                        className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Lightbulb size={14} strokeWidth={1.75} className="text-pine" />
+                          <span>Подсказки на экранах</span>
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                            settings?.showHints
+                              ? 'bg-pine text-ink-onPine'
+                              : 'bg-recessed text-ink-muted'
+                          }`}
+                        >
+                          {settings?.showHints ? 'ВКЛ' : 'ВЫКЛ'}
                         </span>
                       </button>
                     </div>
                   </div>
-                </div>
-              </>
-            )}
+                </>
+              )}
+            </div>
           </div>
-
-          {/* Help "?" Button & Menu */}
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              data-tour="help-button"
-              onClick={() => {
-                setHelpOpen((prev) => !prev);
-                setProfileOpen(false);
-                setMenuOpen(false);
-              }}
-              aria-expanded={helpOpen}
-              aria-label="Справка, онбординг и тур"
-              className="flex min-h-[34px] min-w-[30px] items-center justify-center rounded-instrument border border-hairline bg-card text-ink-primary hover:border-pine sm:min-h-[40px] sm:min-w-[40px]"
-            >
-              <HelpCircle size={15} strokeWidth={1.75} className="text-pine" />
-            </button>
-
-            {helpOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-30"
-                  onClick={() => setHelpOpen(false)}
-                  aria-hidden="true"
-                />
-                <div className="absolute right-0 z-40 mt-1.5 w-[min(92vw,280px)] rounded-sheet border border-hairline bg-card p-2">
-                  <div className="border-b border-hairline px-2 pb-1.5 pt-1 font-mono text-[10px] uppercase text-ink-muted">
-                    ПОМОЩЬ И ОБУЧЕНИЕ
-                  </div>
-                  <div className="mt-1.5 space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHelpOpen(false);
-                        onOpenOnboarding();
-                      }}
-                      className="flex min-h-[40px] w-full items-center gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
-                    >
-                      <Sparkles size={14} strokeWidth={1.75} className="text-pine" />
-                      <span>Мастер настройки (Онбординг)</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHelpOpen(false);
-                        onStartTour();
-                      }}
-                      className="flex min-h-[40px] w-full items-center gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
-                    >
-                      <Compass size={14} strokeWidth={1.75} className="text-pine" />
-                      <span>Тур по кнопкам (7 шагов)</span>
-                    </button>
-
-                    {onOpenMascotHint && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setHelpOpen(false);
-                          onOpenMascotHint();
-                        }}
-                        className="flex min-h-[40px] w-full items-center gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
-                      >
-                        <HelpCircle size={14} strokeWidth={1.75} className="text-pine" />
-                        <span>Подсказка маскота по экрану</span>
-                      </button>
-                    )}
-
-                    {onOpenGlossary && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setHelpOpen(false);
-                          onOpenGlossary();
-                        }}
-                        className="flex min-h-[40px] w-full items-center gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
-                      >
-                        <BookOpen size={14} strokeWidth={1.75} className="text-pine" />
-                        <span>Словарь терминов</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={handleToggleGlobalHints}
-                      className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-instrument px-2.5 text-left text-xs font-medium text-ink-primary hover:bg-recessed"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Lightbulb size={14} strokeWidth={1.75} className="text-pine" />
-                        <span>Подсказки на экранах</span>
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
-                          settings?.showHints
-                            ? 'bg-pine text-ink-onPine'
-                            : 'bg-recessed text-ink-muted'
-                        }`}
-                      >
-                        {settings?.showHints ? 'ВКЛ' : 'ВЫКЛ'}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Theme Switcher */}
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            className="flex min-h-[34px] min-w-[30px] shrink-0 items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-card px-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px] sm:px-2.5"
-            aria-label={
-              theme === 'light'
-                ? 'Включить тёмную тему'
-                : 'Включить светлую тему'
-            }
-            title={theme === 'light' ? 'Тёмная тема' : 'Светлая тема'}
-          >
-            {theme === 'light' ? (
-              <Moon size={15} strokeWidth={1.6} className="text-ink-secondary" />
-            ) : (
-              <Sun size={15} strokeWidth={1.6} className="text-ochre" />
-            )}
-            <span className="hidden font-mono text-[11px] uppercase tracking-[0.04em] md:inline">
-              {theme === 'light' ? 'Тёмная' : 'Светлая'}
-            </span>
-          </button>
-
-          {/* Settings Gear */}
-          <button
-            type="button"
-            data-tour="settings-button"
-            onClick={() => {
-              setMenuOpen(false);
-              setHelpOpen(false);
-              setProfileOpen(false);
-              onOpenSettings();
-            }}
-            aria-label="Открыть настройки приложения"
-            title="Настройки"
-            className="flex min-h-[34px] min-w-[30px] shrink-0 items-center justify-center rounded-instrument border border-hairline bg-card text-ink-primary transition-colors hover:border-pine/60 sm:min-h-[40px] sm:min-w-[40px]"
-          >
-            <Settings size={15} strokeWidth={1.7} className="text-ink-secondary" />
-          </button>
         </div>
-      </div>
       </header>
 
       {createOpen &&

@@ -588,7 +588,12 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                 {copy.bonitetLabel} {liveDiagnosis.bonitetScore}/100
                 <HelpTip topic="bonitet" />
               </span>
-              <span>· {GRANULOMETRY_LABELS[granulometry]} ·</span>
+              <span>·</span>
+              <HelpTip
+                topic="granulometry"
+                inlineText={GRANULOMETRY_LABELS[granulometry]}
+              />
+              <span>·</span>
               <span className="inline-flex items-center gap-1">
                 {copy.usleLabel} {liveUsle.soilLossTPerHaYr.toFixed(2)} т/га·год
                 <HelpTip topic="usle" />
@@ -797,8 +802,9 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                 />
               </div>
               <div>
-                <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                  СКЛОН λ (М)
+                <label className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
+                  <span>СКЛОН λ (М)</span>
+                  <HelpTip topic="ls_factor" />
                 </label>
                 <input
                   type="number"
@@ -887,8 +893,13 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                 <span>ЖИВОЙ РАЗРЕЗ ПРОФИЛЯ</span>
                 <HelpTip topic="horizons" />
               </span>
-              <span className="shrink-0 font-mono text-[10px] text-pine">
-                A₁ = {a1ThicknessCm} СМ · {munsellCode}
+              <span className="flex shrink-0 items-center gap-1 font-mono text-[10px] text-pine">
+                <HelpTip
+                  topic="a1_horizon"
+                  inlineText={`A₁ = ${a1ThicknessCm} СМ`}
+                />
+                <span>·</span>
+                <HelpTip topic="munsell" inlineText={munsellCode} />
               </span>
             </div>
             <SoilProfileCutaway horizons={horizons} />
@@ -964,39 +975,48 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                       ГЕНЕТИЧЕСКИЕ ПРИЗНАКИ
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setHasPodzolDusting((v) => !v)}
-                        className={`min-h-[34px] rounded-instrument border px-2.5 text-xs ${
-                          hasPodzolDusting
-                            ? 'border-pine bg-recessed font-semibold text-pine'
-                            : 'border-hairline bg-paper text-ink-secondary'
-                        }`}
-                      >
-                        Присыпка SiO₂ (A₂)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIsFloodplain((v) => !v)}
-                        className={`min-h-[34px] rounded-instrument border px-2.5 text-xs ${
-                          isFloodplain
-                            ? 'border-pine bg-recessed font-semibold text-pine'
-                            : 'border-hairline bg-paper text-ink-secondary'
-                        }`}
-                      >
-                        Пойма / слоистость
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setHasGleying((v) => !v)}
-                        className={`min-h-[34px] rounded-instrument border px-2.5 text-xs ${
-                          hasGleying
-                            ? 'border-pine bg-recessed font-semibold text-pine'
-                            : 'border-hairline bg-paper text-ink-secondary'
-                        }`}
-                      >
-                        Оглеение (G)
-                      </button>
+                      <span className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setHasPodzolDusting((v) => !v)}
+                          className={`min-h-[34px] rounded-instrument border px-2.5 text-xs ${
+                            hasPodzolDusting
+                              ? 'border-pine bg-recessed font-semibold text-pine'
+                              : 'border-hairline bg-paper text-ink-secondary'
+                          }`}
+                        >
+                          Присыпка SiO₂ (A₂)
+                        </button>
+                        <HelpTip topic="podzol" />
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setIsFloodplain((v) => !v)}
+                          className={`min-h-[34px] rounded-instrument border px-2.5 text-xs ${
+                            isFloodplain
+                              ? 'border-pine bg-recessed font-semibold text-pine'
+                              : 'border-hairline bg-paper text-ink-secondary'
+                          }`}
+                        >
+                          Пойма / слоистость
+                        </button>
+                        <HelpTip topic="alluvial" />
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setHasGleying((v) => !v)}
+                          className={`min-h-[34px] rounded-instrument border px-2.5 text-xs ${
+                            hasGleying
+                              ? 'border-pine bg-recessed font-semibold text-pine'
+                              : 'border-hairline bg-paper text-ink-secondary'
+                          }`}
+                        >
+                          Оглеение (G)
+                        </button>
+                        <HelpTip topic="gley" />
+                      </span>
                     </div>
                   </div>
 

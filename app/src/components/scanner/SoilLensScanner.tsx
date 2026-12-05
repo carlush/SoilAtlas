@@ -616,16 +616,32 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
                 />
               )}
               <div>
-                <div className="font-mono text-xs font-bold text-ink-primary">
-                  Munsell {scanResult.munsellCode} · Гумус {scanResult.estimatedHumusRange}
+                <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs font-bold text-ink-primary">
+                  <HelpTip
+                    topic="munsell"
+                    inlineText={`Munsell ${scanResult.munsellCode}`}
+                  />
+                  <span>·</span>
+                  <HelpTip
+                    topic="humus"
+                    inlineText={`Гумус ${scanResult.estimatedHumusRange}`}
+                  />
                 </div>
                 <div className="text-xs font-semibold text-ink-primary">
                   {scanResult.suggestedSoilType}
                 </div>
               </div>
             </div>
-            <span className="font-mono text-[10px] text-ink-muted">
-              {STRUCTURE_LABELS[scanResult.visibleStructure]} · {MOISTURE_LABELS[scanResult.moistureState]}
+            <span className="flex flex-wrap items-center gap-1 font-mono text-[10px] text-ink-muted">
+              <HelpTip
+                topic="structure"
+                inlineText={STRUCTURE_LABELS[scanResult.visibleStructure]}
+              />
+              <span>·</span>
+              <HelpTip
+                topic="moisture"
+                inlineText={MOISTURE_LABELS[scanResult.moistureState]}
+              />
             </span>
           </div>
 
@@ -636,9 +652,10 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
                   <Cpu size={11} strokeWidth={1.75} className="text-pine" />
                   <span>ВЕРОЯТНОСТИ КЛАССОВ ПОЧВ (TF.JS)</span>
                 </span>
-                <span>
-                  ΔE {scanResult.neural.colorMatch.deltaE}
-                </span>
+                <HelpTip
+                  topic="munsell"
+                  inlineText={`ΔE ${scanResult.neural.colorMatch.deltaE}`}
+                />
               </div>
               <div className="space-y-1">
                 {scanResult.neural.soilProbabilities.map((item) => (

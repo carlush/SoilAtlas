@@ -469,27 +469,38 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
             </div>
 
             {/* Analytical Layer Selector */}
-            <div className="flex rounded-instrument border border-hairline bg-recessed p-0.5">
-              {(
-                [
-                  { id: 'bonitet', label: 'Бонитет' },
-                  { id: 'ph', label: 'pH' },
-                  { id: 'usle', label: 'USLE' },
-                ] as const
-              ).map((layer) => (
-                <button
-                  key={layer.id}
-                  type="button"
-                  onClick={() => setMetricLayer(layer.id)}
-                  className={`min-h-[34px] rounded-[4px] px-2.5 text-xs font-medium transition-colors ${
-                    metricLayer === layer.id
-                      ? 'bg-pine text-ink-onPine font-semibold'
-                      : 'text-ink-secondary hover:text-ink-primary'
-                  }`}
-                >
-                  {layer.label}
-                </button>
-              ))}
+            <div className="flex items-center gap-1.5">
+              <div className="flex rounded-instrument border border-hairline bg-recessed p-0.5">
+                {(
+                  [
+                    { id: 'bonitet', label: 'Бонитет' },
+                    { id: 'ph', label: 'pH' },
+                    { id: 'usle', label: 'USLE' },
+                  ] as const
+                ).map((layer) => (
+                  <button
+                    key={layer.id}
+                    type="button"
+                    onClick={() => setMetricLayer(layer.id)}
+                    className={`min-h-[34px] rounded-[4px] px-2.5 text-xs font-medium transition-colors ${
+                      metricLayer === layer.id
+                        ? 'bg-pine text-ink-onPine font-semibold'
+                        : 'text-ink-secondary hover:text-ink-primary'
+                    }`}
+                  >
+                    {layer.label}
+                  </button>
+                ))}
+              </div>
+              <HelpTip
+                topic={
+                  metricLayer === 'bonitet'
+                    ? 'bonitet'
+                    : metricLayer === 'ph'
+                      ? 'ph_kcl'
+                      : 'usle'
+                }
+              />
             </div>
           </div>
         </div>
@@ -506,8 +517,11 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                 <span className="font-semibold text-ink-primary">
                   {searchedPlace.shortLabel}
                 </span>
-                <span className="ml-2 font-mono text-[10px] text-pine">
-                  {searchedPlace.latitude.toFixed(4)}° N, {searchedPlace.longitude.toFixed(4)}° E · R = {searchedPlace.rFactor}
+                <span className="ml-2 inline-flex items-center gap-1 font-mono text-[10px] text-pine">
+                  <span>
+                    {searchedPlace.latitude.toFixed(4)}° N, {searchedPlace.longitude.toFixed(4)}° E ·
+                  </span>
+                  <HelpTip topic="r_factor" inlineText={`R = ${searchedPlace.rFactor}`} />
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -797,8 +811,13 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                     tone={selectedSample.diagnosis.stampTone}
                   />
                   <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-ink-secondary">
-                    <span>{GRANULOMETRY_LABELS[selectedSample.granulometry]}</span>
-                    <HelpTip topic="granulometry" />
+                    <HelpTip
+                      topic="granulometry"
+                      inlineText={GRANULOMETRY_LABELS[selectedSample.granulometry]}
+                    />
+                    {selectedSample.munsellCode && (
+                      <HelpTip topic="munsell" inlineText={selectedSample.munsellCode} />
+                    )}
                   </div>
                 </div>
 
@@ -806,7 +825,10 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2 font-mono text-[10px] text-ink-muted">
                     <HelpTip topic="horizons" inlineText="Горизонты профиля" />
-                    <span>A₁ = {selectedSample.a1ThicknessCm} см</span>
+                    <HelpTip
+                      topic="a1_horizon"
+                      inlineText={`A₁ = ${selectedSample.a1ThicknessCm} см`}
+                    />
                   </div>
                   <div className="flex h-3 w-full overflow-hidden rounded-[3px] border border-hairline">
                     {selectedSample.horizons.map((h) => {
@@ -830,36 +852,32 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
 
                 <div className="grid grid-cols-2 gap-2 rounded-instrument border border-hairline bg-recessed p-3 text-center sm:grid-cols-4">
                   <div className="min-w-0">
-                    <div className="flex items-center justify-center gap-1 font-mono text-[10px] text-ink-muted">
-                      <span>pH</span>
-                      <HelpTip topic="ph" />
+                    <div className="flex items-center justify-center font-mono text-[10px] text-ink-muted">
+                      <HelpTip topic="ph_kcl" inlineText="pH (KCl)" />
                     </div>
                     <div className="tabular-mono text-base font-bold text-pine">
                       {selectedSample.ph.toFixed(1)}
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center justify-center gap-1 font-mono text-[10px] text-ink-muted">
-                      <span>ГУМУС</span>
-                      <HelpTip topic="humus" />
+                    <div className="flex items-center justify-center font-mono text-[10px] text-ink-muted">
+                      <HelpTip topic="humus" inlineText="ГУМУС" />
                     </div>
                     <div className="tabular-mono text-base font-bold text-ink-primary">
                       {selectedSample.humusPct.toFixed(1)}%
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center justify-center gap-1 font-mono text-[10px] text-ink-muted">
-                      <span>БОНИТЕТ</span>
-                      <HelpTip topic="bonitet" />
+                    <div className="flex items-center justify-center font-mono text-[10px] text-ink-muted">
+                      <HelpTip topic="bonitet" inlineText="БОНИТЕТ" />
                     </div>
                     <div className="tabular-mono text-base font-bold text-ink-primary">
                       {selectedSample.diagnosis.bonitetScore}
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center justify-center gap-1 font-mono text-[10px] text-ink-muted">
-                      <span>USLE</span>
-                      <HelpTip topic="usle" />
+                    <div className="flex items-center justify-center font-mono text-[10px] text-ink-muted">
+                      <HelpTip topic="usle" inlineText="USLE" />
                     </div>
                     <div className="tabular-mono text-base font-bold text-ink-primary">
                       {selectedSample.usle.soilLossTPerHaYr.toFixed(1)}

@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -85,15 +87,96 @@ jobs:
             SoilAtlas-v${{ env.APP_VERSION }}.apk
             SoilAtlas-latest.apk
 
-      - name: Publish GitHub Release
+      - name: Prepare release notes from CHANGELOG.md
+        id: changelog
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', env.APP_VERSION) }}
+        run: |
+          node - << 'EOF'
+          const fs = require('fs');
+          const { execFileSync } = require('child_process');
+
+          const tag = process.env.RELEASE_TAG;
+          const tagNoV = tag.replace(/^v/, '');
+          const repo = process.env.GITHUB_REPOSITORY || 'carlush/SoilAtlas';
+
+          function runGit(args) {
+            try {
+              return execFileSync('git', args, { encoding: 'utf8' }).trim();
+            } catch {
+              return '';
+            }
+          }
+
+          const targetRef = runGit(['rev-parse', '--verify', tag]) ? tag : 'HEAD';
+          let prevTag = runGit(['describe', '--tags', '--abbrev=0', `${targetRef}^`]);
+          if (!prevTag) {
+            const allTags = runGit(['tag', '--list', 'v*', '--sort=-v:refname'])
+              .split(/\r?\n/)
+              .map((t) => t.trim())
+              .filter(Boolean);
+            prevTag = allTags.find((t) => t !== tag) || '';
+          }
+
+          let section = '';
+          if (fs.existsSync('CHANGELOG.md')) {
+            const changelog = fs.readFileSync('CHANGELOG.md', 'utf8');
+            const escapedV = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const escapedNoV = tagNoV.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const headingRe = new RegExp(
+              `^##\\s+(?:\\[(?:${escapedV}|${escapedNoV})\\]|(?:${escapedV}|${escapedNoV}))(?:\\s|$).*$`,
+              'm'
+            );
+            const match = headingRe.exec(changelog);
+            if (match) {
+              const afterHeading = changelog.slice(match.index + match[0].length);
+              const nextHeading = afterHeading.search(/^##\s+/m);
+              const rawSection = nextHeading === -1 ? afterHeading : afterHeading.slice(0, nextHeading);
+              section = rawSection
+                .replace(/^\s+/, '')
+                .replace(/(?:\r?\n---\s*)+$/g, '')
+                .trim();
+            }
+          }
+
+          const outputFile = process.env.GITHUB_OUTPUT;
+          if (section) {
+            const compareUrl = prevTag
+              ? `https://github.com/${repo}/compare/${prevTag}...${tag}`
+              : `https://github.com/${repo}/commits/${tag}`;
+            const body = `${section}\n\n---\n**Полный список коммитов:** ${compareUrl}\n`;
+            fs.writeFileSync('release_notes.md', body, 'utf8');
+            if (outputFile) fs.appendFileSync(outputFile, 'found=true\n');
+            console.log(body);
+          } else {
+            if (outputFile) fs.appendFileSync(outputFile, 'found=false\n');
+            console.log(`Section for ${tag} not found in CHANGELOG.md — using generate_release_notes fallback.`);
+          }
+          EOF
+
+      - name: Publish GitHub Release (from CHANGELOG.md)
+        if: (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch') && steps.changelog.outputs.found == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', env.APP_VERSION) }}
           name: Почвовед (SoilAtlas) ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', env.APP_VERSION) }}
+          body_path: release_notes.md
           files: |
             SoilAtlas-v${{ env.APP_VERSION }}.apk
             SoilAtlas-latest.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish GitHub Release (auto notes fallback)
+        if: (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch') && steps.changelog.outputs.found != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', env.APP_VERSION) }}
+          name: Почвовед (SoilAtlas) ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', env.APP_VERSION) }}
           generate_release_notes: true
+          files: |
+            SoilAtlas-v${{ env.APP_VERSION }}.apk
+            SoilAtlas-latest.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

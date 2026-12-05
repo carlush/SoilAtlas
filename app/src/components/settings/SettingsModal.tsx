@@ -802,10 +802,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
                   <div>
                     <div className="text-xs font-bold text-ink-primary">
-                      Плавающая кнопка маскота-помощника
+                      Кнопка ИИ-Почвоведа на экранах
                     </div>
                     <div className="text-[11px] text-ink-muted">
-                      Быстрая подсказка по текущему экрану в правом нижнем углу
+                      Быстрый вызов чата с Почвоведом в правом нижнем углу
                     </div>
                   </div>
                   <input

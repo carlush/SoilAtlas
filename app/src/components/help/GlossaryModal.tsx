@@ -5,11 +5,14 @@ import {
   GLOSSARY_CATEGORIES,
   GLOSSARY_LIST,
   type GlossaryCategory,
+  type HelpTopicId,
 } from '@/data/helpGlossary';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 
 interface GlossaryModalProps {
   open: boolean;
+  focusedTopicId?: HelpTopicId | null;
+  onClearFocusedTopic?: () => void;
   onClose: () => void;
 }
 
@@ -17,18 +20,32 @@ type CategoryFilter = 'Все' | GlossaryCategory;
 
 export const GlossaryModal: React.FC<GlossaryModalProps> = ({
   open,
+  focusedTopicId,
+  onClearFocusedTopic,
   onClose,
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const cardRefs = useRef<Partial<Record<HelpTopicId, HTMLElement | null>>>({});
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<CategoryFilter>('Все');
+  const [highlightedId, setHighlightedId] = useState<HelpTopicId | null>(null);
 
   useRegisterBackLayer(open, onClose, 'glossary-modal');
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setHighlightedId(null);
+      return;
+    }
     setQuery('');
-    const t = window.setTimeout(() => inputRef.current?.focus(), 40);
+    if (focusedTopicId) {
+      setCategory('Все');
+      setHighlightedId(focusedTopicId);
+    }
+    const focusTimer = focusedTopicId
+      ? null
+      : window.setTimeout(() => inputRef.current?.focus(), 40);
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -37,10 +54,31 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      window.clearTimeout(t);
+      if (focusTimer !== null) window.clearTimeout(focusTimer);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open, focusedTopicId, onClose]);
+
+  useEffect(() => {
+    if (!open || !focusedTopicId) return;
+    const targetId = focusedTopicId;
+    const scrollTimer = window.setTimeout(() => {
+      const targetEl = cardRefs.current[targetId];
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      onClearFocusedTopic?.();
+    }, 120);
+    return () => window.clearTimeout(scrollTimer);
+  }, [open, focusedTopicId, onClearFocusedTopic]);
+
+  useEffect(() => {
+    if (!highlightedId) return;
+    const fadeTimer = window.setTimeout(() => {
+      setHighlightedId(null);
+    }, 4500);
+    return () => window.clearTimeout(fadeTimer);
+  }, [highlightedId]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -145,34 +183,50 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
               По запросу «{query}» термины не найдены.
             </div>
           ) : (
-            filtered.map((item) => (
-              <article
-                key={item.id}
-                className="rounded-instrument border border-hairline bg-paper p-3.5"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="break-words text-sm font-bold text-ink-primary">
-                      {item.plainName}
-                    </h3>
-                    <div className="mt-0.5 break-words font-mono text-[10px] uppercase tracking-[0.05em] text-pine">
-                      {item.term}
+            filtered.map((item) => {
+              const isHighlighted = highlightedId === item.id;
+              return (
+                <article
+                  key={item.id}
+                  ref={(el) => {
+                    cardRefs.current[item.id] = el;
+                  }}
+                  id={`modal-term-${item.id}`}
+                  className={`rounded-instrument border bg-paper p-3.5 transition-colors ${
+                    isHighlighted ? 'border-pine ring-1 ring-pine' : 'border-hairline'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="break-words text-sm font-bold text-ink-primary">
+                        {item.plainName}
+                      </h3>
+                      <div className="mt-0.5 break-words font-mono text-[10px] uppercase tracking-[0.05em] text-pine">
+                        {item.term}
+                      </div>
                     </div>
+                    <span className="shrink-0 rounded-full border border-hairline bg-recessed px-2 py-0.5 font-mono text-[10px] text-ink-secondary">
+                      {item.category}
+                    </span>
                   </div>
-                  <span className="shrink-0 rounded-full border border-hairline bg-recessed px-2 py-0.5 font-mono text-[10px] text-ink-secondary">
-                    {item.category}
-                  </span>
-                </div>
 
-                <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
-                  {item.text}
-                </p>
+                  <p className="mt-2 break-words text-xs leading-relaxed text-ink-secondary">
+                    {item.text}
+                  </p>
 
-                <div className="mt-2 rounded-[5px] border border-hairline bg-recessed px-2.5 py-1.5 text-[11px] text-ink-secondary">
-                  <strong className="text-pine">В поле:</strong> {item.fieldTip}
-                </div>
-              </article>
-            ))
+                  {item.practicalMeaning && (
+                    <div className="mt-2 break-words rounded-[5px] border border-hairline bg-card px-2.5 py-1.5 text-[11px] text-ink-secondary">
+                      <strong className="text-ink-primary">На практике:</strong>{' '}
+                      {item.practicalMeaning}
+                    </div>
+                  )}
+
+                  <div className="mt-2 break-words rounded-[5px] border border-hairline bg-recessed px-2.5 py-1.5 text-[11px] text-ink-secondary">
+                    <strong className="text-pine">В поле:</strong> {item.fieldTip}
+                  </div>
+                </article>
+              );
+            })
           )}
         </div>
       </div>

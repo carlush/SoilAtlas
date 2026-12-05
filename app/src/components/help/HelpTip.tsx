@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUpRight, HelpCircle, X } from 'lucide-react';
+import { BookOpen, HelpCircle, X } from 'lucide-react';
 import { HELP_GLOSSARY, type HelpTopicId } from '@/data/helpGlossary';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 import { canOpenGlossaryTopic, openGlossaryTopic } from '@/services/glossaryNav';
@@ -45,7 +45,7 @@ export const HelpTip: React.FC<HelpTipProps> = ({
   const finalFieldTip = fieldTip ?? entry?.fieldTip;
   const finalPractical = practicalMeaning ?? entry?.practicalMeaning;
   const finalImpact = impact ?? entry?.impact;
-  const glossaryAvailable = Boolean(topic && canOpenGlossaryTopic());
+  const glossaryAvailable = canOpenGlossaryTopic();
 
   useLayoutEffect(() => {
     if (!open || typeof window === 'undefined') return;
@@ -127,7 +127,7 @@ export const HelpTip: React.FC<HelpTipProps> = ({
   }, [open]);
 
   return (
-    <span ref={rootRef} className={`relative inline-flex max-w-full min-w-0 items-center ${className}`}>
+    <span ref={rootRef} className={`relative inline-flex max-w-full min-w-0 items-baseline ${className}`}>
       <button
         ref={buttonRef}
         type="button"
@@ -135,21 +135,19 @@ export const HelpTip: React.FC<HelpTipProps> = ({
           e.stopPropagation();
           setOpen((v) => !v);
         }}
+        onKeyDown={(e) => e.stopPropagation()}
         aria-label={`Подсказка: ${finalTitle}`}
         aria-expanded={open}
         className={
           inlineText
-            ? 'inline-flex max-w-full min-w-0 items-center gap-1 rounded-[4px] border border-dashed border-hairline bg-recessed px-1.5 py-0.5 text-left text-[10px] font-medium text-ink-secondary transition-colors hover:border-pine hover:text-pine'
-            : 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-hairline bg-recessed text-ink-secondary transition-colors hover:border-pine hover:text-pine'
+            ? 'inline-flex max-w-full min-w-0 items-baseline text-left font-medium leading-snug text-sky-600 underline decoration-dotted underline-offset-[3px] transition-colors hover:text-sky-500 dark:text-sky-400 dark:hover:text-sky-300'
+            : 'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-hairline bg-recessed text-sky-600 transition-colors hover:border-sky-500 hover:text-sky-500 dark:text-sky-400 dark:hover:border-sky-400 dark:hover:text-sky-300'
         }
       >
         {inlineText ? (
-          <>
-            <span className="min-w-0 truncate">{inlineText}</span>
-            <HelpCircle size={11} strokeWidth={1.85} className="shrink-0 text-pine" />
-          </>
+          <span className="min-w-0 break-words">{inlineText}</span>
         ) : (
-          <HelpCircle size={13} strokeWidth={1.85} />
+          <HelpCircle size={12} strokeWidth={2} />
         )}
       </button>
 
@@ -202,7 +200,7 @@ export const HelpTip: React.FC<HelpTipProps> = ({
                   <strong className="text-ink-secondary">Зачем нужно:</strong> {finalImpact}
                 </p>
               )}
-              {glossaryAvailable && topic && (
+              {glossaryAvailable && (
                 <div className="border-t border-hairline pt-2">
                   <button
                     type="button"
@@ -210,10 +208,10 @@ export const HelpTip: React.FC<HelpTipProps> = ({
                       setOpen(false);
                       openGlossaryTopic(topic);
                     }}
-                    className="inline-flex min-h-[30px] items-center gap-1 rounded-[4px] border border-pine bg-recessed px-2.5 text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+                    className="inline-flex min-h-[32px] items-center gap-1.5 rounded-[5px] border border-pine bg-recessed px-3 text-[11px] font-semibold text-pine transition-colors hover:bg-pine hover:text-ink-onPine"
                   >
-                    <span>Открыть в словаре</span>
-                    <ArrowUpRight size={12} strokeWidth={2} className="shrink-0" />
+                    <BookOpen size={12} strokeWidth={2} className="shrink-0" />
+                    <span>Все термины</span>
                   </button>
                 </div>
               )}

@@ -19,6 +19,7 @@ import {
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
+import { findMatchingGlossaryTerms } from '@/data/helpGlossary';
 import { generateOfflinePlotSummary } from '@/science/offlineAgroExpert';
 import { exportAgrochemicalPassportExcel } from '@/services/excelExport';
 import { isNativePlatform } from '@/services/supabaseClient';
@@ -248,7 +249,13 @@ export const PassportPage: React.FC<PassportPageProps> = ({
       <div className="space-y-5 no-print">
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <div className="atlas-surface min-w-0 p-4 sm:p-5">
-              <div className="specimen-line">РАСПРЕДЕЛЕНИЕ pH И ГУМУСА (%) ПО ТОЧКАМ</div>
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                <span>РАСПРЕДЕЛЕНИЕ</span>
+                <HelpTip topic="ph_kcl" inlineText="pH (KCl)" />
+                <span>И</span>
+                <HelpTip topic="humus" inlineText="ГУМУСА (%)" />
+                <span>ПО ТОЧКАМ</span>
+              </div>
               <div className="mt-4 h-64 w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData}>
@@ -280,11 +287,12 @@ export const PassportPage: React.FC<PassportPageProps> = ({
               </div>
             </div>
 
-            <div className="atlas-surface p-5">
-              <div className="flex items-center gap-1.5">
-                <div className="specimen-line">БОНИТЕТ (0–100) И ЭРОЗИОННЫЙ СМЫВ USLE (Т/ГА)</div>
-                <HelpTip topic="bonitet" />
-                <HelpTip topic="usle" />
+            <div className="atlas-surface min-w-0 p-4 sm:p-5">
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                <HelpTip topic="bonitet" inlineText="БОНИТЕТ (0–100)" />
+                <span>И</span>
+                <HelpTip topic="water_erosion" inlineText="ЭРОЗИОННЫЙ СМЫВ" />
+                <HelpTip topic="usle" inlineText="USLE (Т/ГА)" />
               </div>
               <div className="mt-4 h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -360,6 +368,29 @@ export const PassportPage: React.FC<PassportPageProps> = ({
                 </p>
               </div>
             </div>
+
+            {(() => {
+              const summaryTerms = findMatchingGlossaryTerms(
+                [
+                  plotSummaryReport.headline,
+                  ...plotSummaryReport.riskBullets,
+                  ...plotSummaryReport.agrotechnicBullets,
+                  plotSummaryReport.rotationSuggestion,
+                ].join('\n'),
+                6,
+              );
+              if (summaryTerms.length === 0) return null;
+              return (
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-hairline pt-3">
+                  <span className="shrink-0 font-mono text-[10px] uppercase text-ink-muted">
+                    ПОЯСНЕНИЯ ТЕРМИНОВ:
+                  </span>
+                  {summaryTerms.map((term) => (
+                    <HelpTip key={term.id} topic={term.id} inlineText={term.term} />
+                  ))}
+                </div>
+              );
+            })()}
           </div>
         </div>
 

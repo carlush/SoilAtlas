@@ -6,17 +6,17 @@ import { MobileBottomNav } from './MobileBottomNav';
 import { TopHeader } from './TopHeader';
 import type {
   AppSettings,
-  ExperienceLevel,
   NavLayout,
   NavTab,
   Plot,
-  ThemeMode,
   UserProfile,
 } from '@/types/soil';
 
 interface AppShellProps {
   activeTab: NavTab;
+  aiOpen?: boolean;
   onSelectTab: (tab: NavTab) => void;
+  onOpenAi?: () => void;
   plots: Plot[];
   activePlot: Plot | null;
   onSelectPlot: (plotId: string) => void;
@@ -29,17 +29,11 @@ interface AppShellProps {
     centerLat?: number;
     centerLon?: number;
   }) => Promise<void>;
-  theme: ThemeMode;
-  onToggleTheme: () => void;
-  isOnline: boolean;
   sampleCount: number;
   activeUser: UserProfile;
   settings: AppSettings | undefined;
-  onChangeExperienceLevel: (level: ExperienceLevel) => Promise<void>;
-  onLogout: () => Promise<void>;
   onOpenOnboarding: () => void;
   onStartTour: () => void;
-  onOpenMascotHint?: () => void;
   onOpenQuickSearch?: () => void;
   onOpenGlossary?: () => void;
   onOpenSettings: () => void;
@@ -49,22 +43,18 @@ interface AppShellProps {
 
 export const AppShell: React.FC<AppShellProps> = ({
   activeTab,
+  aiOpen = false,
   onSelectTab,
+  onOpenAi,
   plots,
   activePlot,
   onSelectPlot,
   onCreatePlot,
-  theme,
-  onToggleTheme,
-  isOnline,
   sampleCount,
   activeUser,
   settings,
-  onChangeExperienceLevel,
-  onLogout,
   onOpenOnboarding,
   onStartTour,
-  onOpenMascotHint,
   onOpenQuickSearch,
   onOpenGlossary,
   onOpenSettings,
@@ -95,7 +85,9 @@ export const AppShell: React.FC<AppShellProps> = ({
     >
       <DesktopSidebar
         activeTab={activeTab}
+        aiOpen={aiOpen}
         onSelectTab={onSelectTab}
+        onOpenAi={onOpenAi}
         activePlot={activePlot}
         sampleCount={sampleCount}
         navLayout={navLayout}
@@ -109,17 +101,9 @@ export const AppShell: React.FC<AppShellProps> = ({
           activePlot={activePlot}
           onSelectPlot={onSelectPlot}
           onCreatePlot={onCreatePlot}
-          theme={theme}
-          onToggleTheme={onToggleTheme}
-          isOnline={isOnline}
-          sampleCount={sampleCount}
-          activeUser={activeUser}
           settings={settings}
-          onChangeExperienceLevel={onChangeExperienceLevel}
-          onLogout={onLogout}
           onOpenOnboarding={onOpenOnboarding}
           onStartTour={onStartTour}
-          onOpenMascotHint={onOpenMascotHint}
           onOpenQuickSearch={onOpenQuickSearch}
           onOpenGlossary={onOpenGlossary}
           onOpenSettings={onOpenSettings}
@@ -131,14 +115,16 @@ export const AppShell: React.FC<AppShellProps> = ({
         <main
           className={`mx-auto w-full min-w-0 max-w-6xl flex-1 overflow-x-hidden px-3 py-4 sm:px-6 sm:py-6 ${mainBottomPaddingClass}`}
         >
-          <ScreenHintBanner
-            tab={activeTab}
-            experienceLevel={activeUser.experienceLevel}
-            settings={settings}
-          />
+          {!aiOpen && (
+            <ScreenHintBanner
+              tab={activeTab}
+              experienceLevel={activeUser.experienceLevel}
+              settings={settings}
+            />
+          )}
           <AnimatePresence mode="wait">
             <motion.div
-              key={activeTab}
+              key={aiOpen ? 'ai-assistant' : activeTab}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
@@ -152,6 +138,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       <MobileBottomNav
         activeTab={activeTab}
+        aiOpen={aiOpen}
         onSelectTab={onSelectTab}
         navLayout={navLayout}
       />

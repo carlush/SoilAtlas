@@ -1,4 +1,7 @@
-import { answerOfflineAgroQuestion } from '@/science/offlineAgroExpert';
+import {
+  SOIL_SCIENTIST_SYSTEM_PROMPT,
+  answerOfflineAgroQuestion,
+} from '@/science/offlineAgroExpert';
 import { resolvePlotRFactor } from '@/science/usleCalculator';
 import { runNeuralSoilScan } from '@/services/visionAi';
 import {
@@ -8,6 +11,8 @@ import {
   type Plot,
   type SoilSample,
 } from '@/types/soil';
+
+export { SOIL_SCIENTIST_SYSTEM_PROMPT };
 
 export interface AgroChatReply {
   engine: 'offline' | 'gemini' | 'openrouter' | 'custom';
@@ -102,7 +107,7 @@ export async function askDigitalSoilScientist(
 
   const context = buildContextSummary(contextPlots, contextSamples);
   const systemPrompt = [
-    'Ты — «Цифровой почвовед», научный агрохимик-консультант.',
+    SOIL_SCIENTIST_SYSTEM_PROMPT,
     LEVEL_SYSTEM_INSTRUCTIONS[experienceLevel],
     'Отвечай структурированно с краткими заголовками и списками; если прикреплено 2 и более пробы — обязательно сравни их ключевые показатели и дай рекомендации по каждой.',
   ].join('\n');
@@ -117,9 +122,7 @@ export async function askDigitalSoilScientist(
         model,
       )}:generateContent?key=${encodeURIComponent(settings.aiApiKey.trim())}`;
 
-      const parts: Array<Record<string, unknown>> = [
-        { text: `${systemPrompt}\n\n${userMessage}` },
-      ];
+      const parts: Array<Record<string, unknown>> = [{ text: userMessage }];
       if (photoDataUrl) {
         const [meta, base64Data] = photoDataUrl.split(',');
         const mimeMatch = meta?.match(/data:([^;]+);base64/);
@@ -135,7 +138,10 @@ export async function askDigitalSoilScientist(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{ parts }],
+          systemInstruction: {
+            parts: [{ text: systemPrompt }],
+          },
+          contents: [{ role: 'user', parts }],
           generationConfig: { temperature: 0.35 },
         }),
       });

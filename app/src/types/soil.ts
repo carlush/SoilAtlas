@@ -170,8 +170,6 @@ export type NavTab =
   | 'journal'
   | 'capture'
   | 'instruments'
-  | 'ai'
-  | 'glossary'
   | 'passport';
 
 export interface AppSettings {

@@ -333,9 +333,21 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
             <h1 className="mt-1 break-words text-2xl font-bold text-ink-primary sm:text-3xl">
               Измерительные приборы и калькуляторы
             </h1>
-            <p className="mt-1 text-xs leading-relaxed text-ink-secondary sm:text-sm">
-              Уклономер, USLE, линейка-нониус pH, гранулометрия Качинского,
-              классификатор Докучаева и расчёт NPK / известкования.
+            <p className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs leading-relaxed text-ink-secondary sm:text-sm">
+              <HelpTip topic="clinometer" inlineText="Уклономер" />
+              <span>,</span>
+              <HelpTip topic="usle" inlineText="USLE" />
+              <span>,</span>
+              <HelpTip topic="ph_kcl" inlineText="линейка pH (KCl)" />
+              <span>,</span>
+              <HelpTip topic="kachinsky" inlineText="гранулометрия Качинского" />
+              <span>,</span>
+              <HelpTip topic="chernozem" inlineText="классификатор Докучаева" />
+              <span>и расчёт</span>
+              <HelpTip topic="npk" inlineText="NPK" />
+              <span>/</span>
+              <HelpTip topic="lime_dolomite" inlineText="известкования" />
+              <span>.</span>
             </p>
           </div>
 
@@ -409,11 +421,11 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
             <div className="atlas-surface p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-1.5">
-                    <div className="specimen-line">
-                      РАСЧЁТ СМЫВА ПОЧВЫ (USLE: A = R · K · LS · C · P)
-                    </div>
-                    <HelpTip topic="usle" />
+                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                    <HelpTip topic="water_erosion" inlineText="ВОДНАЯ ЭРОЗИЯ" />
+                    <span>(</span>
+                    <HelpTip topic="usle" inlineText="USLE: A = R · K · LS · C · P" />
+                    <span>)</span>
                   </div>
                   <div className="mt-2 flex items-baseline gap-2">
                     <span
@@ -516,8 +528,9 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
             {/* USLE Parameter Selectors */}
             <div className="atlas-surface space-y-4 p-5">
               <div>
-                <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                  ДЛИНА СКЛОНА λ (МЕТРЫ)
+                <label className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                  <span>ДЛИНА СКЛОНА λ (МЕТРЫ)</span>
+                  <HelpTip topic="ls_factor" />
                 </label>
                 <div className="flex items-center gap-2">
                   <input
@@ -757,19 +770,22 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       </button>
                     ))}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setHasPodzolDusting((v) => !v)}
-                    className={`min-h-[36px] w-full rounded-instrument border px-3 text-left text-xs font-medium ${
-                      hasPodzolDusting
-                        ? 'border-pine bg-recessed text-pine'
-                        : 'border-hairline bg-paper text-ink-secondary'
-                    }`}
-                  >
-                    {hasPodzolDusting
-                      ? 'Присыпка SiO₂ / горизонт A₂: присутствует'
-                      : 'Присыпка SiO₂ / горизонт A₂: не выражена'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setHasPodzolDusting((v) => !v)}
+                      className={`min-h-[36px] flex-1 rounded-instrument border px-3 text-left text-xs font-medium ${
+                        hasPodzolDusting
+                          ? 'border-pine bg-recessed text-pine'
+                          : 'border-hairline bg-paper text-ink-secondary'
+                      }`}
+                    >
+                      {hasPodzolDusting
+                        ? 'Присыпка SiO₂ / горизонт A₂: присутствует'
+                        : 'Присыпка SiO₂ / горизонт A₂: не выражена'}
+                    </button>
+                    <HelpTip topic="podzol" />
+                  </div>
                 </div>
               </div>
             </div>
@@ -1178,8 +1194,8 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
               {fertilizerPlan.liming.needsLiming && (
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="atlas-recessed min-w-0 p-3">
-                    <div className="font-mono text-[10px] uppercase text-ink-muted">
-                      ДОЛОМИТОВАЯ МУКА
+                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
+                      <HelpTip topic="lime_dolomite" inlineText="ДОЛОМИТОВАЯ МУКА" />
                     </div>
                     <div className="tabular-mono mt-1 text-lg font-bold text-ink-primary">
                       {fertilizerPlan.liming.dolomiteTPerHa} т/га
@@ -1189,8 +1205,8 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                     </div>
                   </div>
                   <div className="atlas-recessed p-3">
-                    <div className="font-mono text-[10px] uppercase text-ink-muted">
-                      ГАШЁНАЯ ИЗВЕСТЬ
+                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
+                      <HelpTip topic="lime_dolomite" inlineText="ГАШЁНАЯ ИЗВЕСТЬ" />
                     </div>
                     <div className="tabular-mono mt-1 text-lg font-bold text-ink-primary">
                       {fertilizerPlan.liming.slakedLimeTPerHa} т/га

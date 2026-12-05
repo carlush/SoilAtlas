@@ -24,7 +24,6 @@ import {
   type CaptureCoordsDraft,
   type CaptureInputMode,
 } from '@/pages/CaptureSamplePage';
-import { GlossaryPage } from '@/pages/GlossaryPage';
 import { InstrumentsPage, type InstrumentTab } from '@/pages/InstrumentsPage';
 import { JournalPage } from '@/pages/JournalPage';
 import { PassportPage } from '@/pages/PassportPage';
@@ -43,6 +42,7 @@ import {
   installSystemBackHandler,
   recordTabTransition,
   resetTabHistory,
+  useRegisterBackLayer,
 } from '@/services/backNavigation';
 import { registerGlossaryOpener } from '@/services/glossaryNav';
 import { isNativePlatform } from '@/services/supabaseClient';
@@ -58,9 +58,7 @@ function readInitialTermFromUrl(): HelpTopicId | null {
 export const App: React.FC = () => {
   const [focusedGlossaryTopic, setFocusedGlossaryTopic] =
     useState<HelpTopicId | null>(() => readInitialTermFromUrl());
-  const [activeTab, setActiveTab] = useState<NavTab>(() =>
-    readInitialTermFromUrl() ? 'glossary' : 'journal',
-  );
+  const [activeTab, setActiveTab] = useState<NavTab>('journal');
   const activeTabRef = useRef<NavTab>(activeTab);
   activeTabRef.current = activeTab;
 
@@ -74,9 +72,11 @@ export const App: React.FC = () => {
   const [inspectSampleId, setInspectSampleId] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [tourActive, setTourActive] = useState(false);
-  const [mascotHintOpen, setMascotHintOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
-  const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [glossaryOpen, setGlossaryOpen] = useState<boolean>(() =>
+    Boolean(readInitialTermFromUrl()),
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInitialSection, setSettingsInitialSection] =
     useState<SettingsSection>('profile');
@@ -84,9 +84,6 @@ export const App: React.FC = () => {
   const [exitToast, setExitToast] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
   const [aiChatDraft, setAiChatDraft] = useState<AiChatDraft | null>(null);
-  const [isOnline, setIsOnline] = useState<boolean>(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true,
-  );
 
   const { theme, setTheme, toggleTheme } = useTheme();
   const {
@@ -104,15 +101,11 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const handleOnline = () => {
-      setIsOnline(true);
       triggerBackgroundSupabaseSync();
     };
-    const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
     return () => {
       window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
     };
   }, []);
 
@@ -164,7 +157,10 @@ export const App: React.FC = () => {
     }
   }, [ready, activeUser, settings]);
 
+  useRegisterBackLayer(aiOpen, () => setAiOpen(false), 'ai-assistant-screen');
+
   const navigateToTab = useCallback((tab: NavTab) => {
+    setAiOpen(false);
     if (tab !== 'capture') {
       setEditingSample(null);
       setCaptureCoordsDraft(null);
@@ -176,11 +172,11 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     registerGlossaryOpener((topicId) => {
-      setFocusedGlossaryTopic(topicId);
-      navigateToTab('glossary');
+      setFocusedGlossaryTopic(topicId ?? null);
+      setGlossaryOpen(true);
     });
     return () => registerGlossaryOpener(null);
-  }, [navigateToTab]);
+  }, []);
 
   const handleEditSample = useCallback(
     (sample: SoilSample) => {
@@ -218,7 +214,7 @@ export const App: React.FC = () => {
   const handleLogout = async () => {
     setShowOnboarding(false);
     setTourActive(false);
-    setMascotHintOpen(false);
+    setAiOpen(false);
     setQuickSearchOpen(false);
     setGlossaryOpen(false);
     setSettingsOpen(false);
@@ -241,6 +237,7 @@ export const App: React.FC = () => {
       await markUserOnboarded(activeUser.id);
     }
     setShowOnboarding(false);
+    setAiOpen(false);
     navigateToTab('journal');
     setTourActive(true);
   }, [activeUser, navigateToTab]);
@@ -252,9 +249,9 @@ export const App: React.FC = () => {
         prompt: suggestedPrompt,
         attachPlotIds: activePlot ? [activePlot.id] : [],
       });
-      navigateToTab('ai');
+      setAiOpen(true);
     },
-    [activePlot, navigateToTab],
+    [activePlot],
   );
 
   const handleOpenAiForPlot = useCallback(
@@ -262,9 +259,9 @@ export const App: React.FC = () => {
       setAiChatDraft({
         attachPlotIds: plotId ? [plotId] : activePlot ? [activePlot.id] : [],
       });
-      navigateToTab('ai');
+      setAiOpen(true);
     },
-    [activePlot, navigateToTab],
+    [activePlot],
   );
 
   const handleOpenSettings = useCallback((section: SettingsSection = 'profile') => {
@@ -299,9 +296,13 @@ export const App: React.FC = () => {
           navigateToTab('instruments');
           break;
         case 'capture':
+          setAiOpen(false);
           setEditingSample(null);
           setCaptureInputMode(action.mode);
           navigateToTab('capture');
+          break;
+        case 'ai':
+          setAiOpen(true);
           break;
         case 'settings':
           handleOpenSettings('profile');
@@ -310,7 +311,8 @@ export const App: React.FC = () => {
           setCreatePlotSignal((n) => n + 1);
           break;
         case 'glossary':
-          navigateToTab('glossary');
+          setFocusedGlossaryTopic(null);
+          setGlossaryOpen(true);
           break;
         case 'tour':
           void handleStartTour();
@@ -392,80 +394,29 @@ export const App: React.FC = () => {
     <>
       <AppShell
         activeTab={activeTab}
+        aiOpen={aiOpen}
         onSelectTab={navigateToTab}
+        onOpenAi={() => setAiOpen(true)}
         plots={plots}
         activePlot={activePlot}
         onSelectPlot={setActivePlotId}
         onCreatePlot={async (input) => {
           await createPlot(input);
         }}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        isOnline={isOnline}
         sampleCount={samples.length}
         activeUser={activeUser}
         settings={settings}
-        onChangeExperienceLevel={handleChangeExperienceLevel}
-        onLogout={handleLogout}
         onOpenOnboarding={() => setShowOnboarding(true)}
         onStartTour={handleStartTour}
-        onOpenMascotHint={() => setMascotHintOpen(true)}
         onOpenQuickSearch={() => setQuickSearchOpen(true)}
-        onOpenGlossary={() => navigateToTab('glossary')}
+        onOpenGlossary={() => {
+          setFocusedGlossaryTopic(null);
+          setGlossaryOpen(true);
+        }}
         onOpenSettings={() => handleOpenSettings('profile')}
         createPlotSignal={createPlotSignal}
       >
-        {activeTab === 'atlas' && (
-          <AtlasPage
-            plot={activePlot}
-            samples={samples}
-            theme={theme}
-            onEditSample={handleEditSample}
-            onInspectSampleInJournal={handleInspectSampleInJournal}
-            onCreateSampleAtCoords={handleCreateSampleAtCoords}
-          />
-        )}
-        {activeTab === 'journal' && (
-          <JournalPage
-            plot={activePlot}
-            samples={samples}
-            experienceLevel={experienceLevel}
-            initialSampleId={inspectSampleId}
-            onClearInitialSampleId={() => setInspectSampleId(null)}
-            onEditSample={handleEditSample}
-            onLoadDemo={resetDemo}
-            onNavigate={navigateToTab}
-          />
-        )}
-        {activeTab === 'capture' && (
-          <CaptureSamplePage
-            key={editingSample?.id ?? (captureCoordsDraft ? `draft-${captureCoordsDraft.latitude}-${captureCoordsDraft.longitude}` : 'new-sample')}
-            plot={activePlot}
-            samples={samples}
-            settings={settings}
-            experienceLevel={experienceLevel}
-            activeUserId={activeUserId}
-            editingSample={editingSample}
-            initialCoordsDraft={captureCoordsDraft}
-            initialInputMode={captureInputMode}
-            onClearCoordsDraft={() => setCaptureCoordsDraft(null)}
-            onClearEditing={() => setEditingSample(null)}
-            onAskAiWithPhoto={handleAskAiWithPhoto}
-            onNavigate={navigateToTab}
-          />
-        )}
-        {activeTab === 'instruments' && (
-          <InstrumentsPage
-            plot={activePlot}
-            samples={samples}
-            experienceLevel={experienceLevel}
-            defaultAreaUnit={settings.defaultAreaUnit}
-            requestedSubTab={requestedInstrumentTab}
-            onClearRequestedSubTab={() => setRequestedInstrumentTab(null)}
-            onOpenGlossary={() => navigateToTab('glossary')}
-          />
-        )}
-        {activeTab === 'ai' && (
+        {aiOpen ? (
           <AiAssistantPage
             plots={plots}
             activePlot={activePlot}
@@ -474,28 +425,82 @@ export const App: React.FC = () => {
             experienceLevel={experienceLevel}
             initialDraft={aiChatDraft}
             onClearDraft={handleClearAiDraft}
-            onOpenSampleInJournal={handleInspectSampleInJournal}
+            onBack={() => setAiOpen(false)}
+            onOpenSampleInJournal={(s) => {
+              setAiOpen(false);
+              handleInspectSampleInJournal(s);
+            }}
             onOpenSettings={() => handleOpenSettings('ai')}
           />
-        )}
-        {activeTab === 'glossary' && (
-          <GlossaryPage
-            focusedTopicId={focusedGlossaryTopic}
-            onClearFocusedTopic={() => setFocusedGlossaryTopic(null)}
-          />
-        )}
-        {activeTab === 'passport' && (
-          <PassportPage
-            plot={activePlot}
-            samples={samples}
-            settings={settings}
-            activeUser={activeUser}
-            experienceLevel={experienceLevel}
-            onChangeExperienceLevel={handleChangeExperienceLevel}
-            onLogout={handleLogout}
-            onOpenAiAssistant={handleOpenAiForPlot}
-            onOpenSettings={() => handleOpenSettings('profile')}
-          />
+        ) : (
+          <>
+            {activeTab === 'atlas' && (
+              <AtlasPage
+                plot={activePlot}
+                samples={samples}
+                theme={theme}
+                onEditSample={handleEditSample}
+                onInspectSampleInJournal={handleInspectSampleInJournal}
+                onCreateSampleAtCoords={handleCreateSampleAtCoords}
+              />
+            )}
+            {activeTab === 'journal' && (
+              <JournalPage
+                plot={activePlot}
+                samples={samples}
+                experienceLevel={experienceLevel}
+                initialSampleId={inspectSampleId}
+                onClearInitialSampleId={() => setInspectSampleId(null)}
+                onEditSample={handleEditSample}
+                onLoadDemo={resetDemo}
+                onNavigate={navigateToTab}
+              />
+            )}
+            {activeTab === 'capture' && (
+              <CaptureSamplePage
+                key={editingSample?.id ?? (captureCoordsDraft ? `draft-${captureCoordsDraft.latitude}-${captureCoordsDraft.longitude}` : 'new-sample')}
+                plot={activePlot}
+                samples={samples}
+                settings={settings}
+                experienceLevel={experienceLevel}
+                activeUserId={activeUserId}
+                editingSample={editingSample}
+                initialCoordsDraft={captureCoordsDraft}
+                initialInputMode={captureInputMode}
+                onClearCoordsDraft={() => setCaptureCoordsDraft(null)}
+                onClearEditing={() => setEditingSample(null)}
+                onAskAiWithPhoto={handleAskAiWithPhoto}
+                onNavigate={navigateToTab}
+              />
+            )}
+            {activeTab === 'instruments' && (
+              <InstrumentsPage
+                plot={activePlot}
+                samples={samples}
+                experienceLevel={experienceLevel}
+                defaultAreaUnit={settings.defaultAreaUnit}
+                requestedSubTab={requestedInstrumentTab}
+                onClearRequestedSubTab={() => setRequestedInstrumentTab(null)}
+                onOpenGlossary={() => {
+                  setFocusedGlossaryTopic(null);
+                  setGlossaryOpen(true);
+                }}
+              />
+            )}
+            {activeTab === 'passport' && (
+              <PassportPage
+                plot={activePlot}
+                samples={samples}
+                settings={settings}
+                activeUser={activeUser}
+                experienceLevel={experienceLevel}
+                onChangeExperienceLevel={handleChangeExperienceLevel}
+                onLogout={handleLogout}
+                onOpenAiAssistant={handleOpenAiForPlot}
+                onOpenSettings={() => handleOpenSettings('profile')}
+              />
+            )}
+          </>
         )}
       </AppShell>
 
@@ -517,26 +522,17 @@ export const App: React.FC = () => {
       />
 
       <MascotAssistant
-        open={mascotHintOpen}
-        hiddenTrigger={
+        hidden={
+          aiOpen ||
           showOnboarding ||
           tourActive ||
           quickSearchOpen ||
           glossaryOpen ||
           settingsOpen ||
           Boolean(updateInfo) ||
-          activeTab === 'ai' ||
           settings.showMascotButton === false
         }
-        activeTab={activeTab}
-        experienceLevel={experienceLevel}
-        sampleCount={samples.length}
-        activePlot={activePlot}
-        onOpen={() => setMascotHintOpen(true)}
-        onClose={() => setMascotHintOpen(false)}
-        onStartTour={handleStartTour}
-        onOpenOnboarding={() => setShowOnboarding(true)}
-        onNavigate={navigateToTab}
+        onOpenAi={() => setAiOpen(true)}
       />
 
       <SettingsModal
@@ -558,6 +554,8 @@ export const App: React.FC = () => {
 
       <GlossaryModal
         open={glossaryOpen}
+        focusedTopicId={focusedGlossaryTopic}
+        onClearFocusedTopic={() => setFocusedGlossaryTopic(null)}
         onClose={() => setGlossaryOpen(false)}
       />
 

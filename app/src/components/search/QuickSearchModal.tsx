@@ -33,6 +33,7 @@ export type QuickSearchAction =
   | { type: 'tab'; tab: NavTab }
   | { type: 'instrument'; subTab: InstrumentTab }
   | { type: 'capture'; mode: CaptureInputMode }
+  | { type: 'ai' }
   | { type: 'settings' }
   | { type: 'create_plot' }
   | { type: 'glossary' }
@@ -107,12 +108,12 @@ const FEATURE_CATALOG: QuickFeatureItem[] = [
   },
   {
     id: 'feat-ai-chat',
-    title: 'Чат с ИИ-почвоведом',
+    title: 'Чат с ИИ-Почвоведом',
     subtitle: 'Сравнение проб, разбор участка, фото и советы по удобрениям',
-    category: 'ИИ-помощник',
+    category: 'ИИ-Почвовед',
     keywords: 'чат с ии почвоведом консультант ассистент вопрос фото совет сравнение проб',
     icon: MessageSquare,
-    action: { type: 'tab', tab: 'ai' },
+    action: { type: 'ai' },
   },
   {
     id: 'feat-export',
@@ -154,10 +155,10 @@ const FEATURE_CATALOG: QuickFeatureItem[] = [
     id: 'feat-glossary',
     title: 'Словарь почвенных терминов',
     subtitle: 'Понятные объяснения pH, гумуса, USLE, Манселла, сидератов и доломитки',
-    category: 'Словарь',
+    category: 'Справка',
     keywords: 'словарь терминов глоссарий значение определение перегной гумус бонитет горизонт',
     icon: BookOpen,
-    action: { type: 'tab', tab: 'glossary' },
+    action: { type: 'glossary' },
   },
   {
     id: 'feat-tour',

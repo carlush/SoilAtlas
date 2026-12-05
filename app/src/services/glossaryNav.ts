@@ -1,6 +1,6 @@
 import type { HelpTopicId } from '@/data/helpGlossary';
 
-type GlossaryOpener = (topicId: HelpTopicId) => void;
+type GlossaryOpener = (topicId?: HelpTopicId) => void;
 
 let registeredOpener: GlossaryOpener | null = null;
 
@@ -12,7 +12,7 @@ export function canOpenGlossaryTopic(): boolean {
   return registeredOpener !== null;
 }
 
-export function openGlossaryTopic(topicId: HelpTopicId): void {
+export function openGlossaryTopic(topicId?: HelpTopicId): void {
   if (registeredOpener) {
     registeredOpener(topicId);
   }

@@ -16,7 +16,10 @@ import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
 import { VernierPhScale, describePhLevel } from '@/components/instruments/VernierPhScale';
-import { getHorizonTopicId } from '@/data/helpGlossary';
+import {
+  findMatchingGlossaryTerms,
+  getHorizonTopicId,
+} from '@/data/helpGlossary';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 import { getLevelCopy } from '@/utils/levelLabels';
@@ -340,9 +343,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                       {formatSpecimenHeader(sample)}
                     </span>
                     {sample.munsellCode && (
-                      <span className="shrink-0 font-mono text-[10px] font-medium text-ink-secondary">
-                        {sample.munsellCode}
-                      </span>
+                      <HelpTip topic="munsell" inlineText={sample.munsellCode} className="shrink-0 font-mono text-[10px]" />
                     )}
                   </div>
 
@@ -535,7 +536,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                   <div className="flex min-w-0 flex-col gap-3 sm:col-span-5">
                     <div className="atlas-surface p-4">
                       <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
-                        <span>КИСЛОТНОСТЬ pH</span>
+                        <HelpTip topic="ph_kcl" inlineText="pH (KCl)" />
                         <HelpTip topic="ph" />
                       </div>
                       <div
@@ -551,23 +552,29 @@ export const JournalPage: React.FC<JournalPageProps> = ({
 
                     <div className="atlas-surface p-4">
                       <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
-                        <span>ГУМУС / БОНИТЕТ</span>
-                        <HelpTip topic="humus" />
-                        <HelpTip topic="bonitet" />
+                        <HelpTip topic="humus" inlineText="ГУМУС" />
+                        <span>/</span>
+                        <HelpTip topic="bonitet" inlineText="БОНИТЕТ" />
                       </div>
                       <div className="tabular-mono mt-1 text-3xl font-bold text-ink-primary">
                         {selectedSample.humusPct.toFixed(1)}%
                       </div>
-                      <div className="mt-0.5 font-mono text-xs text-ink-secondary">
-                        A₁ = {selectedSample.a1ThicknessCm} см · Бонитет{' '}
-                        {selectedSample.diagnosis.bonitetScore}/100
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1 font-mono text-xs text-ink-secondary">
+                        <HelpTip
+                          topic="a1_horizon"
+                          inlineText={`A₁ = ${selectedSample.a1ThicknessCm} см`}
+                        />
+                        <span>·</span>
+                        <span>
+                          Бонитет {selectedSample.diagnosis.bonitetScore}/100
+                        </span>
                       </div>
                     </div>
 
                     <div className="atlas-surface p-4">
                       <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
-                        <span>ЭРОЗИЯ (USLE)</span>
-                        <HelpTip topic="usle" />
+                        <HelpTip topic="water_erosion" inlineText="ЭРОЗИЯ" />
+                        <HelpTip topic="usle" inlineText="(USLE)" />
                       </div>
                       <div
                         className={`tabular-mono mt-1 text-3xl font-bold ${
@@ -599,8 +606,9 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                 {/* Dokuchaev Genetic Diagnostic Criteria */}
                 {detailDiagnosis && (
                   <div className="atlas-surface p-4">
-                    <div className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                      КЛАССИФИКАЦИЯ ПО В. В. ДОКУЧАЕВУ
+                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                      <span>КЛАССИФИКАЦИЯ ПО В. В. ДОКУЧАЕВУ</span>
+                      <HelpTip topic="chernozem" />
                     </div>
                     <p className="mt-1.5 text-sm leading-relaxed text-ink-primary">
                       {detailDiagnosis.summary}
@@ -613,6 +621,23 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                         </li>
                       ))}
                     </ul>
+                    {(() => {
+                      const detected = findMatchingGlossaryTerms(
+                        `${selectedSample.diagnosis.soilType} ${detailDiagnosis.summary} ${detailDiagnosis.matchedCriteria.join(' ')}`,
+                        5,
+                      );
+                      if (detected.length === 0) return null;
+                      return (
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-hairline pt-2.5">
+                          <span className="font-mono text-[10px] uppercase text-ink-muted">
+                            ТЕРМИНЫ:
+                          </span>
+                          {detected.map((term) => (
+                            <HelpTip key={term.id} topic={term.id} inlineText={term.term} />
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 
@@ -628,8 +653,11 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                         <HelpTip topic="kachinsky" />
                       </dt>
                       <dd className="mt-0.5 flex flex-wrap items-center gap-1.5 font-semibold text-ink-primary">
-                        <span>{GRANULOMETRY_LABELS[selectedSample.granulometry]}</span>
-                        <HelpTip topic="granulometry" inlineText="Что это?" />
+                        <HelpTip
+                          topic="granulometry"
+                          inlineText={GRANULOMETRY_LABELS[selectedSample.granulometry]}
+                        />
+                        <HelpTip topic="physical_clay" />
                       </dd>
                     </div>
                     <div className="min-w-0 border-t border-hairline p-3.5 sm:border-l sm:border-t-0">
@@ -637,8 +665,12 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                         <span className="min-w-0 truncate">СТРУКТУРА</span>
                         <HelpTip topic="structure" />
                       </dt>
-                      <dd className="mt-0.5 break-words font-semibold text-ink-primary">
-                        {STRUCTURE_LABELS[selectedSample.structure]}
+                      <dd className="mt-0.5 flex flex-wrap items-center gap-1.5 break-words font-semibold text-ink-primary">
+                        <HelpTip
+                          topic="structure"
+                          inlineText={STRUCTURE_LABELS[selectedSample.structure]}
+                        />
+                        <HelpTip topic="water_stability" inlineText="водопрочность" />
                       </dd>
                     </div>
                     <div className="min-w-0 border-t border-hairline p-3.5">

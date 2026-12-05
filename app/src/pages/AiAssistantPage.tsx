@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  ArrowLeft,
   ArrowUpRight,
   Camera,
   Check,
@@ -10,10 +11,10 @@ import {
   Paperclip,
   Send,
   Settings,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
+import { SoilMascot } from '@/components/brand/SoilMascot';
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
 import { findMatchingGlossaryTerms } from '@/data/helpGlossary';
@@ -46,6 +47,7 @@ interface AiAssistantPageProps {
   experienceLevel: ExperienceLevel;
   initialDraft?: AiChatDraft | null;
   onClearDraft?: () => void;
+  onBack?: () => void;
   onOpenSampleInJournal: (sample: SoilSample) => void;
   onOpenSettings: () => void;
 }
@@ -159,6 +161,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
   experienceLevel,
   initialDraft,
   onClearDraft,
+  onBack,
   onOpenSampleInJournal,
   onOpenSettings,
 }) => {
@@ -402,15 +405,29 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       {/* Header Surface */}
       <section className="atlas-surface min-w-0 p-4 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0 flex-1">
-            <div className="specimen-line">ЦИФРОВОЙ ПОЧВОВЕД</div>
-            <h1 className="mt-1 break-words text-xl font-bold text-ink-primary sm:text-2xl">
-              ИИ-помощник и сравнение проб
-            </h1>
-            <p className="mt-0.5 break-words text-xs text-ink-secondary">
-              Прикрепляйте участки, несколько разрезов или фото · стиль: «
-              {EXPERIENCE_LEVEL_META[experienceLevel].label}»
-            </p>
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Вернуться назад"
+                className="mt-0.5 inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-2.5 text-xs font-semibold text-ink-primary transition-colors hover:border-pine"
+              >
+                <ArrowLeft size={15} strokeWidth={2} className="shrink-0 text-pine" />
+                <span>Назад</span>
+              </button>
+            )}
+            <SoilMascot mood={loading ? 'hint' : 'greet'} size={44} />
+            <div className="min-w-0 flex-1">
+              <div className="specimen-line">ПОЧВОВЕД · ИИ-АГРОНОМ</div>
+              <h1 className="mt-0.5 break-words text-xl font-bold text-ink-primary sm:text-2xl">
+                ИИ-Почвовед
+              </h1>
+              <p className="mt-0.5 break-words text-xs text-ink-secondary">
+                Анализ почв, подбор культур, удобрения и защита от эрозии · стиль: «
+                {EXPERIENCE_LEVEL_META[experienceLevel].label}»
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -481,14 +498,18 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         <div className="max-h-[54dvh] min-h-[240px] space-y-4 overflow-y-auto overflow-x-hidden pr-1">
           {aiHistory.length === 0 ? (
             <div className="atlas-recessed space-y-3 p-4 sm:p-5">
-              <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
-                <Sparkles size={16} strokeWidth={1.8} className="shrink-0 text-pine" />
-                <span>Чем поможет цифровой почвовед?</span>
+              <div className="flex items-center gap-2.5 text-sm font-bold text-ink-primary">
+                <SoilMascot mood="greet" size={38} />
+                <span>Привет! Я — Почвовед</span>
               </div>
               <p className="text-xs leading-relaxed text-ink-secondary">
-                Выберите участок, отметьте 1 или несколько проб кнопкой «+ Прикрепить» или
-                загрузите фото почвы. Даже без интернета алгоритм сравнит кислотность,
-                гумус, риск эрозии USLE и посчитает дозы доломитки и NPK на сотку и грядку 3×1 м.
+                Помогу разобрать плодородие земли, подобрать культуры и рассчитать дозы удобрений.
+                Прикрепите участок, 1 или несколько проб либо фото почвы: даже офлайн сравню{' '}
+                <HelpTip topic="ph" inlineText="кислотность pH" />,{' '}
+                <HelpTip topic="humus" inlineText="гумус" />,{' '}
+                <HelpTip topic="usle" inlineText="риск смыва USLE" /> и посчитаю граммы{' '}
+                <HelpTip topic="lime_dolomite" inlineText="доломитовой муки" /> и{' '}
+                <HelpTip topic="npk" inlineText="NPK" /> на сотку и грядку 3×1 м.
               </p>
 
               {activePlot && (
@@ -590,8 +611,11 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                   {/* Assistant Bubble */}
                   <div className="mr-auto max-w-[96%] min-w-0 overflow-hidden rounded-sheet border border-hairline bg-card p-3.5 sm:max-w-[88%]">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2">
-                      <span className="min-w-0 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-pine">
-                        ЦИФРОВОЙ ПОЧВОВЕД · {ENGINE_LABELS[item.engine]}
+                      <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-pine">
+                        <SoilMascot mood="hint" size={22} animate={false} />
+                        <span className="truncate">
+                          ПОЧВОВЕД · {ENGINE_LABELS[item.engine]}
+                        </span>
                       </span>
                       <span className="shrink-0 font-mono text-[10px] text-ink-muted">
                         {EXPERIENCE_LEVEL_META[item.experienceLevel ?? experienceLevel].label}
@@ -607,7 +631,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                       );
                       if (detectedTerms.length === 0) return null;
                       return (
-                        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-2.5">
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-hairline pt-2.5">
                           <span className="shrink-0 font-mono text-[10px] uppercase text-ink-muted">
                             ТЕРМИНЫ:
                           </span>
@@ -625,6 +649,12 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                 </article>
               );
             })
+          )}
+          {loading && (
+            <div className="mr-auto flex max-w-[90%] items-center gap-2.5 rounded-sheet border border-hairline bg-card px-3.5 py-2.5 text-xs text-ink-secondary">
+              <SoilMascot mood="hint" size={24} />
+              <span>Почвовед анализирует показатели...</span>
+            </div>
           )}
           <div ref={threadEndRef} />
         </div>

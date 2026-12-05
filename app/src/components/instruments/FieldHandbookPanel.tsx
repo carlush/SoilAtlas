@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { BookOpen } from 'lucide-react';
+import { HelpTip } from '@/components/help/HelpTip';
+import { getHorizonTopicId } from '@/data/helpGlossary';
 import { KACHINSKY_CLASSES } from '@/science/kachinskyTable';
+import type { HorizonCode } from '@/types/soil';
 
 const CROP_PH_OPTIMA = [
   { crop: 'Люцерна, эспарцет', range: '6.5–7.8' },
@@ -118,14 +121,17 @@ export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
             className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
           >
             <BookOpen size={14} strokeWidth={1.85} className="shrink-0" />
-            <span>Открыть словарь терминов →</span>
+            <span>Все термины →</span>
           </button>
         </section>
       )}
 
       {/* Quick Field Unit Converter */}
       <section className="atlas-surface min-w-0 p-4 sm:p-5">
-        <div className="specimen-line">ПОЛЕВОЙ КОНВЕРТЕР ЕДИНИЦ</div>
+        <div className="flex items-center gap-1.5">
+          <div className="specimen-line">ПОЛЕВОЙ КОНВЕРТЕР ЕДИНИЦ</div>
+          <HelpTip topic="sotka_calc" />
+        </div>
         <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="atlas-recessed min-w-0 p-4">
             <div className="font-mono text-[10px] uppercase text-ink-muted">
@@ -208,10 +214,16 @@ export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
             <thead className="border-b border-hairline bg-recessed font-mono text-[10px] uppercase text-ink-muted">
               <tr>
                 <th className="px-4 py-2.5">Класс</th>
-                <th className="px-3 py-2.5">Глина &lt; 0.01 мм</th>
-                <th className="px-3 py-2.5">Шнур 3 мм</th>
+                <th className="px-3 py-2.5">
+                  <HelpTip topic="physical_clay" inlineText="Глина < 0.01 мм" />
+                </th>
+                <th className="px-3 py-2.5">
+                  <HelpTip topic="kachinsky" inlineText="Шнур 3 мм" />
+                </th>
                 <th className="px-3 py-2.5">Кольцо 3 см</th>
-                <th className="px-3 py-2.5 text-right">K (USLE)</th>
+                <th className="px-3 py-2.5 text-right">
+                  <HelpTip topic="k_factor" inlineText="K (USLE)" />
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-hairline">
@@ -238,7 +250,10 @@ export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
       {/* Horizons Atlas + NPK Deficiency */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="atlas-surface p-5">
-          <div className="specimen-line">АТЛАС ПОЧВЕННЫХ ГОРИЗОНТОВ</div>
+          <div className="flex items-center gap-1.5">
+            <div className="specimen-line">АТЛАС ПОЧВЕННЫХ ГОРИЗОНТОВ</div>
+            <HelpTip topic="horizons" />
+          </div>
           <div className="mt-3 space-y-2.5">
             {HORIZON_ATLAS.map((h) => (
               <div
@@ -252,7 +267,10 @@ export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
                   {h.code}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-ink-primary">{h.name}</div>
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-ink-primary">
+                    <span>{h.name}</span>
+                    <HelpTip topic={getHorizonTopicId(h.code as HorizonCode)} />
+                  </div>
                   <div className="mt-0.5 text-[11px] leading-relaxed text-ink-secondary">
                     {h.desc}
                   </div>
@@ -263,7 +281,10 @@ export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
         </section>
 
         <section className="atlas-surface min-w-0 p-4 sm:p-5">
-          <div className="specimen-line">ВИЗУАЛЬНЫЙ ОПРЕДЕЛИТЕЛЬ ДЕФИЦИТА NPK</div>
+          <div className="flex items-center gap-1.5">
+            <div className="specimen-line">ВИЗУАЛЬНЫЙ ОПРЕДЕЛИТЕЛЬ ДЕФИЦИТА NPK</div>
+            <HelpTip topic="npk" />
+          </div>
           <div className="mt-3 space-y-3">
             {NPK_DEFICIENCY.map((item) => (
               <div
@@ -300,7 +321,11 @@ export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
 
       {/* Optimal pH for 16 Crops */}
       <section className="atlas-surface min-w-0 p-4 sm:p-5">
-        <div className="specimen-line">ОПТИМАЛЬНЫЙ ДИАПАЗОН pH (KCl) ДЛЯ КУЛЬТУР</div>
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+          <span>ОПТИМАЛЬНЫЙ ДИАПАЗОН</span>
+          <HelpTip topic="ph_kcl" inlineText="pH (KCl)" />
+          <span>ДЛЯ КУЛЬТУР</span>
+        </div>
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {CROP_PH_OPTIMA.map((item) => (
             <div

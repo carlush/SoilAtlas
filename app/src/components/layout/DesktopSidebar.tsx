@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import {
-  BookOpen,
   ClipboardList,
   Compass,
   FileSpreadsheet,
@@ -16,7 +15,9 @@ import type { NavLayout, NavTab, Plot } from '@/types/soil';
 
 interface DesktopSidebarProps {
   activeTab: NavTab;
+  aiOpen?: boolean;
   onSelectTab: (tab: NavTab) => void;
+  onOpenAi?: () => void;
   activePlot: Plot | null;
   sampleCount: number;
   navLayout?: NavLayout;
@@ -59,18 +60,6 @@ const NAV_ITEMS: NavItemConfig[] = [
     icon: Compass,
   },
   {
-    id: 'ai',
-    label: 'ИИ-помощник',
-    subtitle: 'Разбор проб и советы',
-    icon: Sparkles,
-  },
-  {
-    id: 'glossary',
-    label: 'Словарь',
-    subtitle: 'Термины и советы',
-    icon: BookOpen,
-  },
-  {
     id: 'passport',
     label: 'Паспорт',
     subtitle: 'Отчёты и экспорт',
@@ -80,7 +69,9 @@ const NAV_ITEMS: NavItemConfig[] = [
 
 export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   activeTab,
+  aiOpen = false,
   onSelectTab,
+  onOpenAi,
   activePlot,
   sampleCount,
   navLayout = 'auto',
@@ -163,7 +154,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         <nav className="space-y-1 p-3" aria-label="Основная навигация">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = !aiOpen && activeTab === item.id;
 
             if (item.isPrimaryAction) {
               return (
@@ -223,6 +214,42 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               </button>
             );
           })}
+
+          {onOpenAi && (
+            <button
+              type="button"
+              data-tour="nav-ai"
+              onClick={() => {
+                onOpenAi();
+                onCloseMobileDrawer?.();
+              }}
+              className={`relative flex min-h-[46px] w-full items-center gap-3 rounded-instrument border px-3 py-2 text-left transition-colors ${
+                aiOpen
+                  ? 'border-hairline bg-recessed text-ink-primary'
+                  : 'border-transparent text-ink-secondary hover:bg-paper hover:text-ink-primary'
+              }`}
+            >
+              {aiOpen && (
+                <span
+                  className="absolute bottom-2 left-0 top-2 w-[3px] rounded-r bg-pine"
+                  aria-hidden="true"
+                />
+              )}
+              <Sparkles
+                size={18}
+                strokeWidth={1.6}
+                className={aiOpen ? 'text-pine' : 'text-ink-muted'}
+              />
+              <div className="min-w-0">
+                <div className="text-sm font-medium leading-tight">
+                  ИИ-Почвовед
+                </div>
+                <div className="truncate font-mono text-[10px] text-ink-muted">
+                  Чат, фото и сравнение проб
+                </div>
+              </div>
+            </button>
+          )}
         </nav>
       </div>
 
