@@ -13,6 +13,7 @@ app/android/build/
 *.apk
 *.aab
 *.keystore
+*.jks
 
 # .NET Server Build & Local SQLite DB
 server/bin/
