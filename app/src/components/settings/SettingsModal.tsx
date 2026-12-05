@@ -200,8 +200,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     { plots: 0, samples: 0, photos: 0, reports: 0, approxBytes: 0 },
   );
 
+  const wasOpenRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
-    if (!open) return;
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!open || wasOpen) return;
+
     setSection(initialSection);
     setConfirmClear(false);
     setNotice(null);
@@ -213,16 +220,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setAiBaseUrl(settings.aiBaseUrl);
       setAiModel(settings.aiModel);
     }
+  }, [open, initialSection, activeUser.fullName, activeUser.organization, settings]);
 
+  useEffect(() => {
+    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !guideOpen) {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, initialSection, activeUser.fullName, activeUser.organization, settings, guideOpen, onClose]);
+  }, [open, guideOpen]);
 
   useEffect(() => {
     if (!open) return;

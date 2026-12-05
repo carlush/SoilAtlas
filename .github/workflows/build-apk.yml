@@ -68,16 +68,44 @@ jobs:
           npm run build
           npx cap sync android
 
-      - name: Build Debug APK with Gradle
+      - name: Prepare Android signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            KEYSTORE_FILE="${{ github.workspace }}/soilatlas-release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "USE_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
+            echo "Persistent release keystore prepared."
+          else
+            echo "USE_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 or signing secrets are missing; falling back to debug APK signing."
+          fi
+
+      - name: Build APK with Gradle
         working-directory: app/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          if [ "${{ env.USE_RELEASE_SIGNING }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon
+            echo "BUILT_APK_PATH=app/android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
+          else
+            ./gradlew assembleDebug --no-daemon
+            echo "BUILT_APK_PATH=app/android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+          fi
 
       - name: Rename APK artifact
         run: |
-          cp app/android/app/build/outputs/apk/debug/app-debug.apk SoilAtlas-v${{ env.APP_VERSION }}.apk
-          cp app/android/app/build/outputs/apk/debug/app-debug.apk SoilAtlas-latest.apk
+          cp "${{ env.BUILT_APK_PATH }}" "SoilAtlas-v${{ env.APP_VERSION }}.apk"
+          cp "${{ env.BUILT_APK_PATH }}" "SoilAtlas-latest.apk"
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4

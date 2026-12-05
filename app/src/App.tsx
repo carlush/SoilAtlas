@@ -269,6 +269,10 @@ export const App: React.FC = () => {
     setSettingsOpen(true);
   }, []);
 
+  const handleCloseSettings = useCallback(() => {
+    setSettingsOpen(false);
+  }, []);
+
   const handleClearAiDraft = useCallback(() => {
     setAiChatDraft(null);
   }, []);
@@ -549,7 +553,7 @@ export const App: React.FC = () => {
           setSettingsOpen(false);
           setUpdateInfo(info);
         }}
-        onClose={() => setSettingsOpen(false)}
+        onClose={handleCloseSettings}
       />
 
       <GlossaryModal
