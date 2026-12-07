@@ -155,6 +155,8 @@ export interface AiReportRecord {
   attachedSummaryLabels?: string[];
   engine: 'offline' | 'gemini' | 'openrouter' | 'custom';
   experienceLevel?: ExperienceLevel;
+  thinkingMode?: 'fast' | 'thinking';
+  thoughts?: string;
   prompt: string;
   response: string;
   photoDataUrl?: string;
@@ -188,6 +190,7 @@ export interface AppSettings {
   aiApiKey: string;
   aiBaseUrl: string;
   aiModel: string;
+  aiModeManualOffline?: boolean;
   serverUrl: string;
   researcherName: string;
   institutionName: string;

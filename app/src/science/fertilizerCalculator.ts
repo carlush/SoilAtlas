@@ -1,4 +1,5 @@
 import { KACHINSKY_BY_ID } from './kachinskyTable';
+import { SoilCalculationError } from '@/utils/numericInput';
 import type { GranulometryType } from '@/types/soil';
 
 export type CropKey =
@@ -203,9 +204,38 @@ export function calculateLimingPlan(
 export function calculateFertilizerPlan(
   input: FertilizerInput,
 ): FertilizerPlanResult {
+  if (!Number.isFinite(input.targetYieldTPerHa) || input.targetYieldTPerHa <= 0) {
+    throw new SoilCalculationError(
+      'targetYield',
+      'Расчёт NPK',
+      `Невозможно рассчитать дозу NPK: некорректная урожайность (${input.targetYieldTPerHa} т/га). Укажите число больше 0.`,
+    );
+  }
+  if (!Number.isFinite(input.areaHa) || input.areaHa <= 0) {
+    throw new SoilCalculationError(
+      'areaValue',
+      'Расчёт NPK на участок',
+      `Невозможно рассчитать дозу удобрений: площадь (${input.areaHa} га) должна быть больше 0.`,
+    );
+  }
+  if (!Number.isFinite(input.humusPct) || input.humusPct < 0 || input.humusPct > 100) {
+    throw new SoilCalculationError(
+      'humusPct',
+      'Баланс азота / гумуса',
+      `Невозможно учесть минерализацию азота: значение перегноя ${input.humusPct}% должно быть от 0 до 100%.`,
+    );
+  }
+  if (!Number.isFinite(input.ph) || input.ph <= 0 || input.ph > 14) {
+    throw new SoilCalculationError(
+      'ph',
+      'Калькулятор известкования и P2O5',
+      `Некорректное значение pH (${input.ph}): ожидается от 1.0 до 14.0.`,
+    );
+  }
+
   const crop = CROP_BY_KEY[input.cropKey];
-  const yieldT = Math.max(0.5, input.targetYieldTPerHa);
-  const areaHa = Math.max(0.01, input.areaHa);
+  const yieldT = input.targetYieldTPerHa;
+  const areaHa = input.areaHa;
   const areaSotka = Number((areaHa * 100).toFixed(2));
 
   // Soil mineralization credit reduces N demand on humus-rich soils

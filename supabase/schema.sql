@@ -11,8 +11,8 @@ create table if not exists public.profiles (
   organization text not null default 'Полевой участок',
   experience_level text not null default 'hobbyist'
     check (experience_level in ('beginner', 'hobbyist', 'pro')),
-  ai_provider text not null default 'offline',
-  ai_model text not null default 'gemini-2.5-flash',
+  ai_provider text not null default 'gemini',
+  ai_model text not null default 'gemini-4-hydrogen',
   researcher_name text not null default '',
   institution_name text not null default '',
   created_at timestamptz not null default now(),

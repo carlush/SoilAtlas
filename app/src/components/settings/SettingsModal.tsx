@@ -6,7 +6,6 @@ import {
   Cpu,
   Database,
   Download,
-  HelpCircle,
   KeyRound,
   Layout,
   LogIn,
@@ -15,15 +14,16 @@ import {
   RotateCcw,
   Save,
   Settings,
+  Sparkles,
   Trash2,
   Upload,
   UserCheck,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { CloudAuthPanel } from '@/components/auth/CloudAuthPanel';
 import { PasswordStrengthHint } from '@/components/auth/PasswordStrengthHint';
 import { StatusBadge } from '@/components/brand/StatusBadge';
-import { ApiKeyGuideModal } from '@/components/help/ApiKeyGuideModal';
 import { APP_VERSION } from '@/config/appVersion';
 import { soilDb } from '@/db/soilDb';
 import {
@@ -40,6 +40,7 @@ import {
   pushProfileSettingsToSupabase,
   syncWithSupabase,
 } from '@/services/supabaseSync';
+import { formatDetailedError } from '@/utils/errorFormat';
 import {
   EXPERIENCE_LEVEL_META,
   type AiReportRecord,
@@ -172,15 +173,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [clearingData, setClearingData] = useState(false);
 
   // Section 4: AI & Updates
-  const [aiProvider, setAiProvider] = useState<AppSettings['aiProvider']>(
-    settings?.aiProvider ?? 'offline',
+  const [aiProvider, setAiProvider] = useState<'gemini' | 'offline'>(
+    settings?.aiProvider === 'offline' && settings?.aiModeManualOffline
+      ? 'offline'
+      : 'gemini',
   );
-  const [aiApiKey, setAiApiKey] = useState(settings?.aiApiKey ?? '');
-  const [aiBaseUrl, setAiBaseUrl] = useState(
-    settings?.aiBaseUrl ?? 'https://openrouter.ai/api/v1',
-  );
-  const [aiModel, setAiModel] = useState(settings?.aiModel ?? 'gemini-2.5-flash');
-  const [guideOpen, setGuideOpen] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   useRegisterBackLayer(open, onClose, 'settings-modal');
@@ -232,24 +229,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setFullName(activeUser.fullName);
     setOrganization(activeUser.organization);
     if (settings) {
-      setAiProvider(settings.aiProvider);
-      setAiApiKey(settings.aiApiKey);
-      setAiBaseUrl(settings.aiBaseUrl);
-      setAiModel(settings.aiModel);
+      setAiProvider(
+        settings.aiProvider === 'offline' && settings.aiModeManualOffline
+          ? 'offline'
+          : 'gemini',
+      );
     }
   }, [open, initialSection, activeUser.fullName, activeUser.organization, settings]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !guideOpen) {
+      if (e.key === 'Escape') {
         e.stopPropagation();
         onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, guideOpen]);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -306,11 +304,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       institutionName: cleanOrg,
     });
     if (activeUser.mode === 'supabase') {
-      await pushProfileSettingsToSupabase({
-        experienceLevel: activeUser.experienceLevel,
-        researcherName: cleanName,
-        institutionName: cleanOrg,
-      }).catch(() => undefined);
+      try {
+        await pushProfileSettingsToSupabase({
+          experienceLevel: activeUser.experienceLevel,
+          researcherName: cleanName,
+          institutionName: cleanOrg,
+        });
+      } catch (err) {
+        setNotice({
+          tone: 'err',
+          text: `Локальный профиль сохранён, но облако вернуло ошибку: ${formatDetailedError(err)}`,
+        });
+        return;
+      }
     }
     setNotice({ tone: 'ok', text: 'Профиль сохранён и обновлён.' });
   };
@@ -323,7 +329,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       if (!res) {
         setNotice({
           tone: 'err',
-          text: 'Облачная синхронизация доступна при входе в аккаунт Supabase на Android и подключении к сети.',
+          text: 'Облачная синхронизация доступна после входа в облачный аккаунт и при подключении к сети.',
         });
       } else {
         setNotice({
@@ -334,7 +340,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     } catch (err) {
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Ошибка синхронизации с Supabase.',
+        text: `Ошибка синхронизации с Supabase: ${formatDetailedError(err)}`,
       });
     } finally {
       setSyncing(false);
@@ -447,8 +453,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         tone: 'ok',
         text: `Импорт завершён: участков ${validPlots.length}, проб ${validSamples.length}, ИИ-записей ${validReports.length}.`,
       });
-    } catch {
-      setNotice({ tone: 'err', text: 'Не удалось разобрать JSON-файл архива.' });
+    } catch (err) {
+      setNotice({
+        tone: 'err',
+        text: `Не удалось разобрать JSON-файл архива: ${formatDetailedError(err)}`,
+      });
     } finally {
       e.target.value = '';
     }
@@ -477,6 +486,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         tone: 'ok',
         text: 'Локальные участки, пробы и история ИИ полностью очищены.',
       });
+    } catch (err) {
+      setNotice({
+        tone: 'err',
+        text: `Ошибка очистки локальной базы: ${formatDetailedError(err)}`,
+      });
     } finally {
       setClearingData(false);
     }
@@ -484,17 +498,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleSaveAiSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    const isOffline = aiProvider === 'offline';
     await soilDb.settings.update('default', {
       aiProvider,
-      aiApiKey: aiApiKey.trim(),
-      aiBaseUrl: aiBaseUrl.trim(),
-      aiModel: aiModel.trim(),
+      aiApiKey: '',
+      aiBaseUrl: '',
+      aiModel: 'gemini-4-hydrogen',
+      aiModeManualOffline: isOffline,
     });
     if (activeUser.mode === 'supabase') {
-      await pushProfileSettingsToSupabase({
-        aiProvider,
-        aiModel: aiModel.trim(),
-      }).catch(() => undefined);
+      try {
+        await pushProfileSettingsToSupabase({
+          aiProvider,
+          aiModel: 'gemini-4-hydrogen',
+        });
+      } catch (err) {
+        setNotice({
+          tone: 'err',
+          text: `Локальный режим ИИ обновлён, но облако вернуло ошибку: ${formatDetailedError(err)}`,
+        });
+        return;
+      }
     }
     setNotice({ tone: 'ok', text: 'Настройки ИИ сохранены.' });
   };
@@ -642,7 +666,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       : 'Ключи Supabase не заданы — автономный режим'}
                 </div>
                 {settings?.lastSyncError && (
-                  <div className="font-mono text-[11px] text-status-danger">
+                  <div className="break-words font-mono text-[11px] text-status-danger">
                     {settings.lastSyncError}
                   </div>
                 )}
@@ -724,6 +748,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               {activeUser.mode === 'supabase' && changePwdOpen && (
                 <form
+                  noValidate
                   onSubmit={handleChangePassword}
                   className="atlas-surface min-w-0 space-y-3 p-4"
                 >
@@ -1072,11 +1097,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <button
                     type="button"
                     onClick={async () => {
-                      await onResetDemo();
-                      setNotice({
-                        tone: 'ok',
-                        text: 'Демо-полигон п. Самарский (5 проб) загружен в базу.',
-                      });
+                      try {
+                        await onResetDemo();
+                        setNotice({
+                          tone: 'ok',
+                          text: 'Демо-полигон п. Самарский (5 проб) загружен в базу.',
+                        });
+                      } catch (err) {
+                        setNotice({
+                          tone: 'err',
+                          text: `Не удалось загрузить демо-примеры: ${formatDetailedError(err)}`,
+                        });
+                      }
                     }}
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-secondary hover:border-pine hover:text-pine"
                   >
@@ -1133,101 +1165,54 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* 4. AI & APP UPDATES */}
           {section === 'ai' && (
             <div className="space-y-4">
-              <form onSubmit={handleSaveAiSettings} className="atlas-surface space-y-3 p-4">
+              <form noValidate onSubmit={handleSaveAiSettings} className="atlas-surface space-y-3 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[10px] uppercase text-ink-muted">
-                    ПРОВАЙДЕР ИИ-ПОЧВОВЕДА
+                    РЕЖИМ ИИ-ПОЧВОВЕДА И СКАНЕРА
                   </span>
+                  <StatusBadge
+                    label={aiProvider === 'gemini' ? 'Gemini 4 Hydrogen' : 'Только офлайн'}
+                    tone={aiProvider === 'gemini' ? 'ok' : 'neutral'}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <button
                     type="button"
-                    onClick={() => setGuideOpen(true)}
-                    className="inline-flex items-center gap-1 rounded-[4px] border border-pine/45 bg-recessed px-2.5 py-1 text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+                    onClick={() => setAiProvider('gemini')}
+                    className={`rounded-instrument border p-3 text-left transition-colors ${
+                      aiProvider === 'gemini'
+                        ? 'border-pine bg-pine text-ink-onPine'
+                        : 'border-hairline bg-paper text-ink-secondary hover:text-ink-primary'
+                    }`}
                   >
-                    <HelpCircle size={12} />
-                    <span>Где взять ключ?</span>
+                    <div className="flex items-center gap-1.5 text-xs font-bold">
+                      <Sparkles size={14} />
+                      <span>Gemini 4 Hydrogen (Supabase)</span>
+                    </div>
+                    <div className="mt-1 text-[11px] leading-snug opacity-90">
+                      Бесплатная облачная модель через Edge Function без VPN и без хранения ключа на устройстве.
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAiProvider('offline')}
+                    className={`rounded-instrument border p-3 text-left transition-colors ${
+                      aiProvider === 'offline'
+                        ? 'border-pine bg-pine text-ink-onPine'
+                        : 'border-hairline bg-paper text-ink-secondary hover:text-ink-primary'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-xs font-bold">
+                      <WifiOff size={14} />
+                      <span>Только офлайн (TF.js)</span>
+                    </div>
+                    <div className="mt-1 text-[11px] leading-snug opacity-90">
+                      Автономная нейросеть TF.js и локальный алгоритм без обращений к облаку.
+                    </div>
                   </button>
                 </div>
-
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                  {(
-                    [
-                      { id: 'offline', label: 'Офлайн', defModel: 'gemini-2.5-flash', defUrl: '' },
-                      { id: 'gemini', label: 'Gemini', defModel: 'gemini-2.5-flash', defUrl: '' },
-                      {
-                        id: 'openrouter',
-                        label: 'OpenRouter',
-                        defModel: 'google/gemini-2.5-flash',
-                        defUrl: 'https://openrouter.ai/api/v1',
-                      },
-                      {
-                        id: 'custom',
-                        label: 'OpenAI / РФ',
-                        defModel: 'gpt-4o-mini',
-                        defUrl: 'https://api.proxyapi.ru/openai/v1',
-                      },
-                    ] as const
-                  ).map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        setAiProvider(p.id);
-                        setAiModel(p.defModel);
-                        if (p.defUrl) setAiBaseUrl(p.defUrl);
-                      }}
-                      className={`min-h-[36px] rounded-instrument border px-2 text-xs font-semibold ${
-                        aiProvider === p.id
-                          ? 'border-pine bg-pine text-ink-onPine'
-                          : 'border-hairline bg-paper text-ink-secondary'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-
-                {aiProvider !== 'offline' && (
-                  <div className="space-y-2.5">
-                    <div>
-                      <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                        API-КЛЮЧ
-                      </label>
-                      <input
-                        type="password"
-                        value={aiApiKey}
-                        onChange={(e) => setAiApiKey(e.target.value)}
-                        placeholder="AIza..., sk-or-... или ключ ProxyAPI"
-                        className="min-h-[40px] w-full rounded-instrument border border-hairline bg-paper px-3 font-mono text-xs text-ink-primary focus:border-pine focus:outline-none"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {aiProvider === 'custom' && (
-                        <div>
-                          <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                            BASE URL
-                          </label>
-                          <input
-                            type="text"
-                            value={aiBaseUrl}
-                            onChange={(e) => setAiBaseUrl(e.target.value)}
-                            className="min-h-[38px] w-full rounded-instrument border border-hairline bg-paper px-2.5 font-mono text-xs text-ink-primary focus:border-pine focus:outline-none"
-                          />
-                        </div>
-                      )}
-                      <div>
-                        <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                          МОДЕЛЬ
-                        </label>
-                        <input
-                          type="text"
-                          value={aiModel}
-                          onChange={(e) => setAiModel(e.target.value)}
-                          className="min-h-[38px] w-full rounded-instrument border border-hairline bg-paper px-2.5 font-mono text-xs text-ink-primary focus:border-pine focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
 
                 <button
                   type="submit"
@@ -1267,16 +1252,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
       </div>
 
-      <ApiKeyGuideModal
-        open={guideOpen}
-        onClose={() => setGuideOpen(false)}
-        onApplyPreset={(preset) => {
-          setAiProvider(preset.provider);
-          setAiModel(preset.model);
-          if (preset.baseUrl) setAiBaseUrl(preset.baseUrl);
-          if (preset.provider === 'offline') setAiApiKey('');
-        }}
-      />
     </div>,
     document.body,
   );

@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
+import { AlertCircle, Check, X } from 'lucide-react';
 import { AuthScreen } from '@/components/auth/AuthScreen';
 import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
 import { GlossaryModal } from '@/components/help/GlossaryModal';
@@ -29,6 +31,11 @@ import { JournalPage } from '@/pages/JournalPage';
 import { PassportPage } from '@/pages/PassportPage';
 import { HELP_GLOSSARY, type HelpTopicId } from '@/data/helpGlossary';
 import {
+  notifyAppToast,
+  subscribeAppToasts,
+  type AppToastPayload,
+} from '@/services/appNotifications';
+import {
   checkForAndroidAppUpdate,
   type AppUpdateInfo,
 } from '@/services/appUpdater';
@@ -47,6 +54,12 @@ import {
 import { registerGlossaryOpener } from '@/services/glossaryNav';
 import { isNativePlatform } from '@/services/supabaseClient';
 import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
+import {
+  completeYandexOAuthFromUrl,
+  consumeWebYandexCallbackIfPresent,
+  isYandexOAuthCallbackUrl,
+} from '@/services/yandexAuth';
+import { formatDetailedError } from '@/utils/errorFormat';
 import type { ExperienceLevel, NavTab, SoilSample } from '@/types/soil';
 
 function readInitialTermFromUrl(): HelpTopicId | null {
@@ -81,7 +94,7 @@ export const App: React.FC = () => {
   const [settingsInitialSection, setSettingsInitialSection] =
     useState<SettingsSection>('profile');
   const [createPlotSignal, setCreatePlotSignal] = useState(0);
-  const [exitToast, setExitToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<AppToastPayload | null>(null);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
   const [aiChatDraft, setAiChatDraft] = useState<AiChatDraft | null>(null);
 
@@ -109,11 +122,91 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  const showToast = useCallback((message: string) => {
-    setExitToast(message);
-    window.setTimeout(() => {
-      setExitToast((prev) => (prev === message ? null : prev));
-    }, 2200);
+  const showToast = useCallback(
+    (message: string, tone: AppToastPayload['tone'] = 'ok') => {
+      notifyAppToast(tone, message);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    let hideTimer: number | undefined;
+    const unsubscribe = subscribeAppToasts((nextToast) => {
+      setToast(nextToast);
+      if (hideTimer !== undefined) {
+        window.clearTimeout(hideTimer);
+      }
+      const ttlMs = nextToast.tone === 'err' ? 12000 : nextToast.tone === 'warn' ? 7000 : 3000;
+      hideTimer = window.setTimeout(() => {
+        setToast((prev) => (prev?.id === nextToast.id ? null : prev));
+      }, ttlMs);
+    });
+    return () => {
+      if (hideTimer !== undefined) {
+        window.clearTimeout(hideTimer);
+      }
+      unsubscribe();
+    };
+  }, []);
+
+  // Yandex ID OAuth deep-link (Capacitor Android) and Web redirect (?code=...)
+  useEffect(() => {
+    let mounted = true;
+    const handleYandexCallbackUrl = async (url: string) => {
+      if (!isYandexOAuthCallbackUrl(url)) return;
+      notifyAppToast('ok', 'Завершаем вход через Яндекс ID...');
+      try {
+        await completeYandexOAuthFromUrl(url);
+        if (!mounted) return;
+        resetTabHistory('journal');
+        setActiveTab('journal');
+        setSettingsOpen(false);
+        notifyAppToast('ok', 'Вход через Яндекс ID выполнен.');
+      } catch (err) {
+        notifyAppToast(
+          'err',
+          `Ошибка входа через Яндекс ID: ${formatDetailedError(err)}`,
+        );
+      }
+    };
+
+    if (!isNativePlatform()) {
+      consumeWebYandexCallbackIfPresent()
+        .then((profile) => {
+          if (profile && mounted) {
+            setSettingsOpen(false);
+            notifyAppToast('ok', `Выполнен вход через Яндекс ID (${profile.email}).`);
+          }
+        })
+        .catch((err) => {
+          notifyAppToast(
+            'err',
+            `Ошибка входа через Яндекс ID: ${formatDetailedError(err)}`,
+          );
+        });
+      return () => {
+        mounted = false;
+      };
+    }
+
+    CapApp.getLaunchUrl()
+      .then((res) => {
+        if (res?.url) {
+          void handleYandexCallbackUrl(res.url);
+        }
+      })
+      .catch(() => undefined);
+
+    const listenerPromise = CapApp.addListener('appUrlOpen', (event) => {
+      if (event.url) {
+        void handleYandexCallbackUrl(event.url);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      void listenerPromise.then((handle) => handle.remove()).catch(() => undefined);
+    };
   }, []);
 
   useEffect(() => {
@@ -342,14 +435,37 @@ export const App: React.FC = () => {
     ],
   );
 
-  const showToastOverlay = exitToast && (
+  const showToastOverlay = toast && (
     <div
-      role="status"
-      aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-20 z-[70] flex justify-center px-4 lg:bottom-8 no-print"
+      role={toast.tone === 'err' ? 'alert' : 'status'}
+      aria-live={toast.tone === 'err' ? 'assertive' : 'polite'}
+      className="pointer-events-none fixed inset-x-0 bottom-20 z-[85] flex justify-center px-4 lg:bottom-8 no-print"
     >
-      <div className="rounded-instrument border border-hairline bg-card px-4 py-2 text-xs font-semibold text-ink-primary">
-        {exitToast}
+      <div
+        className={`pointer-events-auto flex max-w-lg items-start gap-2.5 rounded-instrument border px-4 py-2.5 text-xs shadow-lg ${
+          toast.tone === 'err'
+            ? 'border-status-danger/60 bg-card text-status-danger'
+            : toast.tone === 'warn'
+              ? 'border-status-warn/60 bg-card text-status-warn'
+              : 'border-pine/50 bg-card text-ink-primary'
+        }`}
+      >
+        {toast.tone === 'err' || toast.tone === 'warn' ? (
+          <AlertCircle size={15} strokeWidth={2} className="mt-0.5 shrink-0" />
+        ) : (
+          <Check size={15} strokeWidth={2} className="mt-0.5 shrink-0 text-pine" />
+        )}
+        <span className="min-w-0 flex-1 whitespace-pre-line break-words font-medium leading-snug">
+          {toast.message}
+        </span>
+        <button
+          type="button"
+          onClick={() => setToast(null)}
+          aria-label="Закрыть уведомление"
+          className="shrink-0 text-ink-muted hover:text-ink-primary"
+        >
+          <X size={14} strokeWidth={2} />
+        </button>
       </div>
     </div>
   );

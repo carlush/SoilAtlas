@@ -5,26 +5,26 @@ import {
   Camera,
   Check,
   Cpu,
-  HelpCircle,
   Image as ImageIcon,
-  KeyRound,
   MessageSquarePlus,
   ScanLine,
   Sparkles,
   VideoOff,
+  WifiOff,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
-import { ApiKeyGuideModal } from '@/components/help/ApiKeyGuideModal';
 import { HelpTip } from '@/components/help/HelpTip';
 import { soilDb } from '@/db/soilDb';
 import { MUNSELL_SOIL_SWATCHES } from '@/science/munsellAnalyzer';
 import { generateScannerBreakdown } from '@/science/offlineAgroExpert';
 import { useRegisterBackLayer } from '@/services/backNavigation';
+import { isSupabaseConfigured } from '@/services/supabaseClient';
 import {
   runNeuralSoilScan,
   runVisionAiSoilScan,
   type VisionSoilAnalysis,
 } from '@/services/visionAi';
+import { formatDetailedError } from '@/utils/errorFormat';
 import {
   MOISTURE_LABELS,
   STRUCTURE_LABELS,
@@ -94,24 +94,9 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
   const [aiError, setAiError] = useState<string | null>(null);
   const [appliedFlash, setAppliedFlash] = useState(false);
 
-  const [showKeyConfig, setShowKeyConfig] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
-  const [quickProvider, setQuickProvider] = useState<AppSettings['aiProvider']>(
-    settings?.aiProvider ?? 'gemini',
-  );
-  const [quickKey, setQuickKey] = useState(settings?.aiApiKey ?? '');
-  const [quickBaseUrl, setQuickBaseUrl] = useState(
-    settings?.aiBaseUrl ?? 'https://openrouter.ai/api/v1',
-  );
-  const [quickModel, setQuickModel] = useState(settings?.aiModel ?? 'gemini-2.5-flash');
-
-  useEffect(() => {
-    if (!settings) return;
-    setQuickProvider(settings.aiProvider === 'offline' ? 'gemini' : settings.aiProvider);
-    setQuickKey(settings.aiApiKey);
-    setQuickBaseUrl(settings.aiBaseUrl);
-    setQuickModel(settings.aiModel);
-  }, [settings]);
+  const cloudVisionEnabled =
+    isSupabaseConfigured() &&
+    !(settings?.aiProvider === 'offline' && settings?.aiModeManualOffline);
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -121,7 +106,6 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
     setCameraActive(false);
   };
 
-  useRegisterBackLayer(showKeyConfig, () => setShowKeyConfig(false), 'scanner-key-config');
   useRegisterBackLayer(cameraActive, stopCamera, 'scanner-camera');
 
   useEffect(() => {
@@ -151,24 +135,22 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
           videoRef.current.play().catch(() => undefined);
         }
       });
-    } catch {
-      setCameraError('Нет доступа к камере. Выберите снимок из галереи.');
+    } catch (err) {
+      setCameraError(
+        `Ошибка доступа к камере: ${formatDetailedError(err, 'нет разрешения или устройство не найдено')}. Выберите снимок из галереи.`,
+      );
     }
   };
 
   const runAnalysis = async (dataUrl: string) => {
     setAnalyzing(true);
     setAiError(null);
+    setCameraError(null);
     try {
       const neuralResult = await runNeuralSoilScan(dataUrl);
       setScanResult(neuralResult);
 
-      if (
-        settings &&
-        settings.aiProvider !== 'offline' &&
-        settings.aiApiKey.trim() &&
-        navigator.onLine
-      ) {
+      if (cloudVisionEnabled && navigator.onLine) {
         try {
           const online = await runVisionAiSoilScan(
             dataUrl,
@@ -181,60 +163,46 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
           });
         } catch (err) {
           setAiError(
-            err instanceof Error
-              ? `${err.message} Оставлен результат нейросети TF.js.`
-              : 'Vision API недоступен; использована нейросеть TF.js.',
+            `${formatDetailedError(err)} Оставлен результат локальной нейросети TF.js.`,
           );
         }
       }
+    } catch (err) {
+      setCameraError(
+        `Ошибка анализа изображения: ${formatDetailedError(err)}`,
+      );
     } finally {
       setAnalyzing(false);
     }
   };
 
-  const handleSaveQuickVisionKey = async () => {
-    const trimmedKey = quickKey.trim();
-    const nextProvider = trimmedKey ? quickProvider : 'offline';
-    const nextBase =
-      nextProvider === 'openrouter'
-        ? 'https://openrouter.ai/api/v1'
-        : nextProvider === 'custom'
-          ? quickBaseUrl.trim() || 'https://api.proxyapi.ru/openai/v1'
-          : settings?.aiBaseUrl || 'https://openrouter.ai/api/v1';
-
+  const handleToggleVisionMode = async () => {
+    const nextManualOffline = cloudVisionEnabled;
     await soilDb.settings.update('default', {
-      aiProvider: nextProvider,
-      aiApiKey: trimmedKey,
-      aiBaseUrl: nextBase,
-      aiModel:
-        quickModel.trim() ||
-        (nextProvider === 'openrouter'
-          ? 'google/gemini-2.5-flash'
-          : nextProvider === 'custom'
-            ? 'gpt-4o-mini'
-            : 'gemini-2.5-flash'),
+      aiProvider: nextManualOffline ? 'offline' : 'gemini',
+      aiModel: 'gemini-4-hydrogen',
+      aiApiKey: '',
+      aiBaseUrl: '',
+      aiModeManualOffline: nextManualOffline,
     });
-    setShowKeyConfig(false);
-    if (photoDataUrl) {
-      const updated = await soilDb.settings.get('default');
-      if (updated && updated.aiProvider !== 'offline' && updated.aiApiKey.trim()) {
-        setAnalyzing(true);
-        setAiError(null);
-        try {
-          const online = await runVisionAiSoilScan(
-            photoDataUrl,
-            updated,
-            experienceLevel,
-          );
-          setScanResult((prev) => ({
-            ...online,
-            neural: prev?.neural,
-          }));
-        } catch (err) {
-          setAiError(err instanceof Error ? err.message : 'Ошибка Vision API');
-        } finally {
-          setAnalyzing(false);
-        }
+    if (!nextManualOffline && photoDataUrl && navigator.onLine && isSupabaseConfigured()) {
+      setAnalyzing(true);
+      setAiError(null);
+      try {
+        const updated = await soilDb.settings.get('default');
+        const online = await runVisionAiSoilScan(
+          photoDataUrl,
+          updated,
+          experienceLevel,
+        );
+        setScanResult((prev) => ({
+          ...online,
+          neural: prev?.neural,
+        }));
+      } catch (err) {
+        setAiError(formatDetailedError(err));
+      } finally {
+        setAnalyzing(false);
       }
     }
   };
@@ -276,9 +244,7 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
     window.setTimeout(() => setAppliedFlash(false), 1800);
   };
 
-  const hasCloudVision = Boolean(
-    settings && settings.aiProvider !== 'offline' && settings.aiApiKey.trim(),
-  );
+  const hasCloudVision = cloudVisionEnabled;
 
   const aiBreakdown = useMemo(
     () =>
@@ -290,7 +256,7 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
     <div className="atlas-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
         <div>
-          <div className="specimen-line">SOILLENSSCANNER · TF.JS NEURAL + VISION AI</div>
+          <div className="specimen-line">SOILLENSSCANNER · TF.JS NEURAL + GEMINI 4 HYDROGEN</div>
           <h3 className="mt-0.5 flex items-center gap-1.5 text-base font-bold text-ink-primary">
             <span>Нейросетевой сканер почвы по фото</span>
             <HelpTip topic="munsell" />
@@ -299,109 +265,22 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowKeyConfig((v) => !v)}
+            onClick={handleToggleVisionMode}
             className="inline-flex min-h-[32px] items-center gap-1 rounded-instrument border border-hairline bg-recessed px-2.5 font-mono text-[10px] font-medium text-ink-secondary hover:border-pine hover:text-ink-primary"
           >
-            <KeyRound size={12} strokeWidth={1.75} />
-            <span>{hasCloudVision ? 'Vision API' : 'Ключ Vision AI'}</span>
+            {hasCloudVision ? (
+              <Sparkles size={12} strokeWidth={1.75} className="text-pine" />
+            ) : (
+              <WifiOff size={12} strokeWidth={1.75} />
+            )}
+            <span>{hasCloudVision ? 'Облако вкл.' : 'Только офлайн'}</span>
           </button>
           <StatusBadge
-            label={hasCloudVision ? 'TF.js + Vision AI' : 'Нейросеть TF.js'}
+            label={hasCloudVision ? 'TF.js + Gemini 4' : 'Нейросеть TF.js'}
             tone="ok"
           />
         </div>
       </div>
-
-      {showKeyConfig && (
-        <div
-          className="mt-3 space-y-2.5 rounded-instrument border border-hairline bg-recessed p-3"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase text-ink-muted">
-              ПОДКЛЮЧИТЬ ОБЛАЧНУЮ VISION-МОДЕЛЬ
-            </span>
-            <button
-              type="button"
-              onClick={() => setGuideOpen(true)}
-              className="inline-flex items-center gap-1 rounded-[4px] border border-pine/40 bg-card px-2.5 py-1 text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
-            >
-              <HelpCircle size={12} strokeWidth={1.75} />
-              <span>Где взять ключ? (Гайд)</span>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap gap-1">
-            {(
-              [
-                { id: 'gemini', label: 'Gemini', defModel: 'gemini-2.5-flash', url: '' },
-                {
-                  id: 'openrouter',
-                  label: 'OpenRouter',
-                  defModel: 'google/gemini-2.5-flash',
-                  url: 'https://openrouter.ai/api/v1',
-                },
-                {
-                  id: 'custom',
-                  label: 'OpenAI API / РФ',
-                  defModel: 'gpt-4o-mini',
-                  url: 'https://api.proxyapi.ru/openai/v1',
-                },
-              ] as const
-            ).map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  setQuickProvider(p.id);
-                  setQuickModel(p.defModel);
-                  if (p.url) setQuickBaseUrl(p.url);
-                }}
-                className={`rounded-[4px] border px-2 py-1 text-[11px] font-semibold ${
-                  quickProvider === p.id
-                    ? 'border-pine bg-pine text-ink-onPine'
-                    : 'border-hairline bg-card text-ink-secondary'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
-            <input
-              type="password"
-              value={quickKey}
-              onChange={(e) => setQuickKey(e.target.value)}
-              placeholder="API-ключ (Gemini AIza..., OpenRouter sk-or-... или ProxyAPI)"
-              className="min-h-[38px] rounded-instrument border border-hairline bg-card px-2.5 font-mono text-xs text-ink-primary sm:col-span-7 focus:border-pine focus:outline-none"
-            />
-            <input
-              type="text"
-              value={quickModel}
-              onChange={(e) => setQuickModel(e.target.value)}
-              placeholder="Модель"
-              className="min-h-[38px] rounded-instrument border border-hairline bg-card px-2.5 font-mono text-xs text-ink-primary sm:col-span-3 focus:border-pine focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={handleSaveQuickVisionKey}
-              className="min-h-[38px] rounded-instrument bg-pine px-3 text-xs font-semibold text-ink-onPine sm:col-span-2"
-            >
-              Применить
-            </button>
-          </div>
-
-          {quickProvider === 'custom' && (
-            <input
-              type="text"
-              value={quickBaseUrl}
-              onChange={(e) => setQuickBaseUrl(e.target.value)}
-              placeholder="Base URL (напр. https://api.proxyapi.ru/openai/v1)"
-              className="min-h-[36px] w-full rounded-instrument border border-hairline bg-card px-2.5 font-mono text-[11px] text-ink-primary focus:border-pine focus:outline-none"
-            />
-          )}
-        </div>
-      )}
 
       {/* Viewfinder Frame + Munsell Reference Strip */}
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
@@ -539,10 +418,20 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
       </div>
 
       {cameraError && (
-        <p className="mt-2 font-mono text-xs text-status-warn">{cameraError}</p>
+        <div
+          role="alert"
+          className="mt-2 rounded-instrument border border-status-warn/45 bg-recessed px-3 py-2 font-mono text-xs break-words text-status-warn"
+        >
+          {cameraError}
+        </div>
       )}
       {aiError && (
-        <p className="mt-2 font-mono text-xs text-status-warn">{aiError}</p>
+        <div
+          role="alert"
+          className="mt-2 rounded-instrument border border-status-warn/45 bg-recessed px-3 py-2 font-mono text-xs break-words text-status-warn"
+        >
+          {aiError}
+        </div>
       )}
 
       {/* Neural + Vision Result Card & Live AI Soil Breakdown */}
@@ -734,24 +623,6 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
         </div>
       )}
 
-      <ApiKeyGuideModal
-        open={guideOpen}
-        onClose={() => setGuideOpen(false)}
-        onApplyPreset={async (preset) => {
-          if (preset.provider === 'offline') {
-            setQuickKey('');
-            await soilDb.settings.update('default', {
-              aiProvider: 'offline',
-              aiApiKey: '',
-            });
-            setShowKeyConfig(false);
-            return;
-          }
-          setQuickProvider(preset.provider);
-          setQuickModel(preset.model);
-          if (preset.baseUrl) setQuickBaseUrl(preset.baseUrl);
-        }}
-      />
     </div>
   );
 };

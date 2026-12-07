@@ -1,6 +1,7 @@
 import { soilDb } from './soilDb';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
 import { calculateUsle } from '@/science/usleCalculator';
+import { isSupabaseConfigured } from '@/services/supabaseClient';
 import type { AppSettings, Plot, SoilSample } from '@/types/soil';
 
 export const DEMO_PLOT_ID = 'plot-samarsky-school';
@@ -326,10 +327,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   compactMode: false,
   defaultAreaUnit: 'sotka',
   showMascotButton: true,
-  aiProvider: 'offline',
+  aiProvider: isSupabaseConfigured() ? 'gemini' : 'offline',
   aiApiKey: '',
-  aiBaseUrl: 'https://openrouter.ai/api/v1',
-  aiModel: 'gemini-2.5-flash',
+  aiBaseUrl: '',
+  aiModel: 'gemini-4-hydrogen',
+  aiModeManualOffline: false,
   serverUrl: 'http://localhost:5080',
   researcherName: 'Исследователь',
   institutionName: 'Полевой участок',

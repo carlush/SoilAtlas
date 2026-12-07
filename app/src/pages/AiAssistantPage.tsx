@@ -2,10 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowUpRight,
+  BrainCircuit,
   Camera,
   Check,
+  ChevronDown,
   FolderKanban,
   Layers,
   Paperclip,
@@ -13,15 +16,21 @@ import {
   Settings,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react';
 import { SoilMascot } from '@/components/brand/SoilMascot';
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
 import { findMatchingGlossaryTerms } from '@/data/helpGlossary';
 import { soilDb } from '@/db/soilDb';
-import { askDigitalSoilScientist } from '@/services/agroChatAi';
+import {
+  askDigitalSoilScientist,
+  type AiThinkingMode,
+} from '@/services/agroChatAi';
 import { useRegisterBackLayer } from '@/services/backNavigation';
+import { isSupabaseConfigured } from '@/services/supabaseClient';
 import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
+import { formatDetailedError } from '@/utils/errorFormat';
 import {
   EXPERIENCE_LEVEL_META,
   type AiReportRecord,
@@ -54,9 +63,9 @@ interface AiAssistantPageProps {
 
 const ENGINE_LABELS: Record<AiReportRecord['engine'], string> = {
   offline: 'Локальный алгоритм',
-  gemini: 'Gemini',
-  openrouter: 'OpenRouter',
-  custom: 'OpenAI / РФ',
+  gemini: 'Gemini 4 Hydrogen',
+  openrouter: 'Gemini 4 Hydrogen',
+  custom: 'Gemini 4 Hydrogen',
 };
 
 async function resizeChatPhoto(file: File): Promise<string> {
@@ -174,6 +183,8 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
   const [attachedSampleIds, setAttachedSampleIds] = useState<string[]>([]);
   const [attachModalOpen, setAttachModalOpen] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [thinkingMode, setThinkingMode] = useState<AiThinkingMode>('fast');
+  const [expandedThoughts, setExpandedThoughts] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -314,8 +325,10 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       if (resized) {
         setPhotoDataUrl(resized);
       }
-    } catch {
-      setNotice('Не удалось обработать фотографию.');
+    } catch (err) {
+      setNotice(
+        `Не удалось обработать фотографию: ${formatDetailedError(err, 'Ошибка декодирования изображения')}`,
+      );
     } finally {
       e.target.value = '';
     }
@@ -355,6 +368,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
           plots: attachedPlots,
           samples: attachedSamples,
         },
+        thinkingMode,
       );
 
       await soilDb.aiReports.put({
@@ -367,11 +381,19 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         attachedSummaryLabels: summaryLabels,
         engine: reply.engine,
         experienceLevel,
+        thinkingMode: reply.thinkingMode,
+        thoughts: reply.thoughts,
         prompt: effectivePrompt,
         response: reply.text,
         photoDataUrl: attachedPhoto,
         createdAt: new Date().toISOString(),
       });
+
+      if (reply.fallbackError) {
+        setNotice(
+          `Облачный Gemini 4 Hydrogen недоступен: ${reply.fallbackError} — применён локальный почвовед.`,
+        );
+      }
 
       if (!overridePrompt) setQuestion('');
       setPhotoDataUrl(undefined);
@@ -379,26 +401,37 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       window.setTimeout(() => {
         threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
       }, 60);
-    } catch {
-      setNotice('Не удалось получить ответ ИИ-помощника.');
+    } catch (err) {
+      setNotice(
+        `Не удалось выполнить запрос к ИИ-помощнику: ${formatDetailedError(err)}`,
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const handleClearHistory = async () => {
-    const toDelete = aiHistory.map((item) => item.id);
-    if (toDelete.length > 0) {
-      await soilDb.aiReports.bulkDelete(toDelete);
+    try {
+      const toDelete = aiHistory.map((item) => item.id);
+      if (toDelete.length > 0) {
+        await soilDb.aiReports.bulkDelete(toDelete);
+      }
+      setClearConfirmOpen(false);
+      setNotice('История диалога с ИИ очищена.');
+    } catch (err) {
+      setNotice(
+        `Не удалось очистить историю ИИ: ${formatDetailedError(err)}`,
+      );
     }
-    setClearConfirmOpen(false);
-    setNotice('История диалога с ИИ очищена.');
   };
 
-  const providerBadgeLabel =
-    settings?.aiProvider && settings.aiProvider !== 'offline' && settings.aiApiKey
-      ? `${settings.aiProvider.toUpperCase()} (${settings.aiModel || 'cloud'})`
-      : 'Автономный алгоритм';
+  const cloudAiEnabled =
+    isSupabaseConfigured() &&
+    !(settings?.aiProvider === 'offline' && settings?.aiModeManualOffline);
+
+  const providerBadgeLabel = cloudAiEnabled
+    ? 'Gemini 4 Hydrogen · Supabase'
+    : 'Автономный алгоритм';
 
   return (
     <div className="space-y-4">
@@ -433,11 +466,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge
               label={providerBadgeLabel}
-              tone={
-                settings?.aiProvider !== 'offline' && settings?.aiApiKey
-                  ? 'ok'
-                  : 'neutral'
-              }
+              tone={cloudAiEnabled ? 'ok' : 'neutral'}
             />
             <button
               type="button"
@@ -486,8 +515,12 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         )}
 
         {notice && (
-          <div className="mt-3 rounded-instrument border border-hairline bg-recessed px-3 py-2 font-mono text-xs text-ink-primary">
-            {notice}
+          <div
+            role="status"
+            className="mt-3 flex items-start gap-2 rounded-instrument border border-status-warn/45 bg-recessed px-3 py-2 font-mono text-xs text-ink-primary"
+          >
+            <AlertCircle size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-status-warn" />
+            <span className="min-w-0 break-words">{notice}</span>
           </div>
         )}
       </section>
@@ -615,12 +648,51 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                         <SoilMascot mood="hint" size={22} animate={false} />
                         <span className="truncate">
                           ПОЧВОВЕД · {ENGINE_LABELS[item.engine]}
+                          {item.thinkingMode === 'thinking' ? ' · ДУМАЮЩИЙ' : ''}
                         </span>
                       </span>
                       <span className="shrink-0 font-mono text-[10px] text-ink-muted">
                         {EXPERIENCE_LEVEL_META[item.experienceLevel ?? experienceLevel].label}
                       </span>
                     </div>
+
+                    {item.thoughts && item.thoughts.trim().length > 0 && (
+                      <div className="mt-2.5 rounded-instrument border border-hairline bg-recessed">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedThoughts((prev) => ({
+                              ...prev,
+                              [item.id]: !prev[item.id],
+                            }))
+                          }
+                          aria-expanded={Boolean(expandedThoughts[item.id])}
+                          className="flex min-h-[34px] w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[11px] font-semibold text-ink-secondary transition-colors hover:text-ink-primary"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <BrainCircuit size={13} strokeWidth={1.85} className="shrink-0 text-pine" />
+                            <span>
+                              {expandedThoughts[item.id]
+                                ? 'Скрыть ход рассуждений'
+                                : 'Показать ход рассуждений'}
+                            </span>
+                          </span>
+                          <ChevronDown
+                            size={14}
+                            strokeWidth={1.75}
+                            className={`shrink-0 text-ink-muted transition-transform ${
+                              expandedThoughts[item.id] ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {expandedThoughts[item.id] && (
+                          <div className="border-t border-hairline px-3 py-2.5 whitespace-pre-line break-words text-[11px] leading-relaxed text-ink-secondary">
+                            {item.thoughts}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div className="mt-2.5 whitespace-pre-line break-words text-xs leading-relaxed text-ink-primary sm:text-[13px]">
                       {item.response}
                     </div>
@@ -653,7 +725,11 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
           {loading && (
             <div className="mr-auto flex max-w-[90%] items-center gap-2.5 rounded-sheet border border-hairline bg-card px-3.5 py-2.5 text-xs text-ink-secondary">
               <SoilMascot mood="hint" size={24} />
-              <span>Почвовед анализирует показатели...</span>
+              <span>
+                {thinkingMode === 'thinking'
+                  ? 'Думает...'
+                  : 'Почвовед анализирует показатели...'}
+              </span>
             </div>
           )}
           <div ref={threadEndRef} />
@@ -737,13 +813,57 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
           ))}
         </div>
 
+        {/* Thinking Mode Switcher + Composer Form */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
+          <div
+            className="inline-flex rounded-instrument border border-hairline bg-recessed p-0.5"
+            role="radiogroup"
+            aria-label="Уровень размышления ИИ"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={thinkingMode === 'fast'}
+              onClick={() => setThinkingMode('fast')}
+              className={`inline-flex min-h-[30px] items-center gap-1 rounded-[4px] px-2.5 text-[11px] font-semibold transition-colors ${
+                thinkingMode === 'fast'
+                  ? 'bg-pine text-ink-onPine'
+                  : 'text-ink-secondary hover:text-ink-primary'
+              }`}
+            >
+              <Zap size={12} strokeWidth={2} className="shrink-0" />
+              <span>Быстрый</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={thinkingMode === 'thinking'}
+              onClick={() => setThinkingMode('thinking')}
+              className={`inline-flex min-h-[30px] items-center gap-1 rounded-[4px] px-2.5 text-[11px] font-semibold transition-colors ${
+                thinkingMode === 'thinking'
+                  ? 'bg-pine text-ink-onPine'
+                  : 'text-ink-secondary hover:text-ink-primary'
+              }`}
+            >
+              <BrainCircuit size={12} strokeWidth={2} className="shrink-0" />
+              <span>Думающий</span>
+            </button>
+          </div>
+          <span className="font-mono text-[10px] text-ink-muted">
+            {thinkingMode === 'thinking'
+              ? 'Глубокий анализ расчётов + ход рассуждений'
+              : 'Быстрый ответ без задержки'}
+          </span>
+        </div>
+
         {/* Composer Form */}
         <form
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
             void handleSend();
           }}
-          className="mt-3 flex flex-col gap-2 border-t border-hairline pt-3 sm:flex-row sm:items-center"
+          className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center"
         >
           <input
             ref={photoInputRef}
@@ -785,7 +905,13 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
               className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine disabled:opacity-40 sm:order-3 sm:min-h-[44px]"
             >
               <Send size={14} strokeWidth={2} className="shrink-0" />
-              <span>{loading ? 'Думаю...' : 'Отправить'}</span>
+              <span>
+                {loading
+                  ? thinkingMode === 'thinking'
+                    ? 'Думает...'
+                    : 'Анализ...'
+                  : 'Отправить'}
+              </span>
             </button>
           </div>
         </form>

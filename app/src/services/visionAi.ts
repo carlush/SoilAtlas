@@ -2,6 +2,11 @@ import {
   analyzeSoilWithNeuralNet,
   type SoilNeuralPrediction,
 } from '@/science/soilNeuralEngine';
+import { isSupabaseConfigured, supabase } from '@/services/supabaseClient';
+import {
+  extractEdgeFunctionError,
+  formatDetailedError,
+} from '@/utils/errorFormat';
 import type {
   AppSettings,
   ExperienceLevel,
@@ -52,7 +57,7 @@ function extractJsonObject(raw: string): Record<string, unknown> {
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
   if (start === -1 || end === -1 || end <= start) {
-    throw new Error('Модель не вернула корректный JSON.');
+    throw new Error('Модель Gemini 4 Hydrogen не вернула корректный JSON для фотоанализа.');
   }
   return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
 }
@@ -73,7 +78,7 @@ function normalizeMoisture(val: unknown): MoistureState {
 
 function parseHumusMidpoint(rangeText: string, numFallback: unknown): number {
   if (typeof numFallback === 'number' && Number.isFinite(numFallback)) {
-    return Number(Math.min(15, Math.max(0.4, numFallback)).toFixed(1));
+    return Number(Math.min(100, Math.max(0.2, numFallback)).toFixed(1));
   }
   const nums = rangeText.match(/\d+(?:[.,]\d+)?/g);
   if (nums && nums.length >= 2) {
@@ -96,7 +101,7 @@ export async function runNeuralSoilScan(
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
     el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('Не удалось загрузить изображение для нейросети.'));
+    el.onerror = () => reject(new Error('Не удалось загрузить изображение для нейросети TF.js.'));
     el.src = dataUrl;
   });
 
@@ -106,7 +111,7 @@ export async function runNeuralSoilScan(
   canvas.height = targetSize;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    throw new Error('Контекст 2D Canvas недоступен.');
+    throw new Error('Контекст 2D Canvas недоступен для анализа фото.');
   }
   ctx.drawImage(img, 0, 0, targetSize, targetSize);
   const imageData = ctx.getImageData(0, 0, targetSize, targetSize);
@@ -127,13 +132,25 @@ export async function runNeuralSoilScan(
   };
 }
 
+/**
+ * Invokes Supabase Edge Function `gemini-proxy` (Gemini 4 Hydrogen) for vision analysis.
+ * Never embeds Google API keys in client bundle / APK.
+ */
 export async function runVisionAiSoilScan(
   dataUrl: string,
-  settings: AppSettings,
+  settings: AppSettings | undefined,
   experienceLevel: ExperienceLevel = 'hobbyist',
 ): Promise<VisionSoilAnalysis> {
-  if (settings.aiProvider === 'offline' || !settings.aiApiKey.trim()) {
-    throw new Error('API-ключ не задан — работает локальная нейросеть TF.js.');
+  if (settings?.aiProvider === 'offline' && settings?.aiModeManualOffline) {
+    throw new Error('В настройках выбран режим «Только офлайн» — используется локальная нейросеть TF.js.');
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    throw new Error('[Offline: нет подключения к интернету]');
+  }
+  if (!supabase || !isSupabaseConfigured()) {
+    throw new Error(
+      '[Config Error: Supabase (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) не настроен в сборке]',
+    );
   }
 
   const [meta, base64Data] = dataUrl.split(',');
@@ -141,105 +158,44 @@ export async function runVisionAiSoilScan(
   const mimeType = mimeMatch?.[1] ?? 'image/jpeg';
   const prompt = buildVisionPrompt(experienceLevel);
 
-  let rawText = '';
-
-  if (settings.aiProvider === 'gemini') {
-    const rawModel = settings.aiModel.trim();
-    const model =
-      !rawModel || rawModel.includes('/') ? 'gemini-2.5-flash' : rawModel;
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model,
-    )}:generateContent?key=${encodeURIComponent(settings.aiApiKey.trim())}`;
-
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              {
-                inline_data: {
-                  mime_type: mimeType,
-                  data: base64Data,
-                },
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Gemini API вернул статус ${res.status}`);
-    }
-
-    const json = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    rawText = json.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-  } else {
-    const baseUrl = (
-      settings.aiBaseUrl.trim() || 'https://openrouter.ai/api/v1'
-    ).replace(/\/+$/, '');
-    let model = settings.aiModel.trim();
-    if (settings.aiProvider === 'openrouter' && (!model || model === 'gemini-2.5-flash')) {
-      model = 'google/gemini-2.5-flash';
-    } else if (!model) {
-      model = 'gpt-4o-mini';
-    }
-
-    const res = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${settings.aiApiKey.trim()}`,
+  try {
+    const { data, error } = await supabase.functions.invoke('gemini-proxy', {
+      body: {
+        prompt,
+        photoBase64: base64Data || dataUrl,
+        mimeType,
+        responseMimeType: 'application/json',
+        thinkingMode: 'fast',
       },
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        messages: [
-          { role: 'system', content: prompt },
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: 'Проанализируй образец почвы на фото и верни JSON.' },
-              { type: 'image_url', image_url: { url: dataUrl } },
-            ],
-          },
-        ],
-      }),
     });
 
-    if (!res.ok) {
-      throw new Error(`Vision API вернул статус ${res.status}`);
+    if (error) {
+      throw await extractEdgeFunctionError(error, 'gemini-proxy');
     }
 
-    const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+    const payload = data as { text?: string; error?: string } | null;
+    if (payload?.error) {
+      throw new Error(payload.error);
+    }
+
+    const rawText = payload?.text ?? '';
+    const parsed = extractJsonObject(rawText);
+    const rangeStr = String(parsed.estimatedHumusRange ?? '3.5–5.0%');
+
+    return {
+      source: 'vision-ai',
+      munsellCode: String(parsed.munsellCode ?? '10YR 3/2'),
+      estimatedHumusRange: rangeStr,
+      humusMidpointPct: parseHumusMidpoint(rangeStr, parsed.humusMidpointPct),
+      visibleStructure: normalizeStructure(parsed.visibleStructure),
+      surfaceState: String(parsed.surfaceState ?? 'Оценка выполнена моделью Gemini 4 Hydrogen'),
+      suggestedSoilType: String(parsed.suggestedSoilType ?? 'Суглинистая почва'),
+      moistureState: normalizeMoisture(parsed.moistureState),
+      observation: String(
+        parsed.observation ?? 'Анализ выполнен мультимодальной моделью Gemini 4 Hydrogen.',
+      ),
     };
-    rawText = json.choices?.[0]?.message?.content ?? '';
+  } catch (err) {
+    throw new Error(formatDetailedError(err, 'Ошибка вызова Vision API через gemini-proxy'));
   }
-
-  const parsed = extractJsonObject(rawText);
-  const rangeStr = String(parsed.estimatedHumusRange ?? '3.5–5.0%');
-
-  return {
-    source: 'vision-ai',
-    munsellCode: String(parsed.munsellCode ?? '10YR 3/2'),
-    estimatedHumusRange: rangeStr,
-    humusMidpointPct: parseHumusMidpoint(rangeStr, parsed.humusMidpointPct),
-    visibleStructure: normalizeStructure(parsed.visibleStructure),
-    surfaceState: String(parsed.surfaceState ?? 'Оценка выполнена моделью Vision AI'),
-    suggestedSoilType: String(parsed.suggestedSoilType ?? 'Суглинистая почва'),
-    moistureState: normalizeMoisture(parsed.moistureState),
-    observation: String(
-      parsed.observation ?? 'Анализ выполнен мультимодальной моделью компьютерного зрения.',
-    ),
-  };
 }

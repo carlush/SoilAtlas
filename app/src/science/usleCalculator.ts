@@ -1,4 +1,5 @@
 import { KACHINSKY_BY_ID } from './kachinskyTable';
+import { SoilCalculationError } from '@/utils/numericInput';
 import type { GranulometryType, UsleParameters, UsleRiskClass } from '@/types/soil';
 
 export interface RegionRPreset {
@@ -164,36 +165,89 @@ export function classifyUsleLoss(loss: number): {
  * Computes annual sheet & rill soil loss via USLE: A = R * K * LS * C * P (t/ha/year).
  */
 export function calculateUsle(input: UsleInput): UsleComputationResult {
-  const safeSlopeDeg = Math.min(45, Math.max(0, input.slopeDeg));
-  const safeLengthM = Math.max(1, input.slopeLengthM);
-  const slopeRad = (safeSlopeDeg * Math.PI) / 180;
+  if (!Number.isFinite(input.rFactor) || input.rFactor <= 0) {
+    throw new SoilCalculationError(
+      'rFactor',
+      'USLE (фактор осадков R)',
+      `Невозможно рассчитать эрозию USLE: некорректный индекс R (${input.rFactor}). Ожидается значение от 40 до 250.`,
+    );
+  }
+  if (!Number.isFinite(input.humusPct) || input.humusPct < 0 || input.humusPct > 100) {
+    throw new SoilCalculationError(
+      'humusPct',
+      'K-фактор (смыв и перегной)',
+      `Невозможно рассчитать фактор K (эродируемость): запас перегноя ${input.humusPct}% должен быть в диапазоне от 0 до 100%.`,
+    );
+  }
+  if (!Number.isFinite(input.slopeDeg) || input.slopeDeg < 0 || input.slopeDeg > 90) {
+    throw new SoilCalculationError(
+      'slopeDeg',
+      'LS-фактор (уклон)',
+      `Невозможно рассчитать фактор LS: значение уклона ${input.slopeDeg}° выходит за пределы 0–90°.`,
+    );
+  }
+  if (input.slopeDeg >= 89.9) {
+    throw new SoilCalculationError(
+      'slopeDeg',
+      'LS-фактор (USLE)',
+      `Невозможно рассчитать фактор LS при таком сочетании уклона (${input.slopeDeg}°) и длины склона (${input.slopeLengthM} м): при угле около 90° tan(θ) стремится к бесконечности. Укажите уклон меньше 90°.`,
+    );
+  }
+  if (!Number.isFinite(input.slopeLengthM) || input.slopeLengthM < 0 || input.slopeLengthM > 2000) {
+    throw new SoilCalculationError(
+      'slopeLengthM',
+      'LS-фактор (длина склона L)',
+      `Невозможно рассчитать фактор LS: длина склона ${input.slopeLengthM} м должна быть от 0 до 2000 м.`,
+    );
+  }
+  if (!Number.isFinite(input.cFactor) || input.cFactor <= 0 || !Number.isFinite(input.pFactor) || input.pFactor <= 0) {
+    throw new SoilCalculationError(
+      'slopeLengthM',
+      'USLE (C/P)',
+      `Невозможно рассчитать эрозию USLE при C=${input.cFactor}, P=${input.pFactor}.`,
+    );
+  }
+
+  const slopeRad = (input.slopeDeg * Math.PI) / 180;
   const slopePct = Math.tan(slopeRad) * 100;
 
   const mExponent =
     slopePct >= 5 ? 0.5 : slopePct >= 3 ? 0.4 : slopePct >= 1 ? 0.3 : 0.2;
 
-  const lFactor = Math.pow(safeLengthM / 22.13, mExponent);
+  const lFactor = Math.pow(input.slopeLengthM / 22.13, mExponent);
   const sFactor = 0.065 + 0.045 * slopePct + 0.0065 * slopePct * slopePct;
   const lsFactor = lFactor * sFactor;
 
   const kFactor = calculateKFactor(input.granulometry, input.humusPct);
-  const soilLossTPerHaYr = Number(
-    (
-      input.rFactor *
-      kFactor *
-      lsFactor *
-      input.cFactor *
-      input.pFactor
-    ).toFixed(2),
-  );
+  const rawLoss =
+    input.rFactor *
+    kFactor *
+    lsFactor *
+    input.cFactor *
+    input.pFactor;
 
+  if (
+    !Number.isFinite(slopePct) ||
+    !Number.isFinite(lFactor) ||
+    !Number.isFinite(sFactor) ||
+    !Number.isFinite(lsFactor) ||
+    !Number.isFinite(rawLoss)
+  ) {
+    throw new SoilCalculationError(
+      'slopeLengthM',
+      'LS-фактор (USLE)',
+      `Невозможно рассчитать фактор LS при таком сочетании уклона (${input.slopeDeg}°) и длины склона (${input.slopeLengthM} м): получено нечисловое или бесконечное значение.`,
+    );
+  }
+
+  const soilLossTPerHaYr = Number(rawLoss.toFixed(2));
   const risk = classifyUsleLoss(soilLossTPerHaYr);
 
   return {
     regionKey: input.regionKey ?? 'tula_cfo',
     rFactor: input.rFactor,
-    slopeDeg: Number(safeSlopeDeg.toFixed(1)),
-    slopeLengthM: Number(safeLengthM.toFixed(0)),
+    slopeDeg: Number(input.slopeDeg.toFixed(1)),
+    slopeLengthM: Number(input.slopeLengthM.toFixed(1)),
     cFactorKey: input.cFactorKey ?? 'winter_cereals',
     cFactor: input.cFactor,
     pFactorKey: input.pFactorKey ?? 'contour',

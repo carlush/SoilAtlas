@@ -5,7 +5,9 @@ import { ensureSeedData, restoreSamarskyDemo } from '@/db/seedSamarsky';
 import { ensureWebGuestSession } from '@/services/authStore';
 import { savePlotCoordinates } from '@/services/geolocation';
 import { isNativePlatform } from '@/services/supabaseClient';
+import { notifyAppToast } from '@/services/appNotifications';
 import { syncWithSupabase, triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
+import { formatDetailedError } from '@/utils/errorFormat';
 import type { AppSettings, Plot, SoilSample, UserProfile } from '@/types/soil';
 
 export function useSoilStore() {
@@ -18,11 +20,20 @@ export function useSoilStore() {
       if (!isNativePlatform()) {
         await ensureWebGuestSession();
       } else {
-        await syncWithSupabase().catch(() => undefined);
+        await syncWithSupabase().catch((err) => {
+          notifyAppToast(
+            'err',
+            `Синхронизация при запуске: ${formatDetailedError(err)}`,
+          );
+        });
       }
       if (mounted) setReady(true);
     })().catch((err) => {
       console.error('Failed to initialize local SoilAtlas IndexedDB:', err);
+      notifyAppToast(
+        'err',
+        `Ошибка инициализации локальной базы IndexedDB: ${formatDetailedError(err)}`,
+      );
       if (mounted) setReady(true);
     });
     return () => {

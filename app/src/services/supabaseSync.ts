@@ -1,5 +1,7 @@
 import { soilDb } from '@/db/soilDb';
+import { notifyAppToast } from '@/services/appNotifications';
 import { supabase } from '@/services/supabaseClient';
+import { formatDetailedError } from '@/utils/errorFormat';
 import type {
   AiReportRecord,
   AppSettings,
@@ -291,7 +293,7 @@ export async function syncWithSupabase(): Promise<{
           { onConflict: 'id' },
         );
         if (profileUpsertErr) {
-          throw new Error(`profiles: ${profileUpsertErr.message}`);
+          throw new Error(`profiles: ${formatDetailedError(profileUpsertErr)}`);
         }
       }
 
@@ -302,7 +304,7 @@ export async function syncWithSupabase(): Promise<{
             ownPlots.map((p) => mapPlotToRow(p, userId)),
             { onConflict: 'id' },
           );
-        if (siteErr) throw new Error(`sites: ${siteErr.message}`);
+        if (siteErr) throw new Error(`sites: ${formatDetailedError(siteErr)}`);
       }
 
       if (unsyncedSamples.length > 0) {
@@ -312,7 +314,7 @@ export async function syncWithSupabase(): Promise<{
             unsyncedSamples.map((s) => mapSampleToRow(s, userId)),
             { onConflict: 'id' },
           );
-        if (sampleErr) throw new Error(`samples: ${sampleErr.message}`);
+        if (sampleErr) throw new Error(`samples: ${formatDetailedError(sampleErr)}`);
 
         await soilDb.samples.bulkPut(
           unsyncedSamples.map((s) => ({ ...s, syncStatus: 'synced' })),
@@ -326,7 +328,7 @@ export async function syncWithSupabase(): Promise<{
             ownReports.map((r) => mapReportToRow(r, userId)),
             { onConflict: 'id' },
           );
-        if (reportErr) throw new Error(`ai_reports: ${reportErr.message}`);
+        if (reportErr) throw new Error(`ai_reports: ${formatDetailedError(reportErr)}`);
       }
 
       const [profileRes, sitesRes, samplesRes, reportsRes] = await Promise.all([
@@ -348,10 +350,10 @@ export async function syncWithSupabase(): Promise<{
           .order('created_at', { ascending: false }),
       ]);
 
-      if (profileRes.error) throw new Error(`profiles read: ${profileRes.error.message}`);
-      if (sitesRes.error) throw new Error(`sites read: ${sitesRes.error.message}`);
-      if (samplesRes.error) throw new Error(`samples read: ${samplesRes.error.message}`);
-      if (reportsRes.error) throw new Error(`ai_reports read: ${reportsRes.error.message}`);
+      if (profileRes.error) throw new Error(`profiles read: ${formatDetailedError(profileRes.error)}`);
+      if (sitesRes.error) throw new Error(`sites read: ${formatDetailedError(sitesRes.error)}`);
+      if (samplesRes.error) throw new Error(`samples read: ${formatDetailedError(samplesRes.error)}`);
+      if (reportsRes.error) throw new Error(`ai_reports read: ${formatDetailedError(reportsRes.error)}`);
 
       // Re-verify active user did not sign out while network calls were running
       const stillActive = await getVerifiedSupabaseUserId();
@@ -414,8 +416,7 @@ export async function syncWithSupabase(): Promise<{
         pulledSamples: pulledSamples.length,
       };
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Ошибка синхронизации с Supabase.';
+      const msg = formatDetailedError(err, 'Ошибка синхронизации с Supabase.');
       await soilDb.settings
         .update('default', { lastSyncError: msg })
         .catch(() => undefined);
@@ -429,14 +430,26 @@ export async function syncWithSupabase(): Promise<{
 }
 
 export function triggerBackgroundSupabaseSync(): void {
-  syncWithSupabase().catch(() => undefined);
+  syncWithSupabase().catch((err) => {
+    notifyAppToast(
+      'err',
+      `Фоновая синхронизация Supabase: ${formatDetailedError(err)}`,
+    );
+  });
 }
 
 export async function deleteSampleInSupabase(sampleId: string): Promise<void> {
   if (!supabase || !navigator.onLine) return;
   const userId = await getVerifiedSupabaseUserId();
   if (!userId) return;
-  await supabase.from('samples').delete().eq('id', sampleId).eq('user_id', userId);
+  const { error } = await supabase
+    .from('samples')
+    .delete()
+    .eq('id', sampleId)
+    .eq('user_id', userId);
+  if (error) {
+    throw new Error(`samples delete: ${formatDetailedError(error)}`);
+  }
 }
 
 export async function pushProfileSettingsToSupabase(patch: {

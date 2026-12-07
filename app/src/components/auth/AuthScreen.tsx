@@ -3,6 +3,7 @@ import { Moon, Sun, UserCheck } from 'lucide-react';
 import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
 import { CloudAuthPanel } from '@/components/auth/CloudAuthPanel';
 import { continueAsGuest } from '@/services/authStore';
+import { formatDetailedError } from '@/utils/errorFormat';
 import {
   EXPERIENCE_LEVEL_META,
   type ExperienceLevel,
@@ -27,12 +28,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [experienceLevel, setExperienceLevel] =
     useState<ExperienceLevel>('hobbyist');
   const [guestSubmitting, setGuestSubmitting] = useState(false);
+  const [guestError, setGuestError] = useState<string | null>(null);
 
   const handleGuest = async () => {
     setGuestSubmitting(true);
+    setGuestError(null);
     try {
       await continueAsGuest(experienceLevel);
       onAuthenticated();
+    } catch (err) {
+      setGuestError(formatDetailedError(err, 'Не удалось запустить гостевой режим.'));
     } finally {
       setGuestSubmitting(false);
     }
@@ -72,8 +77,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             Полевой мониторинг почв
           </h1>
           <p className="mb-4 mt-1 text-xs leading-relaxed text-ink-secondary">
-            Войдите по паролю или одноразовому коду на почту: участки и пробы
-            работают офлайн в поле и синхронизируются с облаком Supabase между устройствами.
+            Войдите по паролю, одноразовому коду на почту или через Яндекс ID:
+            участки и пробы работают офлайн в поле и синхронизируются с облаком Supabase.
           </p>
 
           <CloudAuthPanel
@@ -115,8 +120,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-instrument border border-hairline bg-recessed px-4 text-xs font-semibold text-ink-primary transition-colors hover:border-pine disabled:opacity-50"
           >
             <UserCheck size={15} strokeWidth={1.75} className="text-pine" />
-            <span>Локальный режим без аккаунта (без облака)</span>
+            <span>
+              {guestSubmitting
+                ? 'Вход...'
+                : 'Локальный режим без аккаунта (без облака)'}
+            </span>
           </button>
+          {guestError && (
+            <div className="mt-2 rounded-instrument border border-status-danger/50 bg-recessed px-3 py-2 text-xs text-status-danger">
+              {guestError}
+            </div>
+          )}
         </div>
       </div>
 

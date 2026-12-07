@@ -12,6 +12,8 @@ import {
   verifyEmailOtpLogin,
 } from '@/services/authStore';
 import { isSupabaseConfigured } from '@/services/supabaseClient';
+import { startYandexOAuthLogin } from '@/services/yandexAuth';
+import { formatDetailedError } from '@/utils/errorFormat';
 import { EXPERIENCE_LEVEL_META, type ExperienceLevel } from '@/types/soil';
 
 interface CloudAuthPanelProps {
@@ -63,6 +65,21 @@ export const CloudAuthPanel: React.FC<CloudAuthPanelProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [yandexSubmitting, setYandexSubmitting] = useState(false);
+
+  const handleYandexLogin = async () => {
+    clearFeedback();
+    setYandexSubmitting(true);
+    try {
+      await startYandexOAuthLogin();
+    } catch (err) {
+      setError(
+        formatDetailedError(err, 'Не удалось начать вход через Яндекс ID.'),
+      );
+    } finally {
+      setYandexSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     setExperienceLevel(initialExperienceLevel);
@@ -711,7 +728,7 @@ export const CloudAuthPanel: React.FC<CloudAuthPanelProps> = ({
 
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || yandexSubmitting}
           className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-instrument bg-pine px-4 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.99] disabled:opacity-50"
         >
           <span>
@@ -732,6 +749,33 @@ export const CloudAuthPanel: React.FC<CloudAuthPanelProps> = ({
           <ArrowRight size={16} strokeWidth={2} />
         </button>
       </form>
+
+      {mode === 'login' && !forgotMode && (
+        <div className="space-y-2.5 pt-1">
+          <div className="flex items-center gap-2 text-[10px] font-mono uppercase text-ink-muted">
+            <span className="h-px flex-1 bg-hairline" />
+            <span>или быстрый вход</span>
+            <span className="h-px flex-1 bg-hairline" />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleYandexLogin}
+            disabled={submitting || yandexSubmitting}
+            className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-instrument border border-[#34363C] bg-[#18191B] px-4 text-sm font-semibold text-white transition-colors hover:border-[#FC3F1D]/80 hover:bg-[#222428] disabled:opacity-50"
+          >
+            <span
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FC3F1D] font-sans text-xs font-extrabold leading-none text-white"
+              aria-hidden="true"
+            >
+              Я
+            </span>
+            <span>
+              {yandexSubmitting ? 'Переход в Яндекс ID...' : 'Войти через Яндекс'}
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

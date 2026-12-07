@@ -28,33 +28,37 @@ const PLOT_COORDS_STORAGE_KEY = 'soilatlas_plot_coords_v1';
 
 function toGpsErrorMessage(err: unknown): Error {
   if (err instanceof Error && err.message) {
-    const lower = err.message.toLowerCase();
+    const rawMsg = err.message.trim();
+    const lower = rawMsg.toLowerCase();
     if (lower.includes('denied') || lower.includes('permission')) {
-      return new Error('Доступ к геолокации запрещён. Разрешите GPS в настройках.');
+      return new Error(`Доступ к геолокации запрещён. Разрешите GPS в настройках. [GPS: ${rawMsg}]`);
     }
     if (lower.includes('timeout')) {
-      return new Error('Превышено время ожидания GPS-сигнала. Попробуйте у окна или на открытом месте.');
+      return new Error(`Превышено время ожидания GPS-сигнала. [GPS Timeout: ${rawMsg}]`);
     }
     if (lower.includes('unavailable') || lower.includes('disabled') || lower.includes('location services')) {
-      return new Error('Служба геолокации отключена или сигнал недоступен.');
+      return new Error(`Служба геолокации отключена или сигнал недоступен. [GPS: ${rawMsg}]`);
     }
-    return err;
+    return new Error(`[GPS: ${rawMsg}]`);
   }
 
   if (typeof err === 'object' && err !== null && 'code' in err) {
-    const code = Number((err as { code: number }).code);
+    const obj = err as { code: number; message?: string };
+    const code = Number(obj.code);
+    const detail = obj.message ? ` · ${obj.message}` : '';
     if (code === 1) {
-      return new Error('Доступ к геолокации запрещён. Разрешите GPS в браузере или настройках.');
+      return new Error(`Доступ к геолокации запрещён (GPS code=1${detail}).`);
     }
     if (code === 2) {
-      return new Error('Не удалось определить местоположение (GPS-сигнал недоступен).');
+      return new Error(`Местоположение недоступно (GPS code=2${detail}).`);
     }
     if (code === 3) {
-      return new Error('Тайм-аут определения GPS. Повторите попытку или выберите точку на карте.');
+      return new Error(`Тайм-аут определения GPS (GPS code=3${detail}).`);
     }
+    return new Error(`[GPS code=${code}${detail}]`);
   }
 
-  return new Error('Не удалось получить координаты GPS.');
+  return new Error(`Не удалось получить координаты GPS: ${String(err)}`);
 }
 
 async function ensureNativeLocationPermission(): Promise<void> {

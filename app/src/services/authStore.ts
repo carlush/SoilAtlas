@@ -103,6 +103,11 @@ export function translateSupabaseError(errOrMessage: unknown): string {
   }
 
   const lower = message.toLowerCase();
+  const detailSuffix = message
+    ? ` [${status ?? code ?? 'Auth'}: ${message}]`
+    : code || status !== undefined
+      ? ` [${status ?? code}]`
+      : '';
 
   if (
     code === 'over_email_send_rate_limit' ||
@@ -113,7 +118,7 @@ export function translateSupabaseError(errOrMessage: unknown): string {
     lower.includes('too many requests') ||
     lower.includes('you can only request this after')
   ) {
-    return 'Слишком много запросов на отправку писем. Подождите 1 минуту и попробуйте снова.';
+    return `Слишком много запросов на отправку писем. Подождите 1 минуту и попробуйте снова.${detailSuffix}`;
   }
 
   if (
@@ -121,7 +126,7 @@ export function translateSupabaseError(errOrMessage: unknown): string {
     lower.includes('invalid login credentials') ||
     lower.includes('invalid_credentials')
   ) {
-    return 'Неверный email или пароль.';
+    return `Неверный email или пароль.${detailSuffix}`;
   }
 
   if (
@@ -132,7 +137,7 @@ export function translateSupabaseError(errOrMessage: unknown): string {
     (lower.includes('expired') && (lower.includes('otp') || lower.includes('token'))) ||
     (lower.includes('invalid') && (lower.includes('otp') || lower.includes('token')))
   ) {
-    return 'Одноразовый код неверен или срок его действия истёк. Запросите новый код.';
+    return `Одноразовый код неверен или срок его действия истёк. Запросите новый код.${detailSuffix}`;
   }
 
   if (
@@ -140,28 +145,28 @@ export function translateSupabaseError(errOrMessage: unknown): string {
     code === 'email_exists' ||
     lower.includes('user already registered')
   ) {
-    return 'Аккаунт с этим email уже зарегистрирован. Войдите по паролю или по коду на почту.';
+    return `Аккаунт с этим email уже зарегистрирован. Войдите по паролю, по коду или через Яндекс ID.${detailSuffix}`;
   }
 
   if (
     code === 'email_not_confirmed' ||
     lower.includes('email not confirmed')
   ) {
-    return 'Email ещё не подтверждён. Введите код из письма или подтвердите почту по ссылке.';
+    return `Email ещё не подтверждён. Введите код из письма или подтвердите почту по ссылке.${detailSuffix}`;
   }
 
   if (
     code === 'same_password' ||
     lower.includes('new password should be different')
   ) {
-    return 'Новый пароль должен отличаться от текущего.';
+    return `Новый пароль должен отличаться от текущего.${detailSuffix}`;
   }
 
   if (
     code === 'weak_password' ||
     lower.includes('password should be at least')
   ) {
-    return 'Пароль слишком простой. Используйте минимум 8 символов, хотя бы одну букву и цифру.';
+    return `Пароль слишком простой. Используйте минимум 8 символов, хотя бы одну букву и цифру.${detailSuffix}`;
   }
 
   if (
@@ -169,11 +174,11 @@ export function translateSupabaseError(errOrMessage: unknown): string {
     code === 'validation_failed' ||
     lower.includes('unable to validate email')
   ) {
-    return 'Проверьте правильность адреса электронной почты.';
+    return `Проверьте правильность адреса электронной почты.${detailSuffix}`;
   }
 
   if (code === 'signup_disabled' || lower.includes('signups not allowed')) {
-    return 'Регистрация новых аккаунтов временно недоступна.';
+    return `Регистрация новых аккаунтов отключена в настройках Supabase.${detailSuffix}`;
   }
 
   if (
@@ -182,16 +187,16 @@ export function translateSupabaseError(errOrMessage: unknown): string {
     lower.includes('timeout') ||
     lower.includes('load failed')
   ) {
-    return 'Нет соединения с облаком Supabase. Проверьте подключение к интернету.';
+    return `[Network Error: ${message || 'Failed to fetch'}] Нет соединения с облаком Supabase.`;
   }
 
-  return 'Не удалось выполнить авторизацию. Проверьте введённые данные и повторите попытку.';
+  return `Ошибка авторизации:${detailSuffix || ' неизвестный ответ сервера Supabase Auth'}`;
 }
 
-function assertSupabaseReady(): NonNullable<typeof supabase> {
+export function assertSupabaseReady(): NonNullable<typeof supabase> {
   if (!supabase || !isSupabaseConfigured()) {
     throw new Error(
-      'Облачный вход не настроен: в сборке отсутствуют ключи Supabase.',
+      '[Config Error: ключи VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY не заданы в сборке]',
     );
   }
   return supabase;
@@ -263,7 +268,7 @@ async function activateUserSession(profile: UserProfile): Promise<void> {
   });
 }
 
-async function hydrateSupabaseUserSession(
+export async function hydrateSupabaseUserSession(
   client: NonNullable<typeof supabase>,
   authUser: User,
   fallbackEmail: string,

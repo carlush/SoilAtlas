@@ -5,16 +5,14 @@ import {
   Camera,
   Check,
   Compass,
-  HelpCircle,
-  KeyRound,
   Sparkles,
   WifiOff,
   X,
 } from 'lucide-react';
 import { SoilMascot } from '@/components/brand/SoilMascot';
-import { ApiKeyGuideModal } from '@/components/help/ApiKeyGuideModal';
 import { soilDb } from '@/db/soilDb';
 import { useRegisterBackLayer } from '@/services/backNavigation';
+import { isSupabaseConfigured } from '@/services/supabaseClient';
 import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import {
   EXPERIENCE_LEVEL_META,
@@ -40,44 +38,23 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   onClose,
 }) => {
   const [step, setStep] = useState(0);
-  const [aiProvider, setAiProvider] = useState<AppSettings['aiProvider']>(
-    settings?.aiProvider && settings.aiProvider !== 'offline'
-      ? settings.aiProvider
-      : 'gemini',
+  const [cloudAiEnabled, setCloudAiEnabled] = useState<boolean>(
+    isSupabaseConfigured() &&
+      !(settings?.aiProvider === 'offline' && settings?.aiModeManualOffline),
   );
-  const [aiKey, setAiKey] = useState(settings?.aiApiKey ?? '');
-  const [aiBaseUrl, setAiBaseUrl] = useState(
-    settings?.aiBaseUrl ?? 'https://openrouter.ai/api/v1',
-  );
-  const [aiModel, setAiModel] = useState(settings?.aiModel ?? 'gemini-2.5-flash');
-  const [guideOpen, setGuideOpen] = useState(false);
 
   useRegisterBackLayer(true, onClose, 'onboarding-wizard');
 
   const totalSteps = 4;
   const progressPct = ((step + 1) / totalSteps) * 100;
 
-  const saveAiChoice = async (offline: boolean) => {
-    const cleanKey = offline ? '' : aiKey.trim();
-    const finalProvider = offline || !cleanKey ? 'offline' : aiProvider;
-    const resolvedBaseUrl =
-      finalProvider === 'openrouter'
-        ? 'https://openrouter.ai/api/v1'
-        : finalProvider === 'custom'
-          ? aiBaseUrl.trim() || 'https://api.proxyapi.ru/openai/v1'
-          : settings?.aiBaseUrl || 'https://openrouter.ai/api/v1';
-
+  const saveAiChoice = async (useOfflineOnly: boolean) => {
     await soilDb.settings.update('default', {
-      aiProvider: finalProvider,
-      aiApiKey: cleanKey,
-      aiBaseUrl: resolvedBaseUrl,
-      aiModel:
-        aiModel.trim() ||
-        (finalProvider === 'openrouter'
-          ? 'google/gemini-2.5-flash'
-          : finalProvider === 'custom'
-            ? 'gpt-4o-mini'
-            : 'gemini-2.5-flash'),
+      aiProvider: useOfflineOnly ? 'offline' : 'gemini',
+      aiApiKey: '',
+      aiBaseUrl: '',
+      aiModel: 'gemini-4-hydrogen',
+      aiModeManualOffline: useOfflineOnly,
     });
     triggerBackgroundSupabaseSync();
   };
@@ -241,98 +218,51 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-2 rounded-instrument border border-hairline bg-recessed p-3">
+              <div className="space-y-2.5 rounded-instrument border border-hairline bg-recessed p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
-                    <KeyRound size={12} strokeWidth={1.75} className="text-pine" />
-                    <span>ОБЛАЧНЫЙ API-КЛЮЧ (ПО ЖЕЛАНИЮ)</span>
+                    <Sparkles size={12} strokeWidth={1.75} className="text-pine" />
+                    <span>РЕЖИМ ИИ-ПОЧВОВЕДА</span>
                   </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <button
                     type="button"
-                    onClick={() => setGuideOpen(true)}
-                    className="inline-flex items-center gap-1 rounded-[4px] border border-pine/40 bg-card px-2.5 py-1 text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+                    onClick={() => setCloudAiEnabled(true)}
+                    className={`rounded-instrument border p-2.5 text-left text-xs transition-colors ${
+                      cloudAiEnabled
+                        ? 'border-pine bg-pine text-ink-onPine font-semibold'
+                        : 'border-hairline bg-card text-ink-secondary'
+                    }`}
                   >
-                    <HelpCircle size={12} strokeWidth={1.75} />
-                    <span>Где взять ключ?</span>
+                    <div className="flex items-center gap-1.5 font-bold">
+                      <Sparkles size={13} />
+                      <span>Gemini 4 Hydrogen (Облако)</span>
+                    </div>
+                    <div className="mt-1 text-[11px] opacity-90">
+                      Работает через Supabase без ключа на устройстве и без VPN.
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCloudAiEnabled(false)}
+                    className={`rounded-instrument border p-2.5 text-left text-xs transition-colors ${
+                      !cloudAiEnabled
+                        ? 'border-pine bg-pine text-ink-onPine font-semibold'
+                        : 'border-hairline bg-card text-ink-secondary'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 font-bold">
+                      <WifiOff size={13} />
+                      <span>Только офлайн (TF.js)</span>
+                    </div>
+                    <div className="mt-1 text-[11px] opacity-90">
+                      Полностью автономная нейросеть TF.js и локальный алгоритм.
+                    </div>
                   </button>
                 </div>
-
-                <div className="flex flex-wrap gap-1">
-                  {(
-                    [
-                      { id: 'gemini', label: 'Gemini', def: 'gemini-2.5-flash', url: '' },
-                      {
-                        id: 'openrouter',
-                        label: 'OpenRouter',
-                        def: 'google/gemini-2.5-flash',
-                        url: 'https://openrouter.ai/api/v1',
-                      },
-                      {
-                        id: 'custom',
-                        label: 'OpenAI API / РФ',
-                        def: 'gpt-4o-mini',
-                        url: 'https://api.proxyapi.ru/openai/v1',
-                      },
-                    ] as const
-                  ).map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        setAiProvider(p.id);
-                        setAiModel(p.def);
-                        if (p.url) setAiBaseUrl(p.url);
-                      }}
-                      className={`rounded-[4px] border px-2 py-1 text-[11px] font-semibold ${
-                        aiProvider === p.id
-                          ? 'border-pine bg-pine text-ink-onPine'
-                          : 'border-hairline bg-card text-ink-secondary'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-
-                <input
-                  type="password"
-                  value={aiKey}
-                  onChange={(e) => setAiKey(e.target.value)}
-                  placeholder="Оставьте пустым для офлайн-режима или вставьте ключ"
-                  className="min-h-[40px] w-full rounded-instrument border border-hairline bg-card px-3 font-mono text-xs text-ink-primary focus:border-pine focus:outline-none"
-                />
-
-                {aiProvider === 'custom' && (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      value={aiBaseUrl}
-                      onChange={(e) => setAiBaseUrl(e.target.value)}
-                      placeholder="Base URL (https://api.proxyapi.ru/openai/v1)"
-                      className="min-h-[38px] w-full rounded-instrument border border-hairline bg-card px-2.5 font-mono text-[11px] text-ink-primary focus:border-pine focus:outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={aiModel}
-                      onChange={(e) => setAiModel(e.target.value)}
-                      placeholder="Модель (gpt-4o-mini)"
-                      className="min-h-[38px] w-full rounded-instrument border border-hairline bg-card px-2.5 font-mono text-[11px] text-ink-primary focus:border-pine focus:outline-none"
-                    />
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setAiKey('');
-                    await saveAiChoice(true);
-                    setStep(3);
-                  }}
-                  className="flex min-h-[38px] w-full items-center justify-center gap-2 rounded-instrument border border-hairline bg-paper px-3 text-xs font-semibold text-ink-primary hover:border-pine"
-                >
-                  <WifiOff size={14} strokeWidth={1.75} className="text-pine" />
-                  <span>Оставить офлайн без ключа</span>
-                </button>
               </div>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -415,7 +345,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 type="button"
                 onClick={async () => {
                   if (step === 2) {
-                    await saveAiChoice(!aiKey.trim());
+                    await saveAiChoice(!cloudAiEnabled);
                   }
                   setStep((s) => Math.min(totalSteps - 1, s + 1));
                 }}
@@ -438,20 +368,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
         )}
       </div>
 
-      <ApiKeyGuideModal
-        open={guideOpen}
-        onClose={() => setGuideOpen(false)}
-        onApplyPreset={(preset) => {
-          if (preset.provider === 'offline') {
-            setAiKey('');
-            setAiProvider('gemini');
-            return;
-          }
-          setAiProvider(preset.provider);
-          setAiModel(preset.model);
-          if (preset.baseUrl) setAiBaseUrl(preset.baseUrl);
-        }}
-      />
     </div>
   );
 };

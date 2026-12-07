@@ -4,6 +4,7 @@ import {
   GITHUB_LATEST_RELEASE_API,
 } from '@/config/appVersion';
 import { isNativePlatform } from '@/services/supabaseClient';
+import { formatDetailedError } from '@/utils/errorFormat';
 
 export interface AppUpdateInfo {
   currentVersion: string;
@@ -69,9 +70,10 @@ async function queryLatestRelease(timeoutMs = 5000): Promise<ManualUpdateCheckRe
     });
 
     if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
       return {
         status: 'error',
-        message: `GitHub Releases вернул статус HTTP ${res.status}.`,
+        message: `[${res.status}: ${errBody.slice(0, 180) || res.statusText || 'GitHub Releases API error'}]`,
       };
     }
 
@@ -111,10 +113,10 @@ async function queryLatestRelease(timeoutMs = 5000): Promise<ManualUpdateCheckRe
         downloadUrl,
       },
     };
-  } catch {
+  } catch (err) {
     return {
       status: 'error',
-      message: 'Не удалось связаться с GitHub Releases (тайм-аут или сбой сети).',
+      message: `Не удалось связаться с GitHub Releases: ${formatDetailedError(err)}`,
     };
   } finally {
     window.clearTimeout(timer);

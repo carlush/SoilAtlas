@@ -1,8 +1,13 @@
 import React, { useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { HelpTip } from '@/components/help/HelpTip';
+import { FieldError } from '@/components/ui/FieldError';
 import { getHorizonTopicId } from '@/data/helpGlossary';
 import { KACHINSKY_CLASSES } from '@/science/kachinskyTable';
+import {
+  sanitizeNumericDraft,
+  validateNumberField,
+} from '@/utils/numericInput';
 import type { HorizonCode } from '@/types/soil';
 
 const CROP_PH_OPTIMA = [
@@ -97,13 +102,30 @@ interface FieldHandbookPanelProps {
 export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
   onOpenGlossary,
 }) => {
-  const [sotki, setSotki] = useState<number>(10);
-  const [doseTHa, setDoseTHa] = useState<number>(3.0);
+  const [sotkiStr, setSotkiStr] = useState<string>('10');
+  const [doseTHaStr, setDoseTHaStr] = useState<string>('3');
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const ha = Number((sotki / 100).toFixed(4));
-  const sqMeters = Math.round(sotki * 100);
-  const kgPerSotka = Number((doseTHa * 10).toFixed(2));
-  const gPerSqM = Number((doseTHa * 100).toFixed(1));
+  const sotkiValidation = validateNumberField(sotkiStr, {
+    label: 'Площадь (сотки)',
+    min: 0.01,
+    max: 100000,
+    unit: 'сот.',
+  });
+  const doseValidation = validateNumberField(doseTHaStr, {
+    label: 'Норма (т/га)',
+    min: 0.01,
+    max: 100,
+    unit: 'т/га',
+  });
+
+  const sotkiNum = sotkiValidation.value;
+  const doseNum = doseValidation.value;
+
+  const ha = sotkiNum !== null ? Number((sotkiNum / 100).toFixed(4)) : null;
+  const sqMeters = sotkiNum !== null ? Math.round(sotkiNum * 100) : null;
+  const kgPerSotka = doseNum !== null ? Number((doseNum * 10).toFixed(2)) : null;
+  const gPerSqM = doseNum !== null ? Number((doseNum * 100).toFixed(1)) : null;
 
   return (
     <div className="space-y-5">
@@ -143,24 +165,61 @@ export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
                   Сотки
                 </label>
                 <input
-                  type="number"
-                  min={0.1}
-                  step={1}
-                  value={sotki}
-                  onChange={(e) => setSotki(Math.max(0.1, Number(e.target.value) || 0.1))}
-                  className="tabular-mono mt-1 min-h-[40px] w-full min-w-0 rounded-instrument border border-hairline bg-card px-2.5 text-sm font-bold text-ink-primary focus:border-pine focus:outline-none"
+                  type="text"
+                  inputMode="decimal"
+                  value={sotkiStr}
+                  onChange={(e) => {
+                    const next = sanitizeNumericDraft(e.target.value, { decimal: true });
+                    if (next === null) return;
+                    setSotkiStr(next);
+                    setErrors((prev) => {
+                      if (!prev.sotki) return prev;
+                      const copy = { ...prev };
+                      delete copy.sotki;
+                      return copy;
+                    });
+                  }}
+                  onBlur={() => {
+                    const normalized = sotkiStr.trim().replace(/,/g, '.');
+                    if (!normalized) {
+                      setSotkiStr('10');
+                      setErrors((prev) => {
+                        const copy = { ...prev };
+                        delete copy.sotki;
+                        return copy;
+                      });
+                      return;
+                    }
+                    const check = validateNumberField(normalized, {
+                      label: 'Площадь (сотки)',
+                      min: 0.01,
+                      max: 100000,
+                      unit: 'сот.',
+                    });
+                    if (check.error) {
+                      setErrors((prev) => ({ ...prev, sotki: check.error! }));
+                    } else if (check.value !== null) {
+                      setSotkiStr(String(check.value));
+                    }
+                  }}
+                  className={`tabular-mono mt-1 min-h-[40px] w-full min-w-0 rounded-instrument border bg-card px-2.5 text-sm font-bold text-ink-primary focus:outline-none ${
+                    errors.sotki
+                      ? 'border-status-danger focus:border-status-danger'
+                      : 'border-hairline focus:border-pine'
+                  }`}
                 />
+                <FieldError message={errors.sotki} />
               </div>
               <div className="min-w-0">
                 <div className="font-mono text-[10px] text-ink-muted">Гектары</div>
                 <div className="tabular-mono mt-1 flex min-h-[40px] items-center rounded-instrument border border-hairline bg-paper px-2.5 text-sm font-semibold text-pine">
-                  {ha} га
+                  {ha !== null ? `${ha} га` : '—'}
                 </div>
               </div>
               <div className="min-w-0">
                 <div className="font-mono text-[10px] text-ink-muted">Метры²</div>
                 <div className="tabular-mono mt-1 flex min-h-[40px] items-center rounded-instrument border border-hairline bg-paper px-2.5 text-sm font-semibold text-ink-primary">
-                  {sqMeters} м²
+                  {sqMeters !== null ? `${sqMeters} м²` : '—'}
                 </div>
               </div>
             </div>
@@ -176,24 +235,61 @@ export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
                   т / га
                 </label>
                 <input
-                  type="number"
-                  min={0.01}
-                  step={0.1}
-                  value={doseTHa}
-                  onChange={(e) => setDoseTHa(Math.max(0.01, Number(e.target.value) || 0.1))}
-                  className="tabular-mono mt-1 min-h-[40px] w-full min-w-0 rounded-instrument border border-hairline bg-card px-2.5 text-sm font-bold text-ink-primary focus:border-pine focus:outline-none"
+                  type="text"
+                  inputMode="decimal"
+                  value={doseTHaStr}
+                  onChange={(e) => {
+                    const next = sanitizeNumericDraft(e.target.value, { decimal: true });
+                    if (next === null) return;
+                    setDoseTHaStr(next);
+                    setErrors((prev) => {
+                      if (!prev.doseTHa) return prev;
+                      const copy = { ...prev };
+                      delete copy.doseTHa;
+                      return copy;
+                    });
+                  }}
+                  onBlur={() => {
+                    const normalized = doseTHaStr.trim().replace(/,/g, '.');
+                    if (!normalized) {
+                      setDoseTHaStr('3');
+                      setErrors((prev) => {
+                        const copy = { ...prev };
+                        delete copy.doseTHa;
+                        return copy;
+                      });
+                      return;
+                    }
+                    const check = validateNumberField(normalized, {
+                      label: 'Норма (т/га)',
+                      min: 0.01,
+                      max: 100,
+                      unit: 'т/га',
+                    });
+                    if (check.error) {
+                      setErrors((prev) => ({ ...prev, doseTHa: check.error! }));
+                    } else if (check.value !== null) {
+                      setDoseTHaStr(String(check.value));
+                    }
+                  }}
+                  className={`tabular-mono mt-1 min-h-[40px] w-full min-w-0 rounded-instrument border bg-card px-2.5 text-sm font-bold text-ink-primary focus:outline-none ${
+                    errors.doseTHa
+                      ? 'border-status-danger focus:border-status-danger'
+                      : 'border-hairline focus:border-pine'
+                  }`}
                 />
+                <FieldError message={errors.doseTHa} />
               </div>
               <div className="min-w-0">
                 <div className="font-mono text-[10px] text-ink-muted">кг / сотку</div>
                 <div className="tabular-mono mt-1 flex min-h-[40px] items-center rounded-instrument border border-hairline bg-paper px-2.5 text-sm font-semibold text-pine">
-                  {kgPerSotka} кг
+                  {kgPerSotka !== null ? `${kgPerSotka} кг` : '—'}
                 </div>
               </div>
               <div className="min-w-0">
                 <div className="font-mono text-[10px] text-ink-muted">г / м²</div>
                 <div className="tabular-mono mt-1 flex min-h-[40px] items-center rounded-instrument border border-hairline bg-paper px-2.5 text-sm font-semibold text-ink-primary">
-                  {gPerSqM} г
+                  {gPerSqM !== null ? `${gPerSqM} г` : '—'}
                 </div>
               </div>
             </div>

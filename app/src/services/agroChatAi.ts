@@ -3,7 +3,12 @@ import {
   answerOfflineAgroQuestion,
 } from '@/science/offlineAgroExpert';
 import { resolvePlotRFactor } from '@/science/usleCalculator';
+import { isSupabaseConfigured, supabase } from '@/services/supabaseClient';
 import { runNeuralSoilScan } from '@/services/visionAi';
+import {
+  extractEdgeFunctionError,
+  formatDetailedError,
+} from '@/utils/errorFormat';
 import {
   GRANULOMETRY_LABELS,
   type AppSettings,
@@ -14,9 +19,14 @@ import {
 
 export { SOIL_SCIENTIST_SYSTEM_PROMPT };
 
+export type AiThinkingMode = 'fast' | 'thinking';
+
 export interface AgroChatReply {
-  engine: 'offline' | 'gemini' | 'openrouter' | 'custom';
+  engine: 'offline' | 'gemini';
   text: string;
+  thoughts?: string;
+  thinkingMode: AiThinkingMode;
+  fallbackError?: string;
 }
 
 export interface AgroChatExtraContext {
@@ -59,6 +69,42 @@ function buildContextSummary(plots: Plot[], samples: SoilSample[]): string {
   return parts.join('\n');
 }
 
+async function buildOfflineFallback(
+  question: string,
+  contextPlots: Plot[],
+  contextSamples: SoilSample[],
+  experienceLevel: ExperienceLevel,
+  photoDataUrl: string | undefined,
+  thinkingMode: AiThinkingMode,
+  fallbackReason?: string,
+): Promise<AgroChatReply> {
+  const photoScan = photoDataUrl
+    ? await runNeuralSoilScan(photoDataUrl).catch(() => null)
+    : null;
+
+  const baseText = answerOfflineAgroQuestion(
+    question,
+    contextSamples[0] ?? null,
+    experienceLevel,
+    {
+      plots: contextPlots,
+      samples: contextSamples,
+      attachedPhotoScan: photoScan,
+    },
+  );
+
+  const text = fallbackReason
+    ? `${baseText}\n\n(Внешний API Gemini 4 Hydrogen недоступен: ${fallbackReason} — ответ сформирован локальной моделью.)`
+    : baseText;
+
+  return {
+    engine: 'offline',
+    text,
+    thinkingMode,
+    fallbackError: fallbackReason,
+  };
+}
+
 export async function askDigitalSoilScientist(
   question: string,
   plot: Plot | null,
@@ -67,6 +113,7 @@ export async function askDigitalSoilScientist(
   experienceLevel: ExperienceLevel = 'hobbyist',
   photoDataUrl?: string,
   extraContext?: AgroChatExtraContext,
+  thinkingMode: AiThinkingMode = 'fast',
 ): Promise<AgroChatReply> {
   const contextPlots =
     extraContext?.plots && extraContext.plots.length > 0
@@ -81,28 +128,39 @@ export async function askDigitalSoilScientist(
         ? [sample]
         : [];
 
-  if (
-    !settings ||
-    settings.aiProvider === 'offline' ||
-    !settings.aiApiKey.trim() ||
-    !navigator.onLine
-  ) {
-    const photoScan = photoDataUrl
-      ? await runNeuralSoilScan(photoDataUrl).catch(() => null)
-      : null;
-    return {
-      engine: 'offline',
-      text: answerOfflineAgroQuestion(
-        question,
-        contextSamples[0] ?? null,
-        experienceLevel,
-        {
-          plots: contextPlots,
-          samples: contextSamples,
-          attachedPhotoScan: photoScan,
-        },
-      ),
-    };
+  if (settings?.aiProvider === 'offline' && settings?.aiModeManualOffline) {
+    return buildOfflineFallback(
+      question,
+      contextPlots,
+      contextSamples,
+      experienceLevel,
+      photoDataUrl,
+      thinkingMode,
+    );
+  }
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return buildOfflineFallback(
+      question,
+      contextPlots,
+      contextSamples,
+      experienceLevel,
+      photoDataUrl,
+      thinkingMode,
+      '[Offline: нет подключения к интернету]',
+    );
+  }
+
+  if (!supabase || !isSupabaseConfigured()) {
+    return buildOfflineFallback(
+      question,
+      contextPlots,
+      contextSamples,
+      experienceLevel,
+      photoDataUrl,
+      thinkingMode,
+      '[Supabase не настроен в сборке: отсутствуют VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY]',
+    );
   }
 
   const context = buildContextSummary(contextPlots, contextSamples);
@@ -114,101 +172,54 @@ export async function askDigitalSoilScientist(
   const userMessage = `Контекст участка/проб:\n${context}\n\nВопрос пользователя:\n${question}`;
 
   try {
-    if (settings.aiProvider === 'gemini') {
-      const rawModel = settings.aiModel.trim();
-      const model =
-        !rawModel || rawModel.includes('/') ? 'gemini-2.5-flash' : rawModel;
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model,
-      )}:generateContent?key=${encodeURIComponent(settings.aiApiKey.trim())}`;
-
-      const parts: Array<Record<string, unknown>> = [{ text: userMessage }];
-      if (photoDataUrl) {
-        const [meta, base64Data] = photoDataUrl.split(',');
-        const mimeMatch = meta?.match(/data:([^;]+);base64/);
-        parts.push({
-          inline_data: {
-            mime_type: mimeMatch?.[1] ?? 'image/jpeg',
-            data: base64Data,
-          },
-        });
-      }
-
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: systemPrompt }],
-          },
-          contents: [{ role: 'user', parts }],
-          generationConfig: { temperature: 0.35 },
-        }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (!text) throw new Error('Пустой ответ модели');
-      return { engine: 'gemini', text };
-    }
-
-    const baseUrl = (
-      settings.aiBaseUrl.trim() || 'https://openrouter.ai/api/v1'
-    ).replace(/\/+$/, '');
-    let model = settings.aiModel.trim();
-    if (settings.aiProvider === 'openrouter' && (!model || model === 'gemini-2.5-flash')) {
-      model = 'google/gemini-2.5-flash';
-    } else if (!model) {
-      model = 'gpt-4o-mini';
-    }
-
-    const userContent = photoDataUrl
-      ? [
-          { type: 'text', text: userMessage },
-          { type: 'image_url', image_url: { url: photoDataUrl } },
-        ]
-      : userMessage;
-
-    const res = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${settings.aiApiKey.trim()}`,
+    const { data, error } = await supabase.functions.invoke('gemini-proxy', {
+      body: {
+        prompt: userMessage,
+        systemPrompt,
+        photoBase64: photoDataUrl,
+        thinkingMode,
       },
-      body: JSON.stringify({
-        model,
-        temperature: 0.35,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userContent },
-        ],
-      }),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const text = json.choices?.[0]?.message?.content?.trim();
-    if (!text) throw new Error('Пустой ответ модели');
-    return { engine: settings.aiProvider, text };
-  } catch {
-    const photoScan = photoDataUrl
-      ? await runNeuralSoilScan(photoDataUrl).catch(() => null)
-      : null;
+
+    if (error) {
+      throw await extractEdgeFunctionError(error, 'gemini-proxy');
+    }
+
+    const payload = data as {
+      text?: string;
+      thoughts?: string;
+      error?: string;
+    } | null;
+
+    if (payload?.error) {
+      throw new Error(payload.error);
+    }
+
+    const text = payload?.text?.trim();
+    if (!text) {
+      throw new Error('Edge Function gemini-proxy вернула пустой ответ модели.');
+    }
+
+    const thoughts = payload?.thoughts?.trim() || undefined;
     return {
-      engine: 'offline',
-      text: `${answerOfflineAgroQuestion(
-        question,
-        contextSamples[0] ?? null,
-        experienceLevel,
-        {
-          plots: contextPlots,
-          samples: contextSamples,
-          attachedPhotoScan: photoScan,
-        },
-      )}\n\n(Внешний API недоступен — ответ сформирован локальной моделью.)`,
+      engine: 'gemini',
+      text,
+      thoughts,
+      thinkingMode,
     };
+  } catch (err) {
+    const detailedReason = formatDetailedError(
+      err,
+      'Неизвестная ошибка Edge Function gemini-proxy',
+    );
+    return buildOfflineFallback(
+      question,
+      contextPlots,
+      contextSamples,
+      experienceLevel,
+      photoDataUrl,
+      thinkingMode,
+      detailedReason,
+    );
   }
 }

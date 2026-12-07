@@ -17,6 +17,7 @@ import { FieldHandbookPanel } from '@/components/instruments/FieldHandbookPanel'
 import { KachinskyRibbonPicker } from '@/components/instruments/KachinskyRibbonPicker';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
 import { VernierPhScale } from '@/components/instruments/VernierPhScale';
+import { FieldError } from '@/components/ui/FieldError';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
 import {
   CROP_SPECS,
@@ -37,6 +38,12 @@ import {
   getPlotCoordinates,
 } from '@/services/geolocation';
 import { getLevelCopy } from '@/utils/levelLabels';
+import {
+  SoilCalculationError,
+  parseFiniteNumber,
+  sanitizeNumericDraft,
+  validateNumberField,
+} from '@/utils/numericInput';
 import type {
   EffervescenceLevel,
   ExperienceLevel,
@@ -90,9 +97,9 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
 
   // Interactive Lab Bench State (initialized from first sample of active plot)
   const [ph, setPh] = useState<number>(seed?.ph ?? 6.2);
-  const [humusPct, setHumusPct] = useState<number>(seed?.humusPct ?? 6.8);
-  const [a1ThicknessCm, setA1ThicknessCm] = useState<number>(
-    seed?.a1ThicknessCm ?? 54,
+  const [humusStr, setHumusStr] = useState<string>(String(seed?.humusPct ?? 6.8));
+  const [a1ThicknessStr, setA1ThicknessStr] = useState<string>(
+    String(seed?.a1ThicknessCm ?? 54),
   );
   const [granulometry, setGranulometry] = useState<GranulometryType>(
     seed?.granulometry ?? 'medium_loam',
@@ -114,66 +121,94 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
   const [usleSlopeDeg, setUsleSlopeDeg] = useState<number>(
     seed?.usle.slopeDeg ?? 7.5,
   );
-  const [slopeLengthM, setSlopeLengthM] = useState<number>(
-    seed?.usle.slopeLengthM ?? 120,
+  const [slopeLengthStr, setSlopeLengthStr] = useState<string>(
+    String(seed?.usle.slopeLengthM ?? 120),
   );
-  const [rFactorValue, setRFactorValue] = useState<number>(
-    seed?.usle.rFactor ?? resolvePlotRFactor(plot?.regionKey),
-  );
+  const initialR = seed?.usle.rFactor ?? resolvePlotRFactor(plot?.regionKey);
+  const [rFactorValue, setRFactorValue] = useState<number>(initialR);
+  const [rFactorStr, setRFactorStr] = useState<string>(String(initialR));
   const [loadedCoords, setLoadedCoords] = useState<{ lat: number; lon: number } | null>(
     seed ? { lat: seed.latitude, lon: seed.longitude } : null,
   );
   const [coverKey, setCoverKey] = useState<string>('winter_cereals');
   const [practiceKey, setPracticeKey] = useState<string>('contour');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const clearInstrError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
 
   useEffect(() => {
-    setRFactorValue(seed?.usle.rFactor ?? resolvePlotRFactor(plot?.regionKey));
+    const nextR = seed?.usle.rFactor ?? resolvePlotRFactor(plot?.regionKey);
+    setRFactorValue(nextR);
+    setRFactorStr(String(nextR));
+    clearInstrError('rFactor');
     setLoadedCoords(seed ? { lat: seed.latitude, lon: seed.longitude } : null);
   }, [plot?.id, plot?.regionKey, seed]);
 
   // NPK & Liming State
   const resolvedDefaultAreaUnit = defaultAreaUnit ?? copy.defaultAreaUnit;
   const [cropKey, setCropKey] = useState<CropKey>('winter_wheat');
-  const [targetYield, setTargetYield] = useState<number>(4.5);
+  const [targetYieldStr, setTargetYieldStr] = useState<string>('4.5');
   const [areaUnit, setAreaUnit] = useState<'ha' | 'sotka'>(resolvedDefaultAreaUnit);
-  const [areaValue, setAreaValue] = useState<number>(() =>
-    resolvedDefaultAreaUnit === 'sotka'
-      ? Number(((plot?.areaHa ?? 1.0) * 100).toFixed(0))
-      : plot?.areaHa ?? 4.8,
+  const [areaValueStr, setAreaValueStr] = useState<string>(() =>
+    String(
+      resolvedDefaultAreaUnit === 'sotka'
+        ? Number(((plot?.areaHa ?? 1.0) * 100).toFixed(0))
+        : plot?.areaHa ?? 4.8,
+    ),
   );
 
   useEffect(() => {
     setAreaUnit((prevUnit) => {
       if (prevUnit === resolvedDefaultAreaUnit) return prevUnit;
-      setAreaValue((prevVal) =>
-        resolvedDefaultAreaUnit === 'sotka'
-          ? Math.max(0.5, Number((prevVal * 100).toFixed(1)))
-          : Math.max(0.01, Number((prevVal / 100).toFixed(2))),
-      );
+      setAreaValueStr((prevStr) => {
+        const prevVal = parseFiniteNumber(prevStr) ?? 1;
+        return String(
+          resolvedDefaultAreaUnit === 'sotka'
+            ? Math.max(0.5, Number((prevVal * 100).toFixed(1)))
+            : Math.max(0.01, Number((prevVal / 100).toFixed(2))),
+        );
+      });
       return resolvedDefaultAreaUnit;
     });
   }, [resolvedDefaultAreaUnit]);
 
   const loadFromSample = (sample: SoilSample) => {
+    const nextR = clampRFactor(sample.usle.rFactor);
     setPh(sample.ph);
-    setHumusPct(sample.humusPct);
-    setA1ThicknessCm(sample.a1ThicknessCm);
+    setHumusStr(String(sample.humusPct));
+    setA1ThicknessStr(String(sample.a1ThicknessCm));
     setGranulometry(sample.granulometry);
     setStructure(sample.structure);
     setEffervescence(sample.effervescence);
     setHasPodzolDusting(sample.hasPodzolDusting);
     setClinometerDeg(sample.usle.slopeDeg);
     setUsleSlopeDeg(sample.usle.slopeDeg);
-    setSlopeLengthM(sample.usle.slopeLengthM);
-    setRFactorValue(clampRFactor(sample.usle.rFactor));
+    setSlopeLengthStr(String(sample.usle.slopeLengthM));
+    setRFactorValue(nextR);
+    setRFactorStr(String(nextR));
+    setFieldErrors({});
     setLoadedCoords({ lat: sample.latitude, lon: sample.longitude });
     setCoverKey(sample.usle.cFactorKey);
     setPracticeKey(sample.usle.pFactorKey);
   };
 
+  const applyRFactorValue = (nextR: number) => {
+    const clamped = clampRFactor(nextR);
+    setRFactorValue(clamped);
+    setRFactorStr(String(clamped));
+    clearInstrError('rFactor');
+  };
+
   const handleAutoRFactorByMap = () => {
     if (loadedCoords) {
-      setRFactorValue(
+      applyRFactorValue(
         estimateRFactorByCoords(loadedCoords.lat, loadedCoords.lon, plot?.locationLabel),
       );
       return;
@@ -181,17 +216,17 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
     if (samples.length > 0) {
       const avgLat = samples.reduce((s, item) => s + item.latitude, 0) / samples.length;
       const avgLon = samples.reduce((s, item) => s + item.longitude, 0) / samples.length;
-      setRFactorValue(estimateRFactorByCoords(avgLat, avgLon, plot?.locationLabel));
+      applyRFactorValue(estimateRFactorByCoords(avgLat, avgLon, plot?.locationLabel));
       return;
     }
     const savedCoords = getPlotCoordinates(plot?.id);
     if (savedCoords) {
-      setRFactorValue(
+      applyRFactorValue(
         estimateRFactorByCoords(savedCoords.lat, savedCoords.lon, plot?.locationLabel),
       );
       return;
     }
-    setRFactorValue(resolvePlotRFactor(plot?.regionKey));
+    applyRFactorValue(resolvePlotRFactor(plot?.regionKey));
   };
 
   const coverPreset =
@@ -200,36 +235,92 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
     PRACTICE_P_PRESETS.find((p) => p.key === practiceKey) ??
     PRACTICE_P_PRESETS[1];
 
-  const usleResult = useMemo(
-    () =>
-      calculateUsle({
-        regionKey: encodePlotRegionKey(rFactorValue),
-        rFactor: rFactorValue,
+  const humusVal = parseFiniteNumber(humusStr);
+  const a1ThicknessVal = parseFiniteNumber(a1ThicknessStr);
+  const slopeLengthVal = parseFiniteNumber(slopeLengthStr);
+  const rFactorParsed = parseFiniteNumber(rFactorStr);
+  const targetYieldVal = parseFiniteNumber(targetYieldStr);
+  const areaValueParsed = parseFiniteNumber(areaValueStr);
+
+  const usleState = useMemo(() => {
+    const fallback = calculateUsle({
+      regionKey: encodePlotRegionKey(rFactorValue),
+      rFactor: rFactorValue,
+      granulometry,
+      humusPct: seed?.humusPct ?? 6.8,
+      slopeDeg: usleSlopeDeg,
+      slopeLengthM: seed?.usle.slopeLengthM ?? 120,
+      cFactorKey: coverPreset.key,
+      cFactor: coverPreset.cFactor,
+      pFactorKey: practicePreset.key,
+      pFactor: practicePreset.pFactor,
+    });
+
+    if (slopeLengthVal === null || rFactorParsed === null || humusVal === null) {
+      return { data: fallback, error: null as string | null, errorField: null as string | null };
+    }
+
+    try {
+      const data = calculateUsle({
+        regionKey: encodePlotRegionKey(rFactorParsed),
+        rFactor: rFactorParsed,
         granulometry,
-        humusPct,
+        humusPct: humusVal,
         slopeDeg: usleSlopeDeg,
-        slopeLengthM,
+        slopeLengthM: slopeLengthVal,
         cFactorKey: coverPreset.key,
         cFactor: coverPreset.cFactor,
         pFactorKey: practicePreset.key,
         pFactor: practicePreset.pFactor,
-      }),
-    [
-      rFactorValue,
-      granulometry,
-      humusPct,
-      usleSlopeDeg,
-      slopeLengthM,
-      coverPreset,
-      practicePreset,
-    ],
-  );
+      });
+      return { data, error: null as string | null, errorField: null as string | null };
+    } catch (err) {
+      return {
+        data: fallback,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Ошибка расчёта эрозии USLE и фактора LS.',
+        errorField:
+          err instanceof SoilCalculationError ? err.field : 'slopeLengthM',
+      };
+    }
+  }, [
+    rFactorValue,
+    rFactorParsed,
+    granulometry,
+    humusVal,
+    usleSlopeDeg,
+    slopeLengthVal,
+    coverPreset,
+    practicePreset,
+    seed,
+  ]);
 
-  const dokuchaevResult = useMemo(
-    () =>
-      classifySoilDokuchaev({
-        humusPct,
-        a1ThicknessCm,
+  const usleResult = usleState.data;
+
+  const dokuchaevState = useMemo(() => {
+    const fallback = classifySoilDokuchaev({
+      humusPct: seed?.humusPct ?? 6.8,
+      a1ThicknessCm: seed?.a1ThicknessCm ?? 54,
+      ph,
+      granulometry,
+      structure,
+      effervescence,
+      carbonatesDepthCm: effervescence === 'none' ? null : 60,
+      hasPodzolDusting,
+      isFloodplain: false,
+      hasGleying: false,
+      moistureState: 'fresh',
+      usleLossTPerHaYr: usleResult.soilLossTPerHaYr,
+    });
+    if (humusVal === null || a1ThicknessVal === null) {
+      return { data: fallback, error: null as string | null, errorField: null as string | null };
+    }
+    try {
+      const data = classifySoilDokuchaev({
+        humusPct: humusVal,
+        a1ThicknessCm: Math.round(a1ThicknessVal),
         ph,
         granulometry,
         structure,
@@ -240,30 +331,53 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
         hasGleying: false,
         moistureState: 'fresh',
         usleLossTPerHaYr: usleResult.soilLossTPerHaYr,
-      }),
-    [
-      humusPct,
-      a1ThicknessCm,
-      ph,
-      granulometry,
-      structure,
-      effervescence,
-      hasPodzolDusting,
-      usleResult.soilLossTPerHaYr,
-    ],
-  );
+      });
+      return { data, error: null as string | null, errorField: null as string | null };
+    } catch (err) {
+      return {
+        data: fallback,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Ошибка расчёта классификации почвы и бонитета.',
+        errorField:
+          err instanceof SoilCalculationError ? err.field : 'humusPct',
+      };
+    }
+  }, [
+    humusVal,
+    a1ThicknessVal,
+    ph,
+    granulometry,
+    structure,
+    effervescence,
+    hasPodzolDusting,
+    usleResult.soilLossTPerHaYr,
+    seed,
+  ]);
+
+  const dokuchaevResult = dokuchaevState.data;
+
+  const humusPctForPreview =
+    humusVal !== null && humusVal >= 0 && humusVal <= 100
+      ? humusVal
+      : seed?.humusPct ?? 6.8;
+  const a1ForPreview =
+    a1ThicknessVal !== null && a1ThicknessVal >= 1 && a1ThicknessVal <= 300
+      ? a1ThicknessVal
+      : seed?.a1ThicknessCm ?? 54;
 
   // Live synthetic horizon profile reacting to A1 thickness, humus color, and podzol dusting
   const liveHorizons: HorizonLayer[] = useMemo(() => {
     const a1Color =
-      humusPct >= 6
+      humusPctForPreview >= 6
         ? '#282420'
-        : humusPct >= 4.2
+        : humusPctForPreview >= 4.2
           ? '#423930'
-          : humusPct >= 2.5
+          : humusPctForPreview >= 2.5
             ? '#5C5245'
             : '#756B5D';
-    const a1End = Math.min(82, Math.max(12, a1ThicknessCm));
+    const a1End = Math.min(82, Math.max(12, a1ForPreview));
     const list: HorizonLayer[] = [
       {
         id: 'live-a1',
@@ -305,21 +419,86 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
       colorHex: '#B1966C',
     });
     return list;
-  }, [a1ThicknessCm, humusPct, hasPodzolDusting]);
+  }, [a1ForPreview, humusPctForPreview, hasPodzolDusting]);
 
-  const areaHa = areaUnit === 'ha' ? areaValue : areaValue / 100;
-  const fertilizerPlan = useMemo(
-    () =>
-      calculateFertilizerPlan({
+  const fertilizerState = useMemo(() => {
+    const fallbackAreaHa = areaUnit === 'ha' ? 1.0 : 0.1;
+    const fallback = calculateFertilizerPlan({
+      cropKey,
+      targetYieldTPerHa: 4.5,
+      areaHa: fallbackAreaHa,
+      humusPct: humusPctForPreview,
+      ph,
+      granulometry,
+    });
+    if (targetYieldVal === null || areaValueParsed === null || humusVal === null) {
+      return { data: fallback, error: null as string | null, errorField: null as string | null };
+    }
+    const areaHa = areaUnit === 'ha' ? areaValueParsed : areaValueParsed / 100;
+    try {
+      const data = calculateFertilizerPlan({
         cropKey,
-        targetYieldTPerHa: targetYield,
+        targetYieldTPerHa: targetYieldVal,
         areaHa,
-        humusPct,
+        humusPct: humusVal,
         ph,
         granulometry,
-      }),
-    [cropKey, targetYield, areaHa, humusPct, ph, granulometry],
-  );
+      });
+      return { data, error: null as string | null, errorField: null as string | null };
+    } catch (err) {
+      return {
+        data: fallback,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Ошибка расчёта доз NPK и известкования.',
+        errorField:
+          err instanceof SoilCalculationError ? err.field : 'targetYield',
+      };
+    }
+  }, [
+    cropKey,
+    targetYieldVal,
+    areaUnit,
+    areaValueParsed,
+    humusVal,
+    humusPctForPreview,
+    ph,
+    granulometry,
+  ]);
+
+  const fertilizerPlan = fertilizerState.data;
+
+  const slopeLengthError =
+    fieldErrors.slopeLengthM ??
+    (usleState.errorField === 'slopeLengthM' ? usleState.error ?? undefined : undefined);
+  const rFactorError =
+    fieldErrors.rFactor ??
+    (usleState.errorField === 'rFactor' ? usleState.error ?? undefined : undefined);
+  const humusError =
+    fieldErrors.humusPct ??
+    (dokuchaevState.errorField === 'humusPct'
+      ? dokuchaevState.error ?? undefined
+      : usleState.errorField === 'humusPct'
+        ? usleState.error ?? undefined
+        : fertilizerState.errorField === 'humusPct'
+          ? fertilizerState.error ?? undefined
+          : undefined);
+  const a1Error =
+    fieldErrors.a1ThicknessCm ??
+    (dokuchaevState.errorField === 'a1ThicknessCm'
+      ? dokuchaevState.error ?? undefined
+      : undefined);
+  const targetYieldError =
+    fieldErrors.targetYield ??
+    (fertilizerState.errorField === 'targetYield'
+      ? fertilizerState.error ?? undefined
+      : undefined);
+  const areaValueError =
+    fieldErrors.areaValue ??
+    (fertilizerState.errorField === 'areaValue'
+      ? fertilizerState.error ?? undefined
+      : undefined);
 
   return (
     <div className="space-y-5">
@@ -527,24 +706,53 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
 
             {/* USLE Parameter Selectors */}
             <div className="atlas-surface space-y-4 p-5">
+              {usleState.error && (
+                <FieldError message={usleState.error} className="rounded-instrument border border-status-danger/45 bg-recessed p-2.5" />
+              )}
               <div>
                 <label className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                  <span>ДЛИНА СКЛОНА λ (МЕТРЫ)</span>
+                  <span>ДЛИНА СКЛОНА L (МЕТРЫ, 0–2000)</span>
                   <HelpTip topic="ls_factor" />
                 </label>
                 <div className="flex items-center gap-2">
                   <input
-                    type="number"
-                    min={10}
-                    max={1000}
-                    step={5}
-                    value={slopeLengthM}
-                    onChange={(e) =>
-                      setSlopeLengthM(Math.max(5, Number(e.target.value) || 50))
-                    }
-                    className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                    type="text"
+                    inputMode="decimal"
+                    value={slopeLengthStr}
+                    onChange={(e) => {
+                      const next = sanitizeNumericDraft(e.target.value, { decimal: true });
+                      if (next === null) return;
+                      setSlopeLengthStr(next);
+                      clearInstrError('slopeLengthM');
+                    }}
+                    onBlur={() => {
+                      const normalized = slopeLengthStr.trim().replace(/,/g, '.');
+                      if (!normalized) {
+                        setSlopeLengthStr('120');
+                        clearInstrError('slopeLengthM');
+                        return;
+                      }
+                      const check = validateNumberField(normalized, {
+                        label: 'Длина склона L (м)',
+                        min: 0,
+                        max: 2000,
+                        unit: 'м',
+                      });
+                      if (check.error) {
+                        setFieldErrors((prev) => ({ ...prev, slopeLengthM: check.error! }));
+                      } else if (check.value !== null) {
+                        setSlopeLengthStr(String(check.value));
+                        clearInstrError('slopeLengthM');
+                      }
+                    }}
+                    className={`tabular-mono min-h-[42px] w-full rounded-instrument border bg-recessed px-3 text-sm font-semibold text-ink-primary focus:outline-none ${
+                      slopeLengthError
+                        ? 'border-status-danger focus:border-status-danger'
+                        : 'border-hairline focus:border-pine'
+                    }`}
                   />
                 </div>
+                <FieldError message={slopeLengthError} />
               </div>
 
               <div className="border-t border-hairline pt-3">
@@ -591,24 +799,52 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                           step={1}
                           value={rFactorValue}
                           onChange={(e) =>
-                            setRFactorValue(clampRFactor(Number(e.target.value)))
+                            applyRFactorValue(Number(e.target.value))
                           }
                           aria-label="Ползунок фактора осадков R"
                           className="h-2 flex-1 cursor-pointer accent-pine"
                         />
                         <input
-                          type="number"
-                          min={40}
-                          max={250}
-                          step={1}
-                          value={rFactorValue}
-                          onChange={(e) =>
-                            setRFactorValue(clampRFactor(Number(e.target.value)))
-                          }
+                          type="text"
+                          inputMode="numeric"
+                          value={rFactorStr}
+                          onChange={(e) => {
+                            const next = sanitizeNumericDraft(e.target.value, { decimal: false });
+                            if (next === null) return;
+                            setRFactorStr(next);
+                            clearInstrError('rFactor');
+                            const parsed = Number(next);
+                            if (next && Number.isFinite(parsed) && parsed >= 40 && parsed <= 250) {
+                              setRFactorValue(Math.round(parsed));
+                            }
+                          }}
+                          onBlur={() => {
+                            const normalized = rFactorStr.trim().replace(/,/g, '.');
+                            if (!normalized) {
+                              applyRFactorValue(resolvePlotRFactor(plot?.regionKey));
+                              return;
+                            }
+                            const check = validateNumberField(normalized, {
+                              label: 'Индекс R',
+                              min: 40,
+                              max: 250,
+                              integer: true,
+                            });
+                            if (check.error) {
+                              setFieldErrors((prev) => ({ ...prev, rFactor: check.error! }));
+                            } else if (check.value !== null) {
+                              applyRFactorValue(check.value);
+                            }
+                          }}
                           aria-label="Числовое значение фактора R"
-                          className="tabular-mono min-h-[38px] w-20 rounded-instrument border border-hairline bg-card px-2.5 text-center text-sm font-bold text-pine focus:border-pine focus:outline-none"
+                          className={`tabular-mono min-h-[38px] w-20 rounded-instrument border bg-card px-2.5 text-center text-sm font-bold text-pine focus:outline-none ${
+                            rFactorError
+                              ? 'border-status-danger focus:border-status-danger'
+                              : 'border-hairline focus:border-pine'
+                          }`}
                         />
                       </div>
+                      <FieldError message={rFactorError} />
                     </div>
 
                     <div>
@@ -683,16 +919,42 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                     <HelpTip topic="humus" />
                   </label>
                   <input
-                    type="number"
-                    min={0.3}
-                    max={14}
-                    step={0.1}
-                    value={humusPct}
-                    onChange={(e) =>
-                      setHumusPct(Math.max(0.2, Number(e.target.value) || 0.2))
-                    }
-                    className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                    type="text"
+                    inputMode="decimal"
+                    value={humusStr}
+                    onChange={(e) => {
+                      const next = sanitizeNumericDraft(e.target.value, { decimal: true });
+                      if (next === null) return;
+                      setHumusStr(next);
+                      clearInstrError('humusPct');
+                    }}
+                    onBlur={() => {
+                      const normalized = humusStr.trim().replace(/,/g, '.');
+                      if (!normalized) {
+                        setHumusStr(String(seed?.humusPct ?? 6.8));
+                        clearInstrError('humusPct');
+                        return;
+                      }
+                      const check = validateNumberField(normalized, {
+                        label: copy.humusLabel,
+                        min: 0,
+                        max: 100,
+                        unit: '%',
+                      });
+                      if (check.error) {
+                        setFieldErrors((prev) => ({ ...prev, humusPct: check.error! }));
+                      } else if (check.value !== null) {
+                        setHumusStr(String(check.value));
+                        clearInstrError('humusPct');
+                      }
+                    }}
+                    className={`tabular-mono min-h-[42px] w-full rounded-instrument border bg-recessed px-3 text-sm font-semibold text-ink-primary focus:outline-none ${
+                      humusError
+                        ? 'border-status-danger focus:border-status-danger'
+                        : 'border-hairline focus:border-pine'
+                    }`}
                   />
+                  <FieldError message={humusError} />
                   {copy.humusFieldHint && (
                     <p className="mt-1 text-[10px] leading-snug text-ink-muted">
                       {copy.humusFieldHint}
@@ -705,16 +967,43 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                     <HelpTip topic="horizons" />
                   </label>
                   <input
-                    type="number"
-                    min={5}
-                    max={95}
-                    step={1}
-                    value={a1ThicknessCm}
-                    onChange={(e) =>
-                      setA1ThicknessCm(Math.max(5, Number(e.target.value) || 5))
-                    }
-                    className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                    type="text"
+                    inputMode="numeric"
+                    value={a1ThicknessStr}
+                    onChange={(e) => {
+                      const next = sanitizeNumericDraft(e.target.value, { decimal: false });
+                      if (next === null) return;
+                      setA1ThicknessStr(next);
+                      clearInstrError('a1ThicknessCm');
+                    }}
+                    onBlur={() => {
+                      const normalized = a1ThicknessStr.trim().replace(/,/g, '.');
+                      if (!normalized) {
+                        setA1ThicknessStr(String(seed?.a1ThicknessCm ?? 54));
+                        clearInstrError('a1ThicknessCm');
+                        return;
+                      }
+                      const check = validateNumberField(normalized, {
+                        label: copy.a1Label,
+                        min: 1,
+                        max: 300,
+                        unit: 'см',
+                        integer: true,
+                      });
+                      if (check.error) {
+                        setFieldErrors((prev) => ({ ...prev, a1ThicknessCm: check.error! }));
+                      } else if (check.value !== null) {
+                        setA1ThicknessStr(String(check.value));
+                        clearInstrError('a1ThicknessCm');
+                      }
+                    }}
+                    className={`tabular-mono min-h-[42px] w-full rounded-instrument border bg-recessed px-3 text-sm font-semibold text-ink-primary focus:outline-none ${
+                      a1Error
+                        ? 'border-status-danger focus:border-status-danger'
+                        : 'border-hairline focus:border-pine'
+                    }`}
                   />
+                  <FieldError message={a1Error} />
                 </div>
               </div>
 
@@ -912,7 +1201,8 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                       type="button"
                       onClick={() => {
                         setCropKey(crop.key);
-                        setTargetYield(crop.defaultYieldTPerHa);
+                        setTargetYieldStr(String(crop.defaultYieldTPerHa));
+                        clearInstrError('targetYield');
                       }}
                       className={`min-h-[40px] rounded-instrument border px-3 py-1.5 text-left text-xs font-medium transition-colors ${
                         cropKey === crop.key
@@ -926,22 +1216,52 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              {fertilizerState.error && (
+                <FieldError message={fertilizerState.error} className="rounded-instrument border border-status-danger/45 bg-recessed p-2.5" />
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
                     УРОЖАЙНОСТЬ (Т/ГА)
                   </label>
                   <input
-                    type="number"
-                    min={0.5}
-                    max={80}
-                    step={0.5}
-                    value={targetYield}
-                    onChange={(e) =>
-                      setTargetYield(Math.max(0.5, Number(e.target.value) || 1))
-                    }
-                    className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                    type="text"
+                    inputMode="decimal"
+                    value={targetYieldStr}
+                    onChange={(e) => {
+                      const next = sanitizeNumericDraft(e.target.value, { decimal: true });
+                      if (next === null) return;
+                      setTargetYieldStr(next);
+                      clearInstrError('targetYield');
+                    }}
+                    onBlur={() => {
+                      const normalized = targetYieldStr.trim().replace(/,/g, '.');
+                      if (!normalized) {
+                        setTargetYieldStr('4.5');
+                        clearInstrError('targetYield');
+                        return;
+                      }
+                      const check = validateNumberField(normalized, {
+                        label: 'Урожайность (т/га)',
+                        min: 0.1,
+                        max: 200,
+                        unit: 'т/га',
+                      });
+                      if (check.error) {
+                        setFieldErrors((prev) => ({ ...prev, targetYield: check.error! }));
+                      } else if (check.value !== null) {
+                        setTargetYieldStr(String(check.value));
+                        clearInstrError('targetYield');
+                      }
+                    }}
+                    className={`tabular-mono min-h-[42px] w-full rounded-instrument border bg-recessed px-3 text-sm font-semibold text-ink-primary focus:outline-none ${
+                      targetYieldError
+                        ? 'border-status-danger focus:border-status-danger'
+                        : 'border-hairline focus:border-pine'
+                    }`}
                   />
+                  <FieldError message={targetYieldError} />
                 </div>
 
                 <div>
@@ -952,13 +1272,15 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        const currentVal = areaValueParsed ?? 1;
                         if (areaUnit === 'ha') {
                           setAreaUnit('sotka');
-                          setAreaValue(Number((areaValue * 100).toFixed(1)));
+                          setAreaValueStr(String(Number((currentVal * 100).toFixed(1))));
                         } else {
                           setAreaUnit('ha');
-                          setAreaValue(Number((areaValue / 100).toFixed(2)));
+                          setAreaValueStr(String(Number((currentVal / 100).toFixed(2))));
                         }
+                        clearInstrError('areaValue');
                       }}
                       className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-pine"
                     >
@@ -968,19 +1290,46 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                   </div>
                   <div className="flex items-center gap-1.5">
                     <input
-                      type="number"
-                      min={0.1}
-                      step={areaUnit === 'ha' ? 0.1 : 1}
-                      value={areaValue}
-                      onChange={(e) =>
-                        setAreaValue(Math.max(0.1, Number(e.target.value) || 0.1))
-                      }
-                      className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                      type="text"
+                      inputMode="decimal"
+                      value={areaValueStr}
+                      onChange={(e) => {
+                        const next = sanitizeNumericDraft(e.target.value, { decimal: true });
+                        if (next === null) return;
+                        setAreaValueStr(next);
+                        clearInstrError('areaValue');
+                      }}
+                      onBlur={() => {
+                        const normalized = areaValueStr.trim().replace(/,/g, '.');
+                        if (!normalized) {
+                          setAreaValueStr(areaUnit === 'ha' ? '1' : '10');
+                          clearInstrError('areaValue');
+                          return;
+                        }
+                        const check = validateNumberField(normalized, {
+                          label: areaUnit === 'ha' ? 'Площадь (га)' : 'Площадь (сотки)',
+                          min: 0.01,
+                          max: 100000,
+                          unit: areaUnit === 'ha' ? 'га' : 'сот.',
+                        });
+                        if (check.error) {
+                          setFieldErrors((prev) => ({ ...prev, areaValue: check.error! }));
+                        } else if (check.value !== null) {
+                          setAreaValueStr(String(check.value));
+                          clearInstrError('areaValue');
+                        }
+                      }}
+                      className={`tabular-mono min-h-[42px] w-full rounded-instrument border bg-recessed px-3 text-sm font-semibold text-ink-primary focus:outline-none ${
+                        areaValueError
+                          ? 'border-status-danger focus:border-status-danger'
+                          : 'border-hairline focus:border-pine'
+                      }`}
                     />
                     <span className="font-mono text-xs text-ink-muted">
                       {areaUnit === 'ha' ? 'га' : 'сот.'}
                     </span>
                   </div>
+                  <FieldError message={areaValueError} />
                 </div>
               </div>
 

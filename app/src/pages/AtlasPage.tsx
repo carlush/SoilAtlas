@@ -16,6 +16,7 @@ import {
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
 import { MapLocationSearchBox } from '@/components/map/MapLocationSearchBox';
+import { notifyAppToast } from '@/services/appNotifications';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 import {
   clearGpsWatch,
@@ -25,6 +26,7 @@ import {
   type GpsPosition,
   type LocationSearchResult,
 } from '@/services/geolocation';
+import { formatDetailedError } from '@/utils/errorFormat';
 import {
   GRANULOMETRY_LABELS,
   formatSpecimenHeader,
@@ -323,7 +325,9 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
       setGpsLoading(false);
     } catch (err) {
       setGpsLoading(false);
-      setGpsError(err instanceof Error ? err.message : 'GPS недоступен');
+      const detailed = formatDetailedError(err, 'GPS недоступен');
+      setGpsError(detailed);
+      notifyAppToast('warn', `Геолокация: ${detailed}`);
     }
 
     try {
@@ -334,16 +338,20 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
           setGpsLoading(false);
         },
         (err) => {
-          setGpsError(err.message);
+          const detailed = formatDetailedError(err, 'Ошибка Live GPS');
+          setGpsError(detailed);
           setGpsLoading(false);
+          notifyAppToast('warn', `Live GPS: ${detailed}`);
         },
         { enableHighAccuracy: true, timeout: 12000, maximumAge: 2000 },
       );
       watchIdRef.current = watchId;
     } catch (err) {
-      setGpsError(err instanceof Error ? err.message : 'Live GPS недоступен');
+      const detailed = formatDetailedError(err, 'Live GPS недоступен');
+      setGpsError(detailed);
       setLiveGpsActive(false);
       setGpsLoading(false);
+      notifyAppToast('warn', `Live GPS: ${detailed}`);
     }
   };
 
@@ -411,7 +419,10 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
         altitudeM: pos.altitude !== null ? Math.round(pos.altitude) : undefined,
         gpsAccuracyM: Number(pos.accuracy.toFixed(1)),
       });
-    } catch {
+    } catch (err) {
+      const detailed = formatDetailedError(err, 'GPS недоступен');
+      setGpsError(detailed);
+      notifyAppToast('warn', `GPS не сработал (${detailed}) — взята точка центра карты.`);
       const center = mapRef.current?.getCenter();
       if (center) {
         onCreateSampleAtCoords({

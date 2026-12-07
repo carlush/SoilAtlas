@@ -89,8 +89,9 @@ export const FieldClinometer: React.FC<FieldClinometerProps> = ({
         }
       }
       setSensorActive(true);
-    } catch {
-      setSensorError('Используйте ручное вращение шкалы на ПК.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setSensorError(`Датчик наклона недоступен (${msg}). Используйте шкалу вручную.`);
     }
   };
 

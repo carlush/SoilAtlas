@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Camera,
   Check,
   ChevronDown,
@@ -19,11 +20,16 @@ import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway'
 import { VernierPhScale } from '@/components/instruments/VernierPhScale';
 import { MiniPinMap } from '@/components/map/MiniPinMap';
 import { SoilLensScanner } from '@/components/scanner/SoilLensScanner';
+import { FieldError } from '@/components/ui/FieldError';
 import { soilDb } from '@/db/soilDb';
-import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
+import {
+  classifySoilDokuchaev,
+  type DokuchaevResult,
+} from '@/science/dokuchaevClassifier';
 import {
   calculateUsle,
   resolvePlotRFactor,
+  type UsleComputationResult,
 } from '@/science/usleCalculator';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 import {
@@ -35,7 +41,15 @@ import {
 } from '@/services/geolocation';
 import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import type { VisionSoilAnalysis } from '@/services/visionAi';
+import { formatDetailedError } from '@/utils/errorFormat';
 import { getLevelCopy } from '@/utils/levelLabels';
+import {
+  SoilCalculationError,
+  parseFiniteNumber,
+  sanitizeNumericDraft,
+  scrollToFirstFieldError,
+  validateNumberField,
+} from '@/utils/numericInput';
 import {
   GRANULOMETRY_LABELS,
   MOISTURE_LABELS,
@@ -99,6 +113,11 @@ const HORIZON_COLOR_SWATCHES = [
   '#5B6765',
 ];
 
+interface HorizonDraft extends HorizonLayer {
+  topCmStr: string;
+  bottomCmStr: string;
+}
+
 function createDefaultHorizons(): HorizonLayer[] {
   return [
     { id: 'new-a0', code: 'A0', label: 'Дернина / опад', topCm: 0, bottomCm: 4, colorHex: '#4E4436' },
@@ -106,6 +125,14 @@ function createDefaultHorizons(): HorizonLayer[] {
     { id: 'new-b', code: 'B', label: 'Иллювиальный', topCm: 44, bottomCm: 84, colorHex: '#735338' },
     { id: 'new-c', code: 'C', label: 'Материнская порода', topCm: 84, bottomCm: 120, colorHex: '#B1966C' },
   ];
+}
+
+function toHorizonDrafts(layers: HorizonLayer[]): HorizonDraft[] {
+  return layers.map((layer) => ({
+    ...layer,
+    topCmStr: String(layer.topCm),
+    bottomCmStr: String(layer.bottomCm),
+  }));
 }
 
 export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
@@ -181,13 +208,18 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   const [title, setTitle] = useState(
     editingSample?.title ?? `Точка разреза №${String(nextNumber).padStart(2, '0')}`,
   );
-  const [latitude, setLatitude] = useState(fallbackCoords.lat);
-  const [longitude, setLongitude] = useState(fallbackCoords.lon);
-  const [altitudeM, setAltitudeM] = useState<number>(fallbackCoords.alt);
+  const [latitudeStr, setLatitudeStr] = useState(String(fallbackCoords.lat));
+  const [longitudeStr, setLongitudeStr] = useState(String(fallbackCoords.lon));
+  const [altitudeStr, setAltitudeStr] = useState<string>(
+    fallbackCoords.alt !== undefined && fallbackCoords.alt !== null
+      ? String(fallbackCoords.alt)
+      : '',
+  );
   const [gpsAccuracyM, setGpsAccuracyM] = useState<number | undefined>(
     fallbackCoords.acc,
   );
   const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
   const [gpsStatus, setGpsStatus] = useState<string | null>(
     initialCoordsDraft
       ? initialCoordsDraft.gpsAccuracyM
@@ -197,26 +229,13 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   );
   const [showPinMap, setShowPinMap] = useState(false);
 
-  useEffect(() => {
-    if (!initialCoordsDraft) return;
-    setLatitude(initialCoordsDraft.latitude);
-    setLongitude(initialCoordsDraft.longitude);
-    if (typeof initialCoordsDraft.altitudeM === 'number') {
-      setAltitudeM(initialCoordsDraft.altitudeM);
-    }
-    setGpsAccuracyM(initialCoordsDraft.gpsAccuracyM);
-    setGpsStatus(
-      initialCoordsDraft.gpsAccuracyM
-        ? `Координаты с карты (GPS ±${initialCoordsDraft.gpsAccuracyM.toFixed(1)} м)`
-        : 'Координаты перенесены с точки на карте',
-    );
-  }, [initialCoordsDraft]);
-
-  useRegisterBackLayer(showPinMap, () => setShowPinMap(false), 'capture-pin-map');
-
   const [ph, setPh] = useState(editingSample?.ph ?? 6.1);
-  const [humusPct, setHumusPct] = useState(editingSample?.humusPct ?? 5.2);
-  const [moisturePct, setMoisturePct] = useState(editingSample?.moisturePct ?? 24);
+  const [humusStr, setHumusStr] = useState<string>(
+    String(editingSample?.humusPct ?? 5.2),
+  );
+  const [moistureStr, setMoistureStr] = useState<string>(
+    String(editingSample?.moisturePct ?? 24),
+  );
   const [moistureState, setMoistureState] = useState<MoistureState>(
     editingSample?.moistureState ?? 'fresh',
   );
@@ -229,8 +248,10 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   const [effervescence, setEffervescence] = useState<EffervescenceLevel>(
     editingSample?.effervescence ?? 'none',
   );
-  const [carbonatesDepthCm, setCarbonatesDepthCm] = useState<string>(
-    editingSample?.carbonatesDepthCm ? String(editingSample.carbonatesDepthCm) : '',
+  const [carbonatesDepthStr, setCarbonatesDepthStr] = useState<string>(
+    editingSample?.carbonatesDepthCm !== null && editingSample?.carbonatesDepthCm !== undefined
+      ? String(editingSample.carbonatesDepthCm)
+      : '',
   );
   const [hasPodzolDusting, setHasPodzolDusting] = useState(
     editingSample?.hasPodzolDusting ?? false,
@@ -240,9 +261,11 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   );
   const [hasGleying, setHasGleying] = useState(editingSample?.hasGleying ?? false);
 
-  const [slopeDeg, setSlopeDeg] = useState(editingSample?.usle.slopeDeg ?? 2.0);
-  const [slopeLengthM, setSlopeLengthM] = useState(
-    editingSample?.usle.slopeLengthM ?? 100,
+  const [slopeDegStr, setSlopeDegStr] = useState<string>(
+    String(editingSample?.usle.slopeDeg ?? 2.0),
+  );
+  const [slopeLengthStr, setSlopeLengthStr] = useState<string>(
+    String(editingSample?.usle.slopeLengthM ?? 100),
   );
 
   const [reliefPosition, setReliefPosition] = useState(
@@ -256,18 +279,76 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(
     editingSample?.photoDataUrl,
   );
-  const [horizons, setHorizons] = useState<HorizonLayer[]>(
-    editingSample?.horizons ?? createDefaultHorizons(),
+  const [horizonDrafts, setHorizonDrafts] = useState<HorizonDraft[]>(
+    toHorizonDrafts(editingSample?.horizons ?? createDefaultHorizons()),
   );
   const [advancedOpen, setAdvancedOpen] = useState<boolean>(
     experienceLevel === 'pro',
   );
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const fieldRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  const clearFieldError = (field: string) => {
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const copy = { ...prev };
+      delete copy[field];
+      return copy;
+    });
+  };
+
+  useEffect(() => {
+    if (!initialCoordsDraft) return;
+    setLatitudeStr(String(initialCoordsDraft.latitude));
+    setLongitudeStr(String(initialCoordsDraft.longitude));
+    if (typeof initialCoordsDraft.altitudeM === 'number') {
+      setAltitudeStr(String(initialCoordsDraft.altitudeM));
+    }
+    setGpsAccuracyM(initialCoordsDraft.gpsAccuracyM);
+    clearFieldError('latitude');
+    clearFieldError('longitude');
+    clearFieldError('altitudeM');
+    setGpsError(null);
+    setGpsStatus(
+      initialCoordsDraft.gpsAccuracyM
+        ? `Координаты с карты (GPS ±${initialCoordsDraft.gpsAccuracyM.toFixed(1)} м)`
+        : 'Координаты перенесены с точки на карте',
+    );
+  }, [initialCoordsDraft]);
+
+  useRegisterBackLayer(showPinMap, () => setShowPinMap(false), 'capture-pin-map');
 
   useEffect(() => {
     setAdvancedOpen(experienceLevel === 'pro');
   }, [experienceLevel]);
+
+  const parsedLatitude = parseFiniteNumber(latitudeStr);
+  const parsedLongitude = parseFiniteNumber(longitudeStr);
+  const mapPreviewLat =
+    parsedLatitude !== null && parsedLatitude >= -90 && parsedLatitude <= 90
+      ? parsedLatitude
+      : fallbackCoords.lat;
+  const mapPreviewLon =
+    parsedLongitude !== null && parsedLongitude >= -180 && parsedLongitude <= 180
+      ? parsedLongitude
+      : fallbackCoords.lon;
+
+  const horizons: HorizonLayer[] = useMemo(
+    () =>
+      horizonDrafts.map(({ topCmStr, bottomCmStr, ...rest }) => {
+        const parsedTop = parseFiniteNumber(topCmStr);
+        const parsedBottom = parseFiniteNumber(bottomCmStr);
+        return {
+          ...rest,
+          topCm: parsedTop !== null ? Math.round(parsedTop) : rest.topCm,
+          bottomCm: parsedBottom !== null ? Math.round(parsedBottom) : rest.bottomCm,
+        };
+      }),
+    [horizonDrafts],
+  );
 
   const a1Horizon = horizons.find((h) => h.code === 'A1');
   const a1ThicknessCm = a1Horizon
@@ -277,75 +358,210 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   const resolvedPlotR = resolvePlotRFactor(plot?.regionKey);
   const resolvedRegionKey = plot?.regionKey ?? `r:${resolvedPlotR}`;
 
-  const liveUsle = useMemo(
-    () =>
-      calculateUsle({
-        regionKey: resolvedRegionKey,
-        rFactor: editingSample?.usle.rFactor ?? resolvedPlotR,
-        granulometry,
-        humusPct,
-        slopeDeg,
-        slopeLengthM,
-        cFactorKey: editingSample?.usle.cFactorKey ?? 'winter_cereals',
-        cFactor: editingSample?.usle.cFactor ?? 0.15,
-        pFactorKey: editingSample?.usle.pFactorKey ?? 'contour',
-        pFactor: editingSample?.usle.pFactor ?? 0.55,
-      }),
-    [resolvedRegionKey, resolvedPlotR, granulometry, humusPct, slopeDeg, slopeLengthM, editingSample],
-  );
+  const parsedHumus = parseFiniteNumber(humusStr);
+  const parsedSlopeDeg = parseFiniteNumber(slopeDegStr);
+  const parsedSlopeLength = parseFiniteNumber(slopeLengthStr);
+  const parsedCarbonatesDepth = parseFiniteNumber(carbonatesDepthStr);
 
-  const liveDiagnosis = useMemo(
-    () =>
-      classifySoilDokuchaev({
-        humusPct,
+  const usleState = useMemo((): {
+    result: UsleComputationResult;
+    error: { field: string; message: string } | null;
+  } => {
+    const rFactor = editingSample?.usle.rFactor ?? resolvedPlotR;
+    const cFactorKey = editingSample?.usle.cFactorKey ?? 'winter_cereals';
+    const cFactor = editingSample?.usle.cFactor ?? 0.15;
+    const pFactorKey = editingSample?.usle.pFactorKey ?? 'contour';
+    const pFactor = editingSample?.usle.pFactor ?? 0.55;
+
+    const previewFallback = calculateUsle({
+      regionKey: resolvedRegionKey,
+      rFactor,
+      granulometry,
+      humusPct: editingSample?.humusPct ?? 5.2,
+      slopeDeg: editingSample?.usle.slopeDeg ?? 2.0,
+      slopeLengthM: editingSample?.usle.slopeLengthM ?? 100,
+      cFactorKey,
+      cFactor,
+      pFactorKey,
+      pFactor,
+    });
+
+    if (parsedHumus === null || parsedSlopeDeg === null || parsedSlopeLength === null) {
+      return { result: previewFallback, error: null };
+    }
+
+    try {
+      const computed = calculateUsle({
+        regionKey: resolvedRegionKey,
+        rFactor,
+        granulometry,
+        humusPct: parsedHumus,
+        slopeDeg: parsedSlopeDeg,
+        slopeLengthM: parsedSlopeLength,
+        cFactorKey,
+        cFactor,
+        pFactorKey,
+        pFactor,
+      });
+      return { result: computed, error: null };
+    } catch (err) {
+      const field =
+        err instanceof SoilCalculationError ? err.field : 'slopeLengthM';
+      return {
+        result: previewFallback,
+        error: {
+          field,
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Ошибка расчёта эрозии USLE и фактора LS.',
+        },
+      };
+    }
+  }, [
+    resolvedRegionKey,
+    resolvedPlotR,
+    granulometry,
+    parsedHumus,
+    parsedSlopeDeg,
+    parsedSlopeLength,
+    editingSample,
+  ]);
+
+  const liveUsle = usleState.result;
+
+  const diagnosisState = useMemo((): {
+    result: DokuchaevResult;
+    error: { field: string; message: string } | null;
+  } => {
+    const safeHumus =
+      parsedHumus !== null && parsedHumus >= 0 && parsedHumus <= 100
+        ? parsedHumus
+        : editingSample?.humusPct ?? 5.2;
+
+    const fallbackDiag = classifySoilDokuchaev({
+      humusPct: editingSample?.humusPct ?? 5.2,
+      a1ThicknessCm: 35,
+      ph,
+      granulometry,
+      structure,
+      effervescence,
+      carbonatesDepthCm: null,
+      hasPodzolDusting,
+      isFloodplain,
+      hasGleying,
+      moistureState,
+      usleLossTPerHaYr: liveUsle.soilLossTPerHaYr,
+    });
+
+    try {
+      const computed = classifySoilDokuchaev({
+        humusPct: safeHumus,
         a1ThicknessCm,
         ph,
         granulometry,
         structure,
         effervescence,
-        carbonatesDepthCm: carbonatesDepthCm
-          ? Number.parseInt(carbonatesDepthCm, 10) || null
-          : null,
+        carbonatesDepthCm:
+          parsedCarbonatesDepth !== null ? Math.round(parsedCarbonatesDepth) : null,
         hasPodzolDusting,
         isFloodplain,
         hasGleying,
         moistureState,
         usleLossTPerHaYr: liveUsle.soilLossTPerHaYr,
-      }),
-    [
-      humusPct,
-      a1ThicknessCm,
-      ph,
-      granulometry,
-      structure,
-      effervescence,
-      carbonatesDepthCm,
-      hasPodzolDusting,
-      isFloodplain,
-      hasGleying,
-      moistureState,
-      liveUsle.soilLossTPerHaYr,
-    ],
-  );
+      });
+      return { result: computed, error: null };
+    } catch (err) {
+      return {
+        result: fallbackDiag,
+        error: {
+          field: err instanceof SoilCalculationError ? err.field : 'humusPct',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Ошибка классификации почвы и расчёта бонитета.',
+        },
+      };
+    }
+  }, [
+    parsedHumus,
+    a1ThicknessCm,
+    ph,
+    granulometry,
+    structure,
+    effervescence,
+    parsedCarbonatesDepth,
+    hasPodzolDusting,
+    isFloodplain,
+    hasGleying,
+    moistureState,
+    liveUsle.soilLossTPerHaYr,
+    editingSample?.humusPct,
+  ]);
+
+  const liveDiagnosis = diagnosisState.result;
+
+  const mergedErrors = useMemo(() => {
+    const out: Record<string, string> = { ...errors };
+    if (usleState.error && !out[usleState.error.field]) {
+      out[usleState.error.field] = usleState.error.message;
+    }
+    if (diagnosisState.error && !out[diagnosisState.error.field]) {
+      out[diagnosisState.error.field] = diagnosisState.error.message;
+    }
+    return out;
+  }, [errors, usleState.error, diagnosisState.error]);
+
+  const fieldLabelForKey = (key: string): string => {
+    if (key === 'title') return 'Название точки';
+    if (key === 'latitude') return 'Широта (N)';
+    if (key === 'longitude') return 'Долгота (E)';
+    if (key === 'altitudeM') return 'Высота (м)';
+    if (key === 'humusPct') return copy.humusLabel;
+    if (key === 'moisturePct') return 'Влажность (%)';
+    if (key === 'slopeDeg') return 'Уклон (°)';
+    if (key === 'slopeLengthM') return 'Склон L (м)';
+    if (key === 'carbonatesDepthCm') return 'Глубина карбонатов (см)';
+    if (key.startsWith('horizon:')) return 'Горизонты профиля (см)';
+    return key;
+  };
+
+  const errorFieldNames = useMemo(() => {
+    const seen = new Set<string>();
+    const names: string[] = [];
+    Object.keys(mergedErrors).forEach((k) => {
+      const label = fieldLabelForKey(k);
+      if (!seen.has(label)) {
+        seen.add(label);
+        names.push(label);
+      }
+    });
+    return names;
+  }, [mergedErrors, copy.humusLabel]);
 
   const handleAcquireGps = async () => {
     setGpsLoading(true);
+    setGpsError(null);
     setGpsStatus('Определение GPS-координат...');
     try {
       const pos = await getCurrentGpsPosition({
         enableHighAccuracy: true,
         timeout: 9000,
       });
-      setLatitude(Number(pos.latitude.toFixed(5)));
-      setLongitude(Number(pos.longitude.toFixed(5)));
+      setLatitudeStr(String(Number(pos.latitude.toFixed(5))));
+      setLongitudeStr(String(Number(pos.longitude.toFixed(5))));
       if (pos.altitude !== null) {
-        setAltitudeM(Math.round(pos.altitude));
+        setAltitudeStr(String(Math.round(pos.altitude)));
       }
       setGpsAccuracyM(Number(pos.accuracy.toFixed(1)));
+      clearFieldError('latitude');
+      clearFieldError('longitude');
+      clearFieldError('altitudeM');
       setGpsStatus(`Точка зафиксирована (GPS ±${pos.accuracy.toFixed(1)} м)`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'GPS-сигнал недоступен';
-      setGpsStatus(`${msg} Выберите точку вручную на карте.`);
+      const msg = formatDetailedError(err, 'GPS-сигнал недоступен');
+      setGpsError(`${msg} Выберите точку вручную на карте.`);
+      setGpsStatus(null);
       setShowPinMap(true);
     } finally {
       setGpsLoading(false);
@@ -355,7 +571,8 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   const handleApplyScanner = (result: VisionSoilAnalysis, photo: string) => {
     setPhotoDataUrl(photo);
     setMunsellCode(result.munsellCode);
-    setHumusPct(result.humusMidpointPct);
+    setHumusStr(String(result.humusMidpointPct));
+    clearFieldError('humusPct');
     setStructure(result.visibleStructure);
     setMoistureState(result.moistureState);
     if (!notes.trim()) {
@@ -368,17 +585,18 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
     );
   };
 
-  const updateHorizon = (id: string, patch: Partial<HorizonLayer>) => {
-    setHorizons((prev) =>
+  const updateHorizonDraft = (id: string, patch: Partial<HorizonDraft>) => {
+    setHorizonDrafts((prev) =>
       prev.map((h) => (h.id === id ? { ...h, ...patch } : h)),
     );
   };
 
   const addHorizon = () => {
-    const last = horizons[horizons.length - 1];
-    const start = last ? last.bottomCm : 0;
-    const end = Math.min(160, start + 25);
-    setHorizons((prev) => [
+    const last = horizonDrafts[horizonDrafts.length - 1];
+    const lastBottom = last ? parseFiniteNumber(last.bottomCmStr) ?? last.bottomCm : 0;
+    const start = Math.max(0, Math.round(lastBottom));
+    const end = Math.min(250, start + 25);
+    setHorizonDrafts((prev) => [
       ...prev,
       {
         id: `h-${Date.now()}`,
@@ -386,21 +604,282 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
         label: 'Новый горизонт',
         topCm: start,
         bottomCm: end,
+        topCmStr: String(start),
+        bottomCmStr: String(end),
         colorHex: DEFAULT_HORIZON_COLORS.B,
       },
     ]);
   };
 
   const removeHorizon = (id: string) => {
-    if (horizons.length <= 1) return;
-    setHorizons((prev) => prev.filter((h) => h.id !== id));
+    if (horizonDrafts.length <= 1) return;
+    setHorizonDrafts((prev) => prev.filter((h) => h.id !== id));
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next[`horizon:${id}:topCm`];
+      delete next[`horizon:${id}:bottomCm`];
+      return next;
+    });
+  };
+
+  const validateSingleNumericField = (
+    key: string,
+    raw: string,
+    opts: Parameters<typeof validateNumberField>[1],
+    setter: (next: string) => void,
+  ) => {
+    const normalized = raw.trim().replace(/,/g, '.');
+    if (normalized === '' && opts.required === false) {
+      setter('');
+      clearFieldError(key);
+      return;
+    }
+    const check = validateNumberField(normalized, opts);
+    if (check.error) {
+      setErrors((prev) => ({ ...prev, [key]: check.error! }));
+    } else if (check.value !== null) {
+      setter(String(check.value));
+      clearFieldError(key);
+    }
   };
 
   const handleSaveSample = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaveError(null);
+    setSavedNotice(null);
+
+    const nextErrors: Record<string, string> = {};
+    const orderedKeys: string[] = [
+      'title',
+      'latitude',
+      'longitude',
+      'altitudeM',
+      'humusPct',
+      'moisturePct',
+      'slopeDeg',
+      'slopeLengthM',
+      'carbonatesDepthCm',
+    ];
+
+    if (!title.trim()) {
+      nextErrors.title = 'Обязательное поле «Название точки»: укажите наименование или номер.';
+    }
+
+    const latCheck = validateNumberField(latitudeStr, {
+      label: 'Широта (N)',
+      min: -90,
+      max: 90,
+      required: true,
+    });
+    if (latCheck.error || latCheck.value === null) {
+      nextErrors.latitude = latCheck.error ?? 'Укажите корректную широту (-90..90).';
+    }
+
+    const lonCheck = validateNumberField(longitudeStr, {
+      label: 'Долгота (E)',
+      min: -180,
+      max: 180,
+      required: true,
+    });
+    if (lonCheck.error || lonCheck.value === null) {
+      nextErrors.longitude = lonCheck.error ?? 'Укажите корректную долготу (-180..180).';
+    }
+
+    const altCheck = validateNumberField(altitudeStr, {
+      label: 'Высота (м)',
+      min: -500,
+      max: 9000,
+      unit: 'м',
+      required: false,
+    });
+    if (altCheck.error) {
+      nextErrors.altitudeM = altCheck.error;
+    }
+
+    const humusCheck = validateNumberField(humusStr, {
+      label: copy.humusLabel,
+      min: 0,
+      max: 100,
+      unit: '%',
+      required: true,
+    });
+    if (humusCheck.error || humusCheck.value === null) {
+      nextErrors.humusPct = humusCheck.error ?? 'Укажите запас перегноя от 0 до 100%.';
+    }
+
+    const moistureCheck = validateNumberField(moistureStr, {
+      label: 'Влажность (%)',
+      min: 0,
+      max: 100,
+      unit: '%',
+      required: true,
+    });
+    if (moistureCheck.error || moistureCheck.value === null) {
+      nextErrors.moisturePct = moistureCheck.error ?? 'Укажите влажность от 0 до 100%.';
+    }
+
+    const slopeDegCheck = validateNumberField(slopeDegStr, {
+      label: 'Уклон (°)',
+      min: 0,
+      max: 90,
+      unit: '°',
+      required: true,
+    });
+    if (slopeDegCheck.error || slopeDegCheck.value === null) {
+      nextErrors.slopeDeg = slopeDegCheck.error ?? 'Укажите уклон от 0 до 90°.';
+    }
+
+    const slopeLengthCheck = validateNumberField(slopeLengthStr, {
+      label: 'Склон L (м)',
+      min: 0,
+      max: 2000,
+      unit: 'м',
+      required: true,
+    });
+    if (slopeLengthCheck.error || slopeLengthCheck.value === null) {
+      nextErrors.slopeLengthM = slopeLengthCheck.error ?? 'Укажите длину склона от 0 до 2000 м.';
+    }
+
+    const carbCheck = validateNumberField(carbonatesDepthStr, {
+      label: 'Глубина карбонатов (см)',
+      min: 0,
+      max: 500,
+      unit: 'см',
+      integer: true,
+      required: false,
+    });
+    if (carbCheck.error) {
+      nextErrors.carbonatesDepthCm = carbCheck.error;
+    }
+
+    let hasAdvancedError = Boolean(nextErrors.carbonatesDepthCm);
+    const validatedHorizons: HorizonLayer[] = [];
+
+    for (const h of horizonDrafts) {
+      const topKey = `horizon:${h.id}:topCm`;
+      const botKey = `horizon:${h.id}:bottomCm`;
+      orderedKeys.push(topKey, botKey);
+
+      const topCheck = validateNumberField(h.topCmStr, {
+        label: `Верх ${h.code} (см)`,
+        min: 0,
+        max: 500,
+        unit: 'см',
+        integer: true,
+        required: true,
+      });
+      const botCheck = validateNumberField(h.bottomCmStr, {
+        label: `Низ ${h.code} (см)`,
+        min: 1,
+        max: 500,
+        unit: 'см',
+        integer: true,
+        required: true,
+      });
+
+      if (topCheck.error || topCheck.value === null) {
+        nextErrors[topKey] = topCheck.error ?? 'Укажите верхнюю границу горизонта.';
+        hasAdvancedError = true;
+      }
+      if (botCheck.error || botCheck.value === null) {
+        nextErrors[botKey] = botCheck.error ?? 'Укажите нижнюю границу горизонта.';
+        hasAdvancedError = true;
+      } else if (topCheck.value !== null && botCheck.value <= topCheck.value) {
+        nextErrors[botKey] = `Нижняя граница (${botCheck.value} см) должна быть больше верхней (${topCheck.value} см).`;
+        hasAdvancedError = true;
+      }
+
+      if (topCheck.value !== null && botCheck.value !== null && botCheck.value > topCheck.value) {
+        validatedHorizons.push({
+          id: h.id,
+          code: h.code,
+          label: h.label,
+          topCm: topCheck.value,
+          bottomCm: botCheck.value,
+          colorHex: h.colorHex,
+          munsellCode: h.munsellCode,
+        });
+      }
+    }
+
+    let computedUsle: UsleComputationResult | null = null;
+    let computedDiagnosis: DokuchaevResult | null = null;
+
+    if (
+      humusCheck.value !== null &&
+      slopeDegCheck.value !== null &&
+      slopeLengthCheck.value !== null
+    ) {
+      try {
+        computedUsle = calculateUsle({
+          regionKey: resolvedRegionKey,
+          rFactor: editingSample?.usle.rFactor ?? resolvedPlotR,
+          granulometry,
+          humusPct: humusCheck.value,
+          slopeDeg: slopeDegCheck.value,
+          slopeLengthM: slopeLengthCheck.value,
+          cFactorKey: editingSample?.usle.cFactorKey ?? 'winter_cereals',
+          cFactor: editingSample?.usle.cFactor ?? 0.15,
+          pFactorKey: editingSample?.usle.pFactorKey ?? 'contour',
+          pFactor: editingSample?.usle.pFactor ?? 0.55,
+        });
+      } catch (err) {
+        const targetField =
+          err instanceof SoilCalculationError ? err.field : 'slopeLengthM';
+        nextErrors[targetField] =
+          err instanceof Error
+            ? err.message
+            : 'Ошибка расчёта эрозии USLE и фактора LS.';
+      }
+    }
+
+    if (computedUsle && humusCheck.value !== null) {
+      const a1Layer = validatedHorizons.find((layer) => layer.code === 'A1');
+      const finalA1 = a1Layer
+        ? Math.max(1, a1Layer.bottomCm - a1Layer.topCm)
+        : editingSample?.a1ThicknessCm ?? 35;
+      try {
+        computedDiagnosis = classifySoilDokuchaev({
+          humusPct: humusCheck.value,
+          a1ThicknessCm: finalA1,
+          ph,
+          granulometry,
+          structure,
+          effervescence,
+          carbonatesDepthCm: carbCheck.value !== null ? Math.round(carbCheck.value) : null,
+          hasPodzolDusting,
+          isFloodplain,
+          hasGleying,
+          moistureState,
+          usleLossTPerHaYr: computedUsle.soilLossTPerHaYr,
+        });
+      } catch (err) {
+        const targetField =
+          err instanceof SoilCalculationError ? err.field : 'humusPct';
+        nextErrors[targetField] =
+          err instanceof Error
+            ? err.message
+            : 'Ошибка расчёта классификации и бонитета почвы.';
+      }
+    }
+
+    if (Object.keys(nextErrors).length > 0 || !computedUsle || !computedDiagnosis) {
+      setErrors(nextErrors);
+      if (hasAdvancedError) {
+        setAdvancedOpen(true);
+      }
+      window.setTimeout(() => {
+        scrollToFirstFieldError(orderedKeys, nextErrors, fieldRefs.current);
+      }, 45);
+      return;
+    }
+
+    setErrors({});
     setSaving(true);
 
     try {
+      const lat = latCheck.value!;
+      const lon = lonCheck.value!;
       const now = new Date().toISOString();
       let targetPlotId = plot?.id ?? '';
 
@@ -410,71 +889,74 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
           id: autoPlotId,
           userId: activeUserId,
           name: 'Мой полевой участок',
-          locationLabel: settings?.institutionName || formatCoordsLabel(latitude, longitude),
+          locationLabel: settings?.institutionName || formatCoordsLabel(lat, lon),
           areaHa: 1.0,
-          regionKey: inferRegionKeyFromCoords(latitude, longitude),
+          regionKey: inferRegionKeyFromCoords(lat, lon),
           description: 'Создано при записи первой пробы.',
           createdAt: now,
           updatedAt: now,
         });
-        savePlotCoordinates(autoPlotId, latitude, longitude);
+        savePlotCoordinates(autoPlotId, lat, lon);
         await soilDb.settings.update('default', { activePlotId: autoPlotId });
         targetPlotId = autoPlotId;
       }
 
-      const sortedHorizons = [...horizons].sort((a, b) => a.topCm - b.topCm);
+      const sortedHorizons = [...validatedHorizons].sort((a, b) => a.topCm - b.topCm);
+      const finalA1Layer = sortedHorizons.find((layer) => layer.code === 'A1');
+      const finalA1Thickness = finalA1Layer
+        ? Math.max(1, finalA1Layer.bottomCm - finalA1Layer.topCm)
+        : editingSample?.a1ThicknessCm ?? 35;
+
       const sample: SoilSample = {
         id: editingSample?.id ?? `sample-${Date.now()}`,
         plotId: targetPlotId,
         userId: editingSample?.userId ?? activeUserId,
         sampleNumber: editingSample?.sampleNumber ?? nextNumber,
-        title: title.trim() || `Точка №${nextNumber}`,
+        title: title.trim(),
         collectedAt: editingSample?.collectedAt ?? now,
-        latitude,
-        longitude,
-        altitudeM,
+        latitude: lat,
+        longitude: lon,
+        altitudeM: altCheck.value !== null ? altCheck.value : undefined,
         gpsAccuracyM,
         ph,
-        humusPct,
-        moisturePct,
+        humusPct: humusCheck.value!,
+        moisturePct: moistureCheck.value!,
         moistureState,
         granulometry,
-        a1ThicknessCm,
+        a1ThicknessCm: finalA1Thickness,
         structure,
         effervescence,
-        carbonatesDepthCm: carbonatesDepthCm
-          ? Number.parseInt(carbonatesDepthCm, 10) || null
-          : null,
+        carbonatesDepthCm: carbCheck.value !== null ? Math.round(carbCheck.value) : null,
         hasPodzolDusting,
         isFloodplain,
         hasGleying,
         reliefPosition: reliefPosition.trim() || 'Полевая точка',
         vegetation: vegetation.trim() || 'Естественный покров / пашня',
-        notes: notes.trim() || liveDiagnosis.summary,
+        notes: notes.trim() || computedDiagnosis.summary,
         munsellCode,
         photoDataUrl,
         horizons: sortedHorizons,
         usle: {
-          regionKey: liveUsle.regionKey,
-          rFactor: liveUsle.rFactor,
-          slopeDeg: liveUsle.slopeDeg,
-          slopeLengthM: liveUsle.slopeLengthM,
-          cFactorKey: liveUsle.cFactorKey,
-          cFactor: liveUsle.cFactor,
-          pFactorKey: liveUsle.pFactorKey,
-          pFactor: liveUsle.pFactor,
-          kFactor: liveUsle.kFactor,
-          lsFactor: liveUsle.lsFactor,
-          soilLossTPerHaYr: liveUsle.soilLossTPerHaYr,
-          riskClass: liveUsle.riskClass,
+          regionKey: computedUsle.regionKey,
+          rFactor: computedUsle.rFactor,
+          slopeDeg: computedUsle.slopeDeg,
+          slopeLengthM: computedUsle.slopeLengthM,
+          cFactorKey: computedUsle.cFactorKey,
+          cFactor: computedUsle.cFactor,
+          pFactorKey: computedUsle.pFactorKey,
+          pFactor: computedUsle.pFactor,
+          kFactor: computedUsle.kFactor,
+          lsFactor: computedUsle.lsFactor,
+          soilLossTPerHaYr: computedUsle.soilLossTPerHaYr,
+          riskClass: computedUsle.riskClass,
         },
         diagnosis: {
-          soilType: liveDiagnosis.soilType,
-          bonitetScore: liveDiagnosis.bonitetScore,
-          confidence: liveDiagnosis.confidence,
-          stampLabel: liveDiagnosis.stampLabel,
-          stampTone: liveDiagnosis.stampTone,
-          summary: liveDiagnosis.summary,
+          soilType: computedDiagnosis.soilType,
+          bonitetScore: computedDiagnosis.bonitetScore,
+          confidence: computedDiagnosis.confidence,
+          stampLabel: computedDiagnosis.stampLabel,
+          stampTone: computedDiagnosis.stampTone,
+          summary: computedDiagnosis.summary,
         },
         updatedAt: now,
         syncStatus: 'local',
@@ -487,13 +969,17 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
       onClearEditing();
       onClearCoordsDraft?.();
       onNavigate('journal');
+    } catch (err) {
+      setSaveError(
+        `Не удалось сохранить пробу: ${formatDetailedError(err, 'Ошибка записи в IndexedDB')}`,
+      );
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <form onSubmit={handleSaveSample} className="space-y-5">
+    <form onSubmit={handleSaveSample} noValidate className="space-y-5">
       {/* Input Mode Switcher (at the very top) */}
       <section className="atlas-surface p-3 sm:p-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -625,10 +1111,24 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
               className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-instrument bg-pine px-5 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98]"
             >
               <Save size={16} strokeWidth={2} />
-              <span>{editingSample ? 'Сохранить изменения' : 'Записать в дневник'}</span>
+              <span>{editingSample ? 'Сохранить изменения' : 'Добавить в дневник'}</span>
             </button>
           </div>
         </div>
+        {(errorFieldNames.length > 0 || saveError) && (
+          <div
+            role="alert"
+            className="mt-3 flex items-start gap-2 rounded-instrument border border-status-danger/55 bg-recessed px-3.5 py-2.5 text-xs font-medium text-status-danger"
+          >
+            <AlertCircle size={15} strokeWidth={2} className="mt-0.5 shrink-0" />
+            <div className="min-w-0 flex-1 space-y-0.5">
+              {errorFieldNames.length > 0 && (
+                <div>Исправьте поля: {errorFieldNames.join(', ')}</div>
+              )}
+              {saveError && <div>{saveError}</div>}
+            </div>
+          </div>
+        )}
         {savedNotice && (
           <div className="mt-3 flex items-center gap-2 rounded-instrument border border-pine/40 bg-recessed px-3 py-2 font-mono text-xs text-pine">
             <Check size={14} strokeWidth={2} />
@@ -672,67 +1172,173 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                 НАЗВАНИЕ ТОЧКИ / ГРЯДКИ
               </label>
               <input
+                ref={(el) => {
+                  fieldRefs.current.title = el;
+                }}
                 type="text"
-                required
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-medium text-ink-primary focus:border-pine focus:outline-none"
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  clearFieldError('title');
+                }}
+                onBlur={() => {
+                  if (!title.trim()) {
+                    setErrors((prev) => ({
+                      ...prev,
+                      title: 'Обязательное поле «Название точки»: укажите наименование или номер.',
+                    }));
+                  }
+                }}
+                className={`min-h-[42px] w-full rounded-instrument border bg-recessed px-3 text-sm font-medium text-ink-primary focus:outline-none ${
+                  mergedErrors.title
+                    ? 'border-status-danger focus:border-status-danger'
+                    : 'border-hairline focus:border-pine'
+                }`}
               />
+              <FieldError message={mergedErrors.title} />
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
                   ШИРОТА (N)
                 </label>
                 <input
-                  type="number"
-                  step="0.0001"
-                  value={latitude}
-                  onChange={(e) => setLatitude(Number(e.target.value) || 0)}
-                  className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-2.5 text-xs font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                  ref={(el) => {
+                    fieldRefs.current.latitude = el;
+                  }}
+                  type="text"
+                  inputMode="decimal"
+                  value={latitudeStr}
+                  onChange={(e) => {
+                    const next = sanitizeNumericDraft(e.target.value, {
+                      decimal: true,
+                      allowNegative: true,
+                    });
+                    if (next === null) return;
+                    setLatitudeStr(next);
+                    clearFieldError('latitude');
+                  }}
+                  onBlur={() =>
+                    validateSingleNumericField(
+                      'latitude',
+                      latitudeStr,
+                      { label: 'Широта (N)', min: -90, max: 90, required: true },
+                      setLatitudeStr,
+                    )
+                  }
+                  className={`tabular-mono min-h-[42px] w-full rounded-instrument border bg-recessed px-2.5 text-xs font-semibold text-ink-primary focus:outline-none ${
+                    mergedErrors.latitude
+                      ? 'border-status-danger focus:border-status-danger'
+                      : 'border-hairline focus:border-pine'
+                  }`}
                 />
+                <FieldError message={mergedErrors.latitude} />
               </div>
               <div>
                 <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
                   ДОЛГОТА (E)
                 </label>
                 <input
-                  type="number"
-                  step="0.0001"
-                  value={longitude}
-                  onChange={(e) => setLongitude(Number(e.target.value) || 0)}
-                  className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-2.5 text-xs font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                  ref={(el) => {
+                    fieldRefs.current.longitude = el;
+                  }}
+                  type="text"
+                  inputMode="decimal"
+                  value={longitudeStr}
+                  onChange={(e) => {
+                    const next = sanitizeNumericDraft(e.target.value, {
+                      decimal: true,
+                      allowNegative: true,
+                    });
+                    if (next === null) return;
+                    setLongitudeStr(next);
+                    clearFieldError('longitude');
+                  }}
+                  onBlur={() =>
+                    validateSingleNumericField(
+                      'longitude',
+                      longitudeStr,
+                      { label: 'Долгота (E)', min: -180, max: 180, required: true },
+                      setLongitudeStr,
+                    )
+                  }
+                  className={`tabular-mono min-h-[42px] w-full rounded-instrument border bg-recessed px-2.5 text-xs font-semibold text-ink-primary focus:outline-none ${
+                    mergedErrors.longitude
+                      ? 'border-status-danger focus:border-status-danger'
+                      : 'border-hairline focus:border-pine'
+                  }`}
                 />
+                <FieldError message={mergedErrors.longitude} />
               </div>
               <div>
                 <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
                   ВЫСОТА (М)
                 </label>
                 <input
-                  type="number"
-                  value={altitudeM}
-                  onChange={(e) => setAltitudeM(Number(e.target.value) || 0)}
-                  className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-2.5 text-xs font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                  ref={(el) => {
+                    fieldRefs.current.altitudeM = el;
+                  }}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="необяз."
+                  value={altitudeStr}
+                  onChange={(e) => {
+                    const next = sanitizeNumericDraft(e.target.value, {
+                      decimal: true,
+                      allowNegative: true,
+                    });
+                    if (next === null) return;
+                    setAltitudeStr(next);
+                    clearFieldError('altitudeM');
+                  }}
+                  onBlur={() =>
+                    validateSingleNumericField(
+                      'altitudeM',
+                      altitudeStr,
+                      { label: 'Высота (м)', min: -500, max: 9000, unit: 'м', required: false },
+                      setAltitudeStr,
+                    )
+                  }
+                  className={`tabular-mono min-h-[42px] w-full rounded-instrument border bg-recessed px-2.5 text-xs font-semibold text-ink-primary focus:outline-none ${
+                    mergedErrors.altitudeM
+                      ? 'border-status-danger focus:border-status-danger'
+                      : 'border-hairline focus:border-pine'
+                  }`}
                 />
+                <FieldError message={mergedErrors.altitudeM} />
               </div>
             </div>
 
             {gpsStatus && (
               <div className="font-mono text-[11px] text-pine">{gpsStatus}</div>
             )}
+            {gpsError && (
+              <div
+                role="alert"
+                className="flex items-start gap-1.5 rounded-instrument border border-status-danger/45 bg-recessed px-3 py-2 text-xs text-status-danger"
+              >
+                <AlertCircle size={14} strokeWidth={2} className="mt-0.5 shrink-0" />
+                <span className="min-w-0 break-words">{gpsError}</span>
+              </div>
+            )}
 
             {showPinMap && (
               <MiniPinMap
-                latitude={latitude}
-                longitude={longitude}
+                latitude={mapPreviewLat}
+                longitude={mapPreviewLon}
                 onChange={(lat, lon) => {
-                  setLatitude(lat);
-                  setLongitude(lon);
+                  setLatitudeStr(String(lat));
+                  setLongitudeStr(String(lon));
+                  clearFieldError('latitude');
+                  clearFieldError('longitude');
                 }}
                 onSelectLocation={(res) => {
-                  setLatitude(res.latitude);
-                  setLongitude(res.longitude);
+                  setLatitudeStr(String(res.latitude));
+                  setLongitudeStr(String(res.longitude));
+                  clearFieldError('latitude');
+                  clearFieldError('longitude');
+                  setGpsError(null);
                   setGpsStatus(`Найдено: ${res.shortLabel} (R = ${res.rFactor})`);
                 }}
               />
@@ -750,21 +1356,40 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
                   <span>{copy.humusLabel}</span>
                   <HelpTip topic="humus" />
                 </label>
                 <input
-                  type="number"
-                  min={0.2}
-                  max={18}
-                  step={0.1}
-                  value={humusPct}
-                  onChange={(e) => setHumusPct(Number(e.target.value) || 0.2)}
-                  className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                  ref={(el) => {
+                    fieldRefs.current.humusPct = el;
+                  }}
+                  type="text"
+                  inputMode="decimal"
+                  value={humusStr}
+                  onChange={(e) => {
+                    const next = sanitizeNumericDraft(e.target.value, { decimal: true });
+                    if (next === null) return;
+                    setHumusStr(next);
+                    clearFieldError('humusPct');
+                  }}
+                  onBlur={() =>
+                    validateSingleNumericField(
+                      'humusPct',
+                      humusStr,
+                      { label: copy.humusLabel, min: 0, max: 100, unit: '%', required: true },
+                      setHumusStr,
+                    )
+                  }
+                  className={`tabular-mono min-h-[42px] w-full rounded-instrument border bg-recessed px-3 text-sm font-semibold text-ink-primary focus:outline-none ${
+                    mergedErrors.humusPct
+                      ? 'border-status-danger focus:border-status-danger'
+                      : 'border-hairline focus:border-pine'
+                  }`}
                 />
+                <FieldError message={mergedErrors.humusPct} />
                 {copy.humusFieldHint && (
                   <p className="mt-1 text-[10px] leading-snug text-ink-muted">
                     {copy.humusFieldHint}
@@ -777,14 +1402,33 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                   <HelpTip topic="moisture" />
                 </label>
                 <input
-                  type="number"
-                  min={2}
-                  max={95}
-                  step={1}
-                  value={moisturePct}
-                  onChange={(e) => setMoisturePct(Number(e.target.value) || 5)}
-                  className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                  ref={(el) => {
+                    fieldRefs.current.moisturePct = el;
+                  }}
+                  type="text"
+                  inputMode="decimal"
+                  value={moistureStr}
+                  onChange={(e) => {
+                    const next = sanitizeNumericDraft(e.target.value, { decimal: true });
+                    if (next === null) return;
+                    setMoistureStr(next);
+                    clearFieldError('moisturePct');
+                  }}
+                  onBlur={() =>
+                    validateSingleNumericField(
+                      'moisturePct',
+                      moistureStr,
+                      { label: 'Влажность (%)', min: 0, max: 100, unit: '%', required: true },
+                      setMoistureStr,
+                    )
+                  }
+                  className={`tabular-mono min-h-[42px] w-full rounded-instrument border bg-recessed px-3 text-sm font-semibold text-ink-primary focus:outline-none ${
+                    mergedErrors.moisturePct
+                      ? 'border-status-danger focus:border-status-danger'
+                      : 'border-hairline focus:border-pine'
+                  }`}
                 />
+                <FieldError message={mergedErrors.moisturePct} />
               </div>
               <div>
                 <label className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
@@ -792,29 +1436,67 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                   <HelpTip topic="clinometer" />
                 </label>
                 <input
-                  type="number"
-                  min={0}
-                  max={45}
-                  step={0.5}
-                  value={slopeDeg}
-                  onChange={(e) => setSlopeDeg(Number(e.target.value) || 0)}
-                  className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                  ref={(el) => {
+                    fieldRefs.current.slopeDeg = el;
+                  }}
+                  type="text"
+                  inputMode="decimal"
+                  value={slopeDegStr}
+                  onChange={(e) => {
+                    const next = sanitizeNumericDraft(e.target.value, { decimal: true });
+                    if (next === null) return;
+                    setSlopeDegStr(next);
+                    clearFieldError('slopeDeg');
+                  }}
+                  onBlur={() =>
+                    validateSingleNumericField(
+                      'slopeDeg',
+                      slopeDegStr,
+                      { label: 'Уклон (°)', min: 0, max: 90, unit: '°', required: true },
+                      setSlopeDegStr,
+                    )
+                  }
+                  className={`tabular-mono min-h-[42px] w-full rounded-instrument border bg-recessed px-3 text-sm font-semibold text-ink-primary focus:outline-none ${
+                    mergedErrors.slopeDeg
+                      ? 'border-status-danger focus:border-status-danger'
+                      : 'border-hairline focus:border-pine'
+                  }`}
                 />
+                <FieldError message={mergedErrors.slopeDeg} />
               </div>
               <div>
                 <label className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
-                  <span>СКЛОН λ (М)</span>
+                  <span>СКЛОН L (М)</span>
                   <HelpTip topic="ls_factor" />
                 </label>
                 <input
-                  type="number"
-                  min={5}
-                  max={1000}
-                  step={5}
-                  value={slopeLengthM}
-                  onChange={(e) => setSlopeLengthM(Number(e.target.value) || 20)}
-                  className="tabular-mono min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                  ref={(el) => {
+                    fieldRefs.current.slopeLengthM = el;
+                  }}
+                  type="text"
+                  inputMode="decimal"
+                  value={slopeLengthStr}
+                  onChange={(e) => {
+                    const next = sanitizeNumericDraft(e.target.value, { decimal: true });
+                    if (next === null) return;
+                    setSlopeLengthStr(next);
+                    clearFieldError('slopeLengthM');
+                  }}
+                  onBlur={() =>
+                    validateSingleNumericField(
+                      'slopeLengthM',
+                      slopeLengthStr,
+                      { label: 'Склон L (м)', min: 0, max: 2000, unit: 'м', required: true },
+                      setSlopeLengthStr,
+                    )
+                  }
+                  className={`tabular-mono min-h-[42px] w-full rounded-instrument border bg-recessed px-3 text-sm font-semibold text-ink-primary focus:outline-none ${
+                    mergedErrors.slopeLengthM
+                      ? 'border-status-danger focus:border-status-danger'
+                      : 'border-hairline focus:border-pine'
+                  }`}
                 />
+                <FieldError message={mergedErrors.slopeLengthM} />
               </div>
             </div>
 
@@ -961,13 +1643,44 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                         </button>
                       ))}
                       <input
-                        type="number"
+                        ref={(el) => {
+                          fieldRefs.current.carbonatesDepthCm = el;
+                        }}
+                        type="text"
+                        inputMode="numeric"
                         placeholder="см"
-                        value={carbonatesDepthCm}
-                        onChange={(e) => setCarbonatesDepthCm(e.target.value)}
-                        className="tabular-mono h-[36px] w-20 rounded-instrument border border-hairline bg-recessed px-2 text-xs text-ink-primary focus:border-pine focus:outline-none"
+                        value={carbonatesDepthStr}
+                        onChange={(e) => {
+                          const next = sanitizeNumericDraft(e.target.value, {
+                            decimal: false,
+                          });
+                          if (next === null) return;
+                          setCarbonatesDepthStr(next);
+                          clearFieldError('carbonatesDepthCm');
+                        }}
+                        onBlur={() =>
+                          validateSingleNumericField(
+                            'carbonatesDepthCm',
+                            carbonatesDepthStr,
+                            {
+                              label: 'Глубина карбонатов (см)',
+                              min: 0,
+                              max: 500,
+                              unit: 'см',
+                              integer: true,
+                              required: false,
+                            },
+                            setCarbonatesDepthStr,
+                          )
+                        }
+                        className={`tabular-mono h-[36px] w-20 rounded-instrument border bg-recessed px-2 text-xs text-ink-primary focus:outline-none ${
+                          mergedErrors.carbonatesDepthCm
+                            ? 'border-status-danger focus:border-status-danger'
+                            : 'border-hairline focus:border-pine'
+                        }`}
                       />
                     </div>
+                    <FieldError message={mergedErrors.carbonatesDepthCm} />
                   </div>
 
                   <div>
@@ -1064,93 +1777,127 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                   </div>
 
                   <div className="space-y-2.5">
-                    {horizons.map((h) => (
-                      <div
-                        key={h.id}
-                        className="rounded-instrument border border-hairline bg-recessed p-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap gap-1">
-                            {HORIZON_CODES.map((code) => (
-                              <button
-                                key={code}
-                                type="button"
-                                onClick={() =>
-                                  updateHorizon(h.id, {
-                                    code,
-                                    colorHex: DEFAULT_HORIZON_COLORS[code],
-                                  })
-                                }
-                                className={`h-7 rounded-[4px] border px-2 font-mono text-[11px] font-bold ${
-                                  h.code === code
-                                    ? 'border-pine bg-pine text-ink-onPine'
-                                    : 'border-hairline bg-card text-ink-secondary'
+                    {horizonDrafts.map((h) => {
+                      const topKey = `horizon:${h.id}:topCm`;
+                      const botKey = `horizon:${h.id}:bottomCm`;
+                      return (
+                        <div
+                          key={h.id}
+                          className="rounded-instrument border border-hairline bg-recessed p-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap gap-1">
+                              {HORIZON_CODES.map((code) => (
+                                <button
+                                  key={code}
+                                  type="button"
+                                  onClick={() =>
+                                    updateHorizonDraft(h.id, {
+                                      code,
+                                      colorHex: DEFAULT_HORIZON_COLORS[code],
+                                    })
+                                  }
+                                  className={`h-7 rounded-[4px] border px-2 font-mono text-[11px] font-bold ${
+                                    h.code === code
+                                      ? 'border-pine bg-pine text-ink-onPine'
+                                      : 'border-hairline bg-card text-ink-secondary'
+                                  }`}
+                                >
+                                  {code}
+                                </button>
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => removeHorizon(h.id)}
+                              disabled={horizonDrafts.length <= 1}
+                              className="text-ink-muted hover:text-status-danger disabled:opacity-30"
+                              aria-label="Удалить горизонт"
+                            >
+                              <Trash2 size={14} strokeWidth={1.75} />
+                            </button>
+                          </div>
+
+                          <div className="mt-2.5 grid grid-cols-12 gap-2">
+                            <input
+                              type="text"
+                              value={h.label}
+                              onChange={(e) =>
+                                updateHorizonDraft(h.id, { label: e.target.value })
+                              }
+                              className="col-span-12 min-h-[36px] min-w-0 rounded-instrument border border-hairline bg-card px-2.5 text-xs text-ink-primary focus:border-pine focus:outline-none sm:col-span-6"
+                            />
+                            <div className="col-span-6 sm:col-span-3">
+                              <input
+                                ref={(el) => {
+                                  fieldRefs.current[topKey] = el;
+                                }}
+                                type="text"
+                                inputMode="numeric"
+                                value={h.topCmStr}
+                                onChange={(e) => {
+                                  const next = sanitizeNumericDraft(e.target.value, {
+                                    decimal: false,
+                                  });
+                                  if (next === null) return;
+                                  updateHorizonDraft(h.id, { topCmStr: next });
+                                  clearFieldError(topKey);
+                                }}
+                                aria-label={`Верх горизонта ${h.code} (см)`}
+                                className={`tabular-mono min-h-[36px] w-full min-w-0 rounded-instrument border bg-card px-2 text-xs text-ink-primary focus:outline-none ${
+                                  mergedErrors[topKey]
+                                    ? 'border-status-danger focus:border-status-danger'
+                                    : 'border-hairline focus:border-pine'
                                 }`}
-                              >
-                                {code}
-                              </button>
+                              />
+                              <FieldError message={mergedErrors[topKey]} />
+                            </div>
+                            <div className="col-span-6 sm:col-span-3">
+                              <input
+                                ref={(el) => {
+                                  fieldRefs.current[botKey] = el;
+                                }}
+                                type="text"
+                                inputMode="numeric"
+                                value={h.bottomCmStr}
+                                onChange={(e) => {
+                                  const next = sanitizeNumericDraft(e.target.value, {
+                                    decimal: false,
+                                  });
+                                  if (next === null) return;
+                                  updateHorizonDraft(h.id, { bottomCmStr: next });
+                                  clearFieldError(botKey);
+                                }}
+                                aria-label={`Низ горизонта ${h.code} (см)`}
+                                className={`tabular-mono min-h-[36px] w-full min-w-0 rounded-instrument border bg-card px-2 text-xs text-ink-primary focus:outline-none ${
+                                  mergedErrors[botKey]
+                                    ? 'border-status-danger focus:border-status-danger'
+                                    : 'border-hairline focus:border-pine'
+                                }`}
+                              />
+                              <FieldError message={mergedErrors[botKey]} />
+                            </div>
+                          </div>
+
+                          <div className="mt-2 flex items-center gap-1.5">
+                            {HORIZON_COLOR_SWATCHES.map((hex) => (
+                              <button
+                                key={hex}
+                                type="button"
+                                onClick={() => updateHorizonDraft(h.id, { colorHex: hex })}
+                                aria-label={`Цвет ${hex}`}
+                                style={{ backgroundColor: hex }}
+                                className={`h-5 w-5 rounded-[3px] border ${
+                                  h.colorHex === hex
+                                    ? 'scale-110 border-pine ring-1 ring-pine'
+                                    : 'border-black/25'
+                                }`}
+                              />
                             ))}
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => removeHorizon(h.id)}
-                            disabled={horizons.length <= 1}
-                            className="text-ink-muted hover:text-status-danger disabled:opacity-30"
-                            aria-label="Удалить горизонт"
-                          >
-                            <Trash2 size={14} strokeWidth={1.75} />
-                          </button>
                         </div>
-
-                        <div className="mt-2.5 grid grid-cols-12 gap-2">
-                          <input
-                            type="text"
-                            value={h.label}
-                            onChange={(e) => updateHorizon(h.id, { label: e.target.value })}
-                            className="col-span-12 min-h-[36px] min-w-0 rounded-instrument border border-hairline bg-card px-2.5 text-xs text-ink-primary focus:border-pine focus:outline-none sm:col-span-6"
-                          />
-                          <input
-                            type="number"
-                            min={0}
-                            max={200}
-                            value={h.topCm}
-                            onChange={(e) =>
-                              updateHorizon(h.id, { topCm: Math.max(0, Number(e.target.value) || 0) })
-                            }
-                            className="tabular-mono col-span-6 min-h-[36px] min-w-0 rounded-instrument border border-hairline bg-card px-2 text-xs text-ink-primary focus:border-pine focus:outline-none sm:col-span-3"
-                          />
-                          <input
-                            type="number"
-                            min={1}
-                            max={250}
-                            value={h.bottomCm}
-                            onChange={(e) =>
-                              updateHorizon(h.id, {
-                                bottomCm: Math.max(h.topCm + 1, Number(e.target.value) || 10),
-                              })
-                            }
-                            className="tabular-mono col-span-6 min-h-[36px] min-w-0 rounded-instrument border border-hairline bg-card px-2 text-xs text-ink-primary focus:border-pine focus:outline-none sm:col-span-3"
-                          />
-                        </div>
-
-                        <div className="mt-2 flex items-center gap-1.5">
-                          {HORIZON_COLOR_SWATCHES.map((hex) => (
-                            <button
-                              key={hex}
-                              type="button"
-                              onClick={() => updateHorizon(h.id, { colorHex: hex })}
-                              aria-label={`Цвет ${hex}`}
-                              style={{ backgroundColor: hex }}
-                              className={`h-5 w-5 rounded-[3px] border ${
-                                h.colorHex === hex
-                                  ? 'scale-110 border-pine ring-1 ring-pine'
-                                  : 'border-black/25'
-                              }`}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -1158,6 +1905,53 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Bottom Submit + Validation Summary Bar */}
+      <section className="atlas-surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div className="min-w-0 flex-1">
+          {errorFieldNames.length > 0 || saveError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 text-xs font-medium text-status-danger"
+            >
+              <AlertCircle size={15} strokeWidth={2} className="mt-0.5 shrink-0" />
+              <div className="min-w-0 space-y-0.5">
+                {errorFieldNames.length > 0 && (
+                  <div>Исправьте поля: {errorFieldNames.join(', ')}</div>
+                )}
+                {saveError && <div>{saveError}</div>}
+              </div>
+            </div>
+          ) : (
+            <div className="text-xs text-ink-secondary">
+              Проверьте замеры и сохраните пробу в полевой журнал.
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {editingSample && (
+            <button
+              type="button"
+              onClick={() => {
+                onClearEditing();
+                onNavigate('journal');
+              }}
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3 text-xs font-medium text-ink-secondary"
+            >
+              <X size={15} strokeWidth={1.75} className="shrink-0" />
+              <span>Отмена</span>
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-instrument bg-pine px-5 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98]"
+          >
+            <Save size={16} strokeWidth={2} />
+            <span>{editingSample ? 'Сохранить изменения' : 'Добавить в дневник'}</span>
+          </button>
+        </div>
+      </section>
     </form>
   );
 };

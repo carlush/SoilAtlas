@@ -21,7 +21,9 @@ import {
   getHorizonTopicId,
 } from '@/data/helpGlossary';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
+import { notifyAppToast } from '@/services/appNotifications';
 import { useRegisterBackLayer } from '@/services/backNavigation';
+import { formatDetailedError } from '@/utils/errorFormat';
 import { getLevelCopy } from '@/utils/levelLabels';
 import {
   EFFERVESCENCE_LABELS,
@@ -291,6 +293,11 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                 setLoadingDemo(true);
                 try {
                   await onLoadDemo();
+                } catch (err) {
+                  notifyAppToast(
+                    'err',
+                    `Не удалось загрузить демо-примеры: ${formatDetailedError(err)}`,
+                  );
                 } finally {
                   setLoadingDemo(false);
                 }

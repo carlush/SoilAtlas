@@ -1,3 +1,4 @@
+import { SoilCalculationError } from '@/utils/numericInput';
 import type {
   EffervescenceLevel,
   GranulometryType,
@@ -53,6 +54,28 @@ const GRANULOMETRY_POINTS: Record<GranulometryType, number> = {
  * Deterministic soil classifier grounded in V. V. Dokuchaev genetic soil science.
  */
 export function classifySoilDokuchaev(input: DokuchaevInput): DokuchaevResult {
+  if (!Number.isFinite(input.humusPct) || input.humusPct < 0 || input.humusPct > 100) {
+    throw new SoilCalculationError(
+      'humusPct',
+      'Оценка бонитета / классификация Докучаева',
+      `Ошибка расчёта бонитета: некорректное значение гумуса (${input.humusPct}%). Укажите от 0 до 100%.`,
+    );
+  }
+  if (!Number.isFinite(input.a1ThicknessCm) || input.a1ThicknessCm <= 0) {
+    throw new SoilCalculationError(
+      'a1ThicknessCm',
+      'Оценка мощности гумусового горизонта',
+      `Ошибка расчёта бонитета: мощность горизонта A₁ (${input.a1ThicknessCm} см) должна быть больше 0.`,
+    );
+  }
+  if (!Number.isFinite(input.ph) || input.ph <= 0 || input.ph > 14) {
+    throw new SoilCalculationError(
+      'ph',
+      'Оценка кислотности (бонитет)',
+      `Ошибка расчёта бонитета: некорректный pH (${input.ph}).`,
+    );
+  }
+
   const humusScore = Math.round(Math.min(100, Math.max(0, (input.humusPct / 7.2) * 100)));
   const thicknessScore = Math.round(
     Math.min(100, Math.max(0, (input.a1ThicknessCm / 55) * 100)),

@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { MiniPinMap } from '@/components/map/MiniPinMap';
+import { FieldError } from '@/components/ui/FieldError';
 import { soilDb } from '@/db/soilDb';
 import {
   clampRFactor,
@@ -31,6 +32,12 @@ import {
   reverseGeocodeLocation,
   type LocationSearchResult,
 } from '@/services/geolocation';
+import { formatDetailedError } from '@/utils/errorFormat';
+import {
+  sanitizeNumericDraft,
+  scrollToFirstFieldError,
+  validateNumberField,
+} from '@/utils/numericInput';
 import type {
   AppSettings,
   NavLayout,
@@ -82,9 +89,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   const [plotName, setPlotName] = useState('');
   const [locationLabel, setLocationLabel] = useState('');
   const [areaHa, setAreaHa] = useState('2.5');
-  const [rFactorValue, setRFactorValue] = useState<number>(() =>
-    estimateRFactorByCoords(55.7558, 37.6173),
-  );
+  const initialDefaultR = estimateRFactorByCoords(55.7558, 37.6173);
+  const [rFactorValue, setRFactorValue] = useState<number>(initialDefaultR);
+  const [rFactorText, setRFactorText] = useState<string>(String(initialDefaultR));
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const plotFieldRefs = useRef<Record<string, HTMLElement | null>>({});
   const [description, setDescription] = useState('');
   const [pickedLat, setPickedLat] = useState<number>(55.7558);
   const [pickedLon, setPickedLon] = useState<number>(37.6173);
@@ -115,12 +125,16 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   }, [menuOpen, helpOpen, createOpen]);
 
   const openCreatePlotModal = () => {
+    const defR = estimateRFactorByCoords(55.7558, 37.6173);
     setPlotName('');
     setLocationLabel('');
     setAreaHa('2.5');
     setPickedLat(55.7558);
     setPickedLon(37.6173);
-    setRFactorValue(estimateRFactorByCoords(55.7558, 37.6173));
+    setRFactorValue(defR);
+    setRFactorText(String(defR));
+    setFormErrors({});
+    setSubmitError(null);
     setDescription('');
     setHasPickedLocation(false);
     setRegionSpoilerOpen(false);
@@ -156,6 +170,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     const nextR = manualROverride ? rFactorValue : resolved.rFactor;
     if (!manualROverride) {
       setRFactorValue(resolved.rFactor);
+      setRFactorText(String(resolved.rFactor));
     }
     setGeocodingLoading(false);
     setLocationHint(
@@ -175,6 +190,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     const nextR = manualROverride ? rFactorValue : res.rFactor;
     if (!manualROverride) {
       setRFactorValue(res.rFactor);
+      setRFactorText(String(res.rFactor));
     }
     setLocationHint(
       `${formatCoordsLabel(res.latitude, res.longitude)} · ${res.shortLabel} · R = ${nextR}`,
@@ -185,6 +201,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     const nextR = estimateRFactorByCoords(pickedLat, pickedLon, locationLabel);
     setManualROverride(false);
     setRFactorValue(nextR);
+    setRFactorText(String(nextR));
+    setFormErrors((prev) => {
+      if (!prev.rFactor) return prev;
+      const copy = { ...prev };
+      delete copy.rFactor;
+      return copy;
+    });
     setLocationHint(
       `${formatCoordsLabel(pickedLat, pickedLon)} · авторасчёт R = ${nextR}`,
     );
@@ -199,8 +222,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
       const lon = Number(pos.longitude.toFixed(5));
       await resolvePointLocation(lat, lon, `GPS ±${Math.round(pos.accuracy)} м`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'GPS недоступен';
-      setLocationHint(`${msg} Выберите точку вручную на карте.`);
+      setLocationHint(`${formatDetailedError(err, 'GPS недоступен')} — выберите точку вручную на карте.`);
     } finally {
       setGpsLoading(false);
     }
@@ -208,20 +230,63 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!plotName.trim()) return;
-    await onCreatePlot({
-      name: plotName.trim(),
-      locationLabel: locationLabel.trim() || formatCoordsLabel(pickedLat, pickedLon),
-      areaHa: Math.max(0.1, Number.parseFloat(areaHa) || 1.0),
-      regionKey: encodePlotRegionKey(rFactorValue),
-      description: description.trim() || 'Полевой участок мониторинга плодородия почв.',
-      centerLat: hasPickedLocation ? pickedLat : undefined,
-      centerLon: hasPickedLocation ? pickedLon : undefined,
+    setSubmitError(null);
+    const nextErrors: Record<string, string> = {};
+
+    if (!plotName.trim()) {
+      nextErrors.plotName = 'Обязательное поле: введите название участка.';
+    }
+    const areaCheck = validateNumberField(areaHa, {
+      label: 'Площадь (га)',
+      min: 0.01,
+      max: 100000,
+      unit: 'га',
+      required: true,
     });
-    setPlotName('');
-    setDescription('');
-    setCreateOpen(false);
-    setMenuOpen(false);
+    if (areaCheck.error || areaCheck.value === null) {
+      nextErrors.areaHa = areaCheck.error ?? 'Укажите корректную площадь участка.';
+    }
+
+    const rCheck = validateNumberField(rFactorText, {
+      label: 'Индекс R',
+      min: 40,
+      max: 250,
+      integer: true,
+      required: true,
+    });
+    if (rCheck.error || rCheck.value === null) {
+      nextErrors.rFactor = rCheck.error ?? 'Укажите целое значение R от 40 до 250.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFormErrors(nextErrors);
+      if (nextErrors.rFactor) {
+        setRegionSpoilerOpen(true);
+      }
+      window.setTimeout(() => {
+        scrollToFirstFieldError(['plotName', 'areaHa', 'rFactor'], nextErrors, plotFieldRefs.current);
+      }, 40);
+      return;
+    }
+
+    try {
+      await onCreatePlot({
+        name: plotName.trim(),
+        locationLabel: locationLabel.trim() || formatCoordsLabel(pickedLat, pickedLon),
+        areaHa: areaCheck.value!,
+        regionKey: encodePlotRegionKey(rCheck.value!),
+        description: description.trim() || 'Полевой участок мониторинга плодородия почв.',
+        centerLat: hasPickedLocation ? pickedLat : undefined,
+        centerLon: hasPickedLocation ? pickedLon : undefined,
+      });
+      setPlotName('');
+      setDescription('');
+      setFormErrors({});
+      setCreateOpen(false);
+      setMenuOpen(false);
+    } catch (err) {
+      setSubmitError(formatDetailedError(err, 'Не удалось создать участок.'));
+    }
   };
 
   const handleToggleGlobalHints = async () => {
@@ -512,6 +577,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             </div>
 
             <form
+              noValidate
               onSubmit={handleCreateSubmit}
               className="flex-1 space-y-3.5 overflow-y-auto overflow-x-hidden px-4 py-4 sm:px-5"
             >
@@ -520,13 +586,28 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                   Название участка
                 </label>
                 <input
+                  ref={(el) => {
+                    plotFieldRefs.current.plotName = el;
+                  }}
                   type="text"
-                  required
                   value={plotName}
-                  onChange={(e) => setPlotName(e.target.value)}
+                  onChange={(e) => {
+                    setPlotName(e.target.value);
+                    setFormErrors((prev) => {
+                      if (!prev.plotName) return prev;
+                      const copy = { ...prev };
+                      delete copy.plotName;
+                      return copy;
+                    });
+                  }}
                   placeholder="Например: Поле №3 у лесополосы"
-                  className="min-h-[44px] w-full rounded-instrument border border-hairline bg-paper px-3 text-sm text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none"
+                  className={`min-h-[44px] w-full rounded-instrument border bg-paper px-3 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none ${
+                    formErrors.plotName
+                      ? 'border-status-danger focus:border-status-danger'
+                      : 'border-hairline focus:border-pine'
+                  }`}
                 />
+                <FieldError message={formErrors.plotName} />
               </div>
 
               <div className="space-y-2 rounded-instrument border border-hairline bg-recessed p-3">
@@ -577,13 +658,44 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                     Площадь (га)
                   </label>
                   <input
-                    type="number"
-                    step="0.1"
-                    min="0.1"
+                    ref={(el) => {
+                      plotFieldRefs.current.areaHa = el;
+                    }}
+                    type="text"
+                    inputMode="decimal"
                     value={areaHa}
-                    onChange={(e) => setAreaHa(e.target.value)}
-                    className="tabular-mono min-h-[44px] w-full rounded-instrument border border-hairline bg-paper px-3 text-sm text-ink-primary focus:border-pine focus:outline-none"
+                    onChange={(e) => {
+                      const next = sanitizeNumericDraft(e.target.value, { decimal: true });
+                      if (next === null) return;
+                      setAreaHa(next);
+                      setFormErrors((prev) => {
+                        if (!prev.areaHa) return prev;
+                        const copy = { ...prev };
+                        delete copy.areaHa;
+                        return copy;
+                      });
+                    }}
+                    onBlur={() => {
+                      const check = validateNumberField(areaHa, {
+                        label: 'Площадь (га)',
+                        min: 0.01,
+                        max: 100000,
+                        unit: 'га',
+                        required: true,
+                      });
+                      if (check.error) {
+                        setFormErrors((prev) => ({ ...prev, areaHa: check.error! }));
+                      } else if (check.value !== null) {
+                        setAreaHa(String(check.value));
+                      }
+                    }}
+                    className={`tabular-mono min-h-[44px] w-full rounded-instrument border bg-paper px-3 text-sm text-ink-primary focus:outline-none ${
+                      formErrors.areaHa
+                        ? 'border-status-danger focus:border-status-danger'
+                        : 'border-hairline focus:border-pine'
+                    }`}
                   />
+                  <FieldError message={formErrors.areaHa} />
                 </div>
                 <div className="sm:col-span-2">
                   <label className="mb-1 block font-mono text-[11px] uppercase tracking-[0.06em] text-ink-secondary">
@@ -648,26 +760,67 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                         step={1}
                         value={rFactorValue}
                         onChange={(e) => {
+                          const clamped = clampRFactor(Number(e.target.value));
                           setManualROverride(true);
-                          setRFactorValue(clampRFactor(Number(e.target.value)));
+                          setRFactorValue(clamped);
+                          setRFactorText(String(clamped));
+                          setFormErrors((prev) => {
+                            if (!prev.rFactor) return prev;
+                            const copy = { ...prev };
+                            delete copy.rFactor;
+                            return copy;
+                          });
                         }}
                         aria-label="Ползунок индекса R"
                         className="h-2 flex-1 cursor-pointer accent-pine"
                       />
                       <input
-                        type="number"
-                        min={40}
-                        max={250}
-                        step={1}
-                        value={rFactorValue}
+                        ref={(el) => {
+                          plotFieldRefs.current.rFactor = el;
+                        }}
+                        type="text"
+                        inputMode="numeric"
+                        value={rFactorText}
                         onChange={(e) => {
+                          const next = sanitizeNumericDraft(e.target.value, { decimal: false });
+                          if (next === null) return;
                           setManualROverride(true);
-                          setRFactorValue(clampRFactor(Number(e.target.value)));
+                          setRFactorText(next);
+                          const parsed = Number(next);
+                          if (next && Number.isFinite(parsed) && parsed >= 40 && parsed <= 250) {
+                            setRFactorValue(Math.round(parsed));
+                          }
+                          setFormErrors((prev) => {
+                            if (!prev.rFactor) return prev;
+                            const copy = { ...prev };
+                            delete copy.rFactor;
+                            return copy;
+                          });
+                        }}
+                        onBlur={() => {
+                          const check = validateNumberField(rFactorText, {
+                            label: 'Индекс R',
+                            min: 40,
+                            max: 250,
+                            integer: true,
+                            required: true,
+                          });
+                          if (check.error) {
+                            setFormErrors((prev) => ({ ...prev, rFactor: check.error! }));
+                          } else if (check.value !== null) {
+                            setRFactorValue(check.value);
+                            setRFactorText(String(check.value));
+                          }
                         }}
                         aria-label="Числовое значение индекса R"
-                        className="tabular-mono min-h-[38px] w-20 rounded-instrument border border-hairline bg-card px-2 text-center text-sm font-bold text-pine focus:border-pine focus:outline-none"
+                        className={`tabular-mono min-h-[38px] w-20 rounded-instrument border bg-card px-2 text-center text-sm font-bold text-pine focus:outline-none ${
+                          formErrors.rFactor
+                            ? 'border-status-danger focus:border-status-danger'
+                            : 'border-hairline focus:border-pine'
+                        }`}
                       />
                     </div>
+                    <FieldError message={formErrors.rFactor} />
                   </div>
                 )}
               </div>
@@ -684,6 +837,24 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                   className="w-full rounded-instrument border border-hairline bg-paper px-3 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none"
                 />
               </div>
+
+              {(Object.keys(formErrors).length > 0 || submitError) && (
+                <div className="rounded-instrument border border-status-danger/50 bg-recessed px-3 py-2 text-xs text-status-danger">
+                  {Object.keys(formErrors).length > 0 && (
+                    <div>
+                      Исправьте поля:{' '}
+                      {[
+                        formErrors.plotName && 'Название участка',
+                        formErrors.areaHa && 'Площадь (га)',
+                        formErrors.rFactor && 'Индекс R',
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </div>
+                  )}
+                  {submitError && <div className="mt-1">{submitError}</div>}
+                </div>
+              )}
 
               <div
                 className="flex flex-wrap items-center justify-end gap-2 border-t border-hairline pt-3"
