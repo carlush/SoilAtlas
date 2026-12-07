@@ -29,18 +29,24 @@ export interface AgroChatReply {
   fallbackError?: string;
 }
 
+export interface AgroChatHistoryMessage {
+  role: 'user' | 'model';
+  text: string;
+}
+
 export interface AgroChatExtraContext {
   plots?: Plot[];
   samples?: SoilSample[];
+  history?: AgroChatHistoryMessage[];
 }
 
 const LEVEL_SYSTEM_INSTRUCTIONS: Record<ExperienceLevel, string> = {
   beginner:
-    'Уровень пользователя: НОВИЧОК (школьник или начинающий садовод). Объясняй термины (pH, гумус, бонитет, эрозия) живым понятным языком, а дозы переводи в кг/сотку и граммы на грядку 3×1 м.',
+    'Уровень пользователя: НОВИЧОК (начинающий / школьник / садовод). Пиши максимально дружелюбно и понятно, без сложных научных терминов (если термин необходим — сразу кратко объясни его простыми словами). Все нормы и дозы указывай строго в привычных бытовых мерах: граммах, столовых ложках или вёдрах на 1 м², на грядку 3×1 м или в кг на сотку.',
   hobbyist:
-    'Уровень пользователя: ЛЮБИТЕЛЬ / САДОВОД. Минимум латыни, максимум практики: какие культуры подойдут и сколько граммов или кг доломитовой муки и удобрений вносить на сотку или грядку 3×1 м.',
+    'Уровень пользователя: ЛЮБИТЕЛЬ (практикующий дачник / огородник). Общайся в деловом, практичном ключе без лишней латыни, делая акцент на конкретных сроках внесения, совместимости удобрений и экономии сил и средств. Нормы приводи в понятных дачных мерах на 1 м²/грядку и на сотку (а при больших участках дополняй кг/га).',
   pro:
-    'Уровень пользователя: ПРОФИ (почвовед, агроном). Отвечай профессионально с опорой на классификацию В. В. Докучаева, гранулометрию Н. А. Качинского, коды Munsell, горизонты A₀–G и нормы в т/га и кг д.в./га.',
+    'Уровень пользователя: ПРОФИ (агроном / почвовед / учёный). Выдерживай строгий научный стиль с точной терминологией (pH KCl, гидролитическая кислотность Hг, ЕКО, д.в. NPK, коэффициенты минерализации и гумификации, индекс USLE), сухо и без бытовой популяризации. Все расчёты приводи строго в кг д.в./га или т/га.',
 };
 
 function buildContextSummary(plots: Plot[], samples: SoilSample[]): string {
@@ -76,6 +82,7 @@ async function buildOfflineFallback(
   experienceLevel: ExperienceLevel,
   photoDataUrl: string | undefined,
   thinkingMode: AiThinkingMode,
+  history: AgroChatHistoryMessage[],
   fallbackReason?: string,
 ): Promise<AgroChatReply> {
   const photoScan = photoDataUrl
@@ -90,6 +97,7 @@ async function buildOfflineFallback(
       plots: contextPlots,
       samples: contextSamples,
       attachedPhotoScan: photoScan,
+      history,
     },
   );
 
@@ -127,6 +135,7 @@ export async function askDigitalSoilScientist(
       : sample
         ? [sample]
         : [];
+  const history = (extraContext?.history ?? []).slice(-12);
 
   if (settings?.aiProvider === 'offline' && settings?.aiModeManualOffline) {
     return buildOfflineFallback(
@@ -136,6 +145,7 @@ export async function askDigitalSoilScientist(
       experienceLevel,
       photoDataUrl,
       thinkingMode,
+      history,
     );
   }
 
@@ -147,6 +157,7 @@ export async function askDigitalSoilScientist(
       experienceLevel,
       photoDataUrl,
       thinkingMode,
+      history,
       '[Offline: нет подключения к интернету]',
     );
   }
@@ -159,6 +170,7 @@ export async function askDigitalSoilScientist(
       experienceLevel,
       photoDataUrl,
       thinkingMode,
+      history,
       '[Supabase не настроен в сборке: отсутствуют VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY]',
     );
   }
@@ -176,6 +188,8 @@ export async function askDigitalSoilScientist(
       body: {
         prompt: userMessage,
         systemPrompt,
+        experienceLevel,
+        history,
         photoBase64: photoDataUrl,
         thinkingMode,
       },
@@ -219,6 +233,7 @@ export async function askDigitalSoilScientist(
       experienceLevel,
       photoDataUrl,
       thinkingMode,
+      history,
       detailedReason,
     );
   }

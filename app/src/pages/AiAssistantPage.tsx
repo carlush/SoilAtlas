@@ -24,7 +24,12 @@ import { HelpTip } from '@/components/help/HelpTip';
 import { findMatchingGlossaryTerms } from '@/data/helpGlossary';
 import { soilDb } from '@/db/soilDb';
 import {
+  buildAdaptiveQuickPrompts,
+  type AdaptiveQuickPrompt,
+} from '@/services/aiQuickPrompts';
+import {
   askDigitalSoilScientist,
+  type AgroChatHistoryMessage,
   type AiThinkingMode,
 } from '@/services/agroChatAi';
 import { useRegisterBackLayer } from '@/services/backNavigation';
@@ -98,69 +103,7 @@ async function resizeChatPhoto(file: File): Promise<string> {
   });
 }
 
-function getDynamicQuickPrompts(
-  level: ExperienceLevel,
-  attachedPlotCount: number,
-  attachedSampleCount: number,
-): string[] {
-  if (attachedSampleCount >= 2) {
-    return level === 'pro'
-      ? [
-          'Сравни выбранные разрезы по pH(KCl), гумусу и смыву USLE',
-          'Дифференцированная система удобрения и мелиорации по точкам',
-          'Выдели наиболее эрозионно-опасный и кислый контур',
-        ]
-      : [
-          'Сравни выбранные пробы и подскажи, где земля лучше',
-          'Где нужна доломитовая мука или защита от смыва?',
-          'Какие культуры лучше посадить в каждой из этих точек?',
-        ];
-  }
-
-  if (attachedSampleCount === 1) {
-    return level === 'pro'
-      ? [
-          'Рассчитай норму туков (кг д.в./га) и CaCO₃ по этой пробе',
-          'Подбери оптимальный севооборот с учётом pH(KCl) и USLE',
-          'Оцени эрозионный риск и противоэрозионные меры',
-        ]
-      : [
-          'Что лучше посадить по этой пробе?',
-          'Сколько доломитки и удобрений внести на сотку и грядку 3×1 м?',
-          'Что исправить в этой точке в первую очередь?',
-        ];
-  }
-
-  if (attachedPlotCount >= 1) {
-    return [
-      'Составь сезонный план работ для участка (весна / лето / осень)',
-      'Что проверить на участке в первую очередь?',
-      'Как уменьшить смыв земли и удержать влагу на участке?',
-    ];
-  }
-
-  if (level === 'beginner') {
-    return [
-      'Как правильно взять пробу земли для проверки?',
-      'Как без приборов определить, кислая ли земля?',
-      'С чего начать уход за новым участком?',
-    ];
-  }
-
-  if (level === 'pro') {
-    return [
-      'Методика оценки бонитета и смыва USLE на склонах',
-      'Полевая диагностика карбонатов и гранулометрии по Качинскому',
-      'Балансовый расчёт NPK в действующем веществе под урожайность',
-    ];
-  }
-
-  return [
-    'Когда и как вносить доломитовую муку на грядки?',
-    'Как быстро поднять гумус компостом и сидератами?',
-    'Базовая норма удобрений на сотку и грядку 3×1 м',
-  ];
-}
+// Adaptive quick prompt generation moved to '@/services/aiQuickPrompts'
 
 export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
   plots,
@@ -274,12 +217,24 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
 
   const quickPrompts = useMemo(
     () =>
-      getDynamicQuickPrompts(
-        experienceLevel,
-        attachedPlots.length,
-        attachedSamples.length,
-      ),
-    [experienceLevel, attachedPlots.length, attachedSamples.length],
+      buildAdaptiveQuickPrompts({
+        level: experienceLevel,
+        attachedPlots,
+        attachedSamples,
+        availableSamples: allUserSamples,
+        activePlot,
+        hasPhoto: Boolean(photoDataUrl),
+        history: aiHistory,
+      }),
+    [
+      experienceLevel,
+      attachedPlots,
+      attachedSamples,
+      allUserSamples,
+      activePlot,
+      photoDataUrl,
+      aiHistory,
+    ],
   );
 
   const groupedSamplesByPlot = useMemo(() => {
@@ -334,7 +289,11 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
     }
   };
 
-  const handleSend = async (overridePrompt?: string) => {
+  const handleSend = async (
+    overridePrompt?: string,
+    overridePlots?: Plot[],
+    overrideSamples?: SoilSample[],
+  ) => {
     const rawPrompt = (overridePrompt ?? question).trim();
     const attachedPhoto = photoDataUrl;
     const effectivePrompt =
@@ -344,19 +303,32 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         : '');
     if (!effectivePrompt || loading) return;
 
+    const effectivePlots = overridePlots ?? attachedPlots;
+    const effectiveSamples = overrideSamples ?? attachedSamples;
+
     const summaryLabels: string[] = [
-      ...attachedPlots.map((p) => `Участок: ${p.name}`),
-      ...attachedSamples.map(
+      ...effectivePlots.map((p) => `Участок: ${p.name}`),
+      ...effectiveSamples.map(
         (s) =>
           `Проба №${String(s.sampleNumber).padStart(2, '0')} (pH ${s.ph.toFixed(1)}, гумус ${s.humusPct.toFixed(1)}%)`,
       ),
     ];
 
+    const recentHistory: AgroChatHistoryMessage[] = [];
+    aiHistory.slice(-6).forEach((entry) => {
+      if (entry.prompt?.trim()) {
+        recentHistory.push({ role: 'user', text: entry.prompt.trim() });
+      }
+      if (entry.response?.trim()) {
+        recentHistory.push({ role: 'model', text: entry.response.trim() });
+      }
+    });
+
     setLoading(true);
     setNotice(null);
     try {
-      const primaryPlot = attachedPlots[0] ?? null;
-      const primarySample = attachedSamples[0] ?? null;
+      const primaryPlot = effectivePlots[0] ?? null;
+      const primarySample = effectiveSamples[0] ?? null;
       const reply = await askDigitalSoilScientist(
         effectivePrompt,
         primaryPlot,
@@ -365,8 +337,9 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         experienceLevel,
         attachedPhoto,
         {
-          plots: attachedPlots,
-          samples: attachedSamples,
+          plots: effectivePlots,
+          samples: effectiveSamples,
+          history: recentHistory,
         },
         thinkingMode,
       );
@@ -376,8 +349,8 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         plotId: primaryPlot?.id ?? primarySample?.plotId ?? activePlot?.id ?? 'general',
         userId: activeUser.id,
         sampleId: primarySample?.id,
-        attachedPlotIds: attachedPlots.map((p) => p.id),
-        attachedSampleIds: attachedSamples.map((s) => s.id),
+        attachedPlotIds: effectivePlots.map((p) => p.id),
+        attachedSampleIds: effectiveSamples.map((s) => s.id),
         attachedSummaryLabels: summaryLabels,
         engine: reply.engine,
         experienceLevel,
@@ -408,6 +381,31 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleQuickPromptClick = async (chip: AdaptiveQuickPrompt) => {
+    if (loading) return;
+    let nextPlotIds = attachedPlotIds;
+    let nextPlots = attachedPlots;
+    if (chip.autoAttachPlotIds && chip.autoAttachPlotIds.length > 0) {
+      nextPlotIds = Array.from(new Set([...attachedPlotIds, ...chip.autoAttachPlotIds]));
+      nextPlots = nextPlotIds
+        .map((id) => plotMap.get(id))
+        .filter((p): p is Plot => Boolean(p));
+      setAttachedPlotIds(nextPlotIds);
+    }
+
+    let nextSampleIds = attachedSampleIds;
+    let nextSamples = attachedSamples;
+    if (chip.autoAttachSampleIds && chip.autoAttachSampleIds.length > 0) {
+      nextSampleIds = Array.from(new Set([...attachedSampleIds, ...chip.autoAttachSampleIds]));
+      nextSamples = nextSampleIds
+        .map((id) => sampleMap.get(id))
+        .filter((s): s is SoilSample => Boolean(s));
+      setAttachedSampleIds(nextSampleIds);
+    }
+
+    await handleSend(chip.prompt, nextPlots, nextSamples);
   };
 
   const handleClearHistory = async () => {
@@ -799,18 +797,28 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         )}
 
         {/* Dynamic Quick Prompt Chips */}
-        <div className="mt-3 flex min-w-0 flex-wrap gap-1.5 border-t border-hairline pt-3">
-          {quickPrompts.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              onClick={() => handleSend(chip)}
-              disabled={loading}
-              className="min-h-[34px] max-w-full rounded-full border border-hairline bg-recessed px-3 py-1.5 text-left text-[11px] leading-snug whitespace-normal text-ink-secondary transition-colors hover:border-pine hover:text-ink-primary disabled:opacity-50"
-            >
-              {chip}
-            </button>
-          ))}
+        <div className="mt-3 min-w-0 border-t border-hairline pt-3">
+          <div className="mb-2 flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+            <span>
+              {aiHistory.length > 0
+                ? 'Уточняющие вопросы по диалогу'
+                : 'Подсказки для старта'}
+            </span>
+            <span>{quickPrompts.length}</span>
+          </div>
+          <div className="flex min-w-0 flex-nowrap gap-1.5 overflow-x-auto pb-1.5 snap-x snap-mandatory sm:flex-wrap sm:overflow-visible sm:pb-0">
+            {quickPrompts.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => void handleQuickPromptClick(chip)}
+                disabled={loading}
+                className="min-h-[34px] shrink-0 snap-start rounded-full border border-hairline bg-recessed px-3 py-1.5 text-left text-[11px] leading-snug whitespace-nowrap text-ink-secondary transition-colors hover:border-pine hover:text-ink-primary disabled:opacity-50 sm:max-w-full sm:shrink sm:whitespace-normal"
+              >
+                {chip.prompt}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Thinking Mode Switcher + Composer Form */}
