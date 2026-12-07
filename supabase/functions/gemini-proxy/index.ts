@@ -9,6 +9,10 @@ const corsHeaders: Record<string, string> = {
 };
 
 const GEMINI_MODEL = 'gemini-4-hydrogen';
+const GEMINI_FALLBACK_MODEL = 'gemini-flash-latest';
+const DEFAULT_GROQ_MODEL = 'qwen/qwen3.8-27b';
+const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
+const HIGH_MODE_RETRY_DELAY_MS = 800;
 
 type ExperienceLevel = 'beginner' | 'hobbyist' | 'pro';
 
@@ -99,6 +103,304 @@ interface GeminiResponsePayload {
   };
 }
 
+interface GroqChoice {
+  message?: {
+    content?: string;
+    reasoning?: string;
+  };
+}
+
+interface GroqResponsePayload {
+  choices?: GroqChoice[];
+  error?: {
+    message?: string;
+    type?: string;
+    code?: string;
+  };
+}
+
+interface ModelAttemptResult {
+  ok: boolean;
+  status: number;
+  model: string;
+  text?: string;
+  thoughts?: string;
+  error?: string;
+}
+
+type ConversationTurn = { role: 'user' | 'model'; parts: GeminiPart[] };
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function stripThinkTags(raw: string): { text: string; thoughts: string } {
+  const thoughtChunks: string[] = [];
+  const cleaned = raw
+    .replace(/<think>([\s\S]*?)<\/think>/gi, (_match, inner: string) => {
+      const trimmedInner = inner.trim();
+      if (trimmedInner) thoughtChunks.push(trimmedInner);
+      return '';
+    })
+    .replace(/^<\/?think>\s*/gi, '')
+    .trim();
+  return {
+    text: cleaned,
+    thoughts: thoughtChunks.join('\n\n').trim(),
+  };
+}
+
+async function invokeGeminiModel(params: {
+  model: string;
+  apiKey: string;
+  contents: ConversationTurn[];
+  systemPrompt: string;
+  useThinkingConfig: boolean;
+  thinkingMode: 'fast' | 'thinking';
+  responseMimeType?: string;
+}): Promise<ModelAttemptResult> {
+  const generationConfig: Record<string, unknown> = {};
+
+  // Only Gemini 4 Hydrogen supports discrete thinkingLevel; gemini-flash-latest omits thinkingConfig.
+  if (params.useThinkingConfig) {
+    generationConfig.thinkingConfig =
+      params.thinkingMode === 'thinking'
+        ? { thinkingLevel: 'high', includeThoughts: true }
+        : { thinkingLevel: 'low', includeThoughts: false };
+  }
+
+  if (params.responseMimeType) {
+    generationConfig.responseMimeType = params.responseMimeType;
+  }
+
+  const geminiPayload: Record<string, unknown> = {
+    contents: params.contents,
+  };
+
+  if (Object.keys(generationConfig).length > 0) {
+    geminiPayload.generationConfig = generationConfig;
+  }
+
+  if (params.systemPrompt) {
+    geminiPayload.systemInstruction = {
+      parts: [{ text: params.systemPrompt }],
+    };
+  }
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${params.model}:generateContent`;
+
+  let upstreamRes: Response;
+  try {
+    upstreamRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-goog-api-key': params.apiKey,
+      },
+      body: JSON.stringify(geminiPayload),
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      model: params.model,
+      error: `Network error (${params.model}): ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    };
+  }
+
+  const rawText = await upstreamRes.text();
+
+  if (!upstreamRes.ok) {
+    let errorMessage = rawText || upstreamRes.statusText || 'Gemini API error';
+    try {
+      const parsedErr = JSON.parse(rawText) as GeminiResponsePayload;
+      if (parsedErr.error?.message) {
+        errorMessage = `${parsedErr.error.status ? `${parsedErr.error.status}: ` : ''}${parsedErr.error.message}`;
+      }
+    } catch {
+      // Keep rawText as errorMessage
+    }
+    return {
+      ok: false,
+      status: upstreamRes.status,
+      model: params.model,
+      error: `[${params.model} ${upstreamRes.status}] ${errorMessage}`,
+    };
+  }
+
+  let data: GeminiResponsePayload;
+  try {
+    data = JSON.parse(rawText) as GeminiResponsePayload;
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      model: params.model,
+      error: `Invalid JSON returned by ${params.model}: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    };
+  }
+
+  const candidate = data.candidates?.[0];
+  const responseParts = candidate?.content?.parts ?? [];
+  const thoughtChunks: string[] = [];
+  const answerChunks: string[] = [];
+
+  for (const part of responseParts) {
+    if (typeof part.text !== 'string' || !part.text) continue;
+    if (part.thought === true) {
+      thoughtChunks.push(part.text);
+    } else {
+      answerChunks.push(part.text);
+    }
+  }
+
+  const text = answerChunks.join('\n').trim();
+  const thoughts = thoughtChunks.join('\n\n').trim();
+
+  if (!text) {
+    const blockReason = data.promptFeedback?.blockReason;
+    const finishReason = candidate?.finishReason;
+    const diagnostic =
+      blockReason || finishReason
+        ? `Empty ${params.model} response (blockReason=${blockReason ?? 'none'}, finishReason=${finishReason ?? 'none'})`
+        : `${params.model} returned an empty response with no candidate text parts.`;
+    return {
+      ok: false,
+      status: 502,
+      model: params.model,
+      error: diagnostic,
+    };
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    model: params.model,
+    text,
+    thoughts,
+  };
+}
+
+async function invokeGroqModel(params: {
+  apiKey: string;
+  model: string;
+  contents: ConversationTurn[];
+  systemPrompt: string;
+  thinkingMode: 'fast' | 'thinking';
+}): Promise<ModelAttemptResult> {
+  const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [];
+
+  if (params.systemPrompt) {
+    messages.push({ role: 'system', content: params.systemPrompt });
+  }
+
+  for (const turn of params.contents) {
+    const textContent = turn.parts
+      .map((p) => (typeof p.text === 'string' ? p.text.trim() : ''))
+      .filter(Boolean)
+      .join('\n')
+      .trim();
+    if (!textContent) continue;
+    messages.push({
+      role: turn.role === 'model' ? 'assistant' : 'user',
+      content: textContent,
+    });
+  }
+
+  let upstreamRes: Response;
+  try {
+    upstreamRes = await fetch(GROQ_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${params.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: params.model,
+        messages,
+        temperature: 0.4,
+      }),
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      model: params.model,
+      error: `Network error (Groq ${params.model}): ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    };
+  }
+
+  const rawText = await upstreamRes.text();
+
+  if (!upstreamRes.ok) {
+    let errorMessage = rawText || upstreamRes.statusText || 'Groq API error';
+    try {
+      const parsedErr = JSON.parse(rawText) as GroqResponsePayload;
+      if (parsedErr.error?.message) {
+        errorMessage = `${parsedErr.error.type ? `${parsedErr.error.type}: ` : ''}${parsedErr.error.message}`;
+      }
+    } catch {
+      // Keep rawText as errorMessage
+    }
+    return {
+      ok: false,
+      status: upstreamRes.status,
+      model: params.model,
+      error: `[Groq ${params.model} ${upstreamRes.status}] ${errorMessage}`,
+    };
+  }
+
+  let data: GroqResponsePayload;
+  try {
+    data = JSON.parse(rawText) as GroqResponsePayload;
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      model: params.model,
+      error: `Invalid JSON returned by Groq (${params.model}): ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+    };
+  }
+
+  const messageObj = data.choices?.[0]?.message;
+  const rawContent =
+    typeof messageObj?.content === 'string' ? messageObj.content.trim() : '';
+  const stripped = stripThinkTags(rawContent);
+  const rawReasoning =
+    typeof messageObj?.reasoning === 'string' ? messageObj.reasoning.trim() : '';
+
+  const text = stripped.text;
+  const thoughts =
+    params.thinkingMode === 'thinking'
+      ? [rawReasoning, stripped.thoughts].filter(Boolean).join('\n\n').trim()
+      : '';
+
+  if (!text) {
+    return {
+      ok: false,
+      status: 502,
+      model: params.model,
+      error: `Groq (${params.model}) returned an empty message content.`,
+    };
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    model: params.model,
+    text,
+    thoughts,
+  };
+}
+
 function stripDataUrlPrefix(raw: string): { base64: string; detectedMime?: string } {
   const trimmed = raw.trim();
   const commaIdx = trimmed.indexOf(',');
@@ -135,13 +437,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
-  const apiKey = Deno.env.get('GEMINI_API_KEY')?.trim();
-  if (!apiKey) {
-    return jsonResponse(
-      { error: 'GEMINI_API_KEY is not configured in Supabase Secrets' },
-      500,
-    );
-  }
+  const geminiApiKey = Deno.env.get('GEMINI_API_KEY')?.trim() ?? '';
+  const groqApiKey = Deno.env.get('GROQ_API_KEY')?.trim() ?? '';
+  const groqModel = Deno.env.get('GROQ_MODEL')?.trim() || DEFAULT_GROQ_MODEL;
 
   let body: ProxyRequestBody;
   try {
@@ -160,11 +458,38 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
   const systemPrompt =
     typeof body.systemPrompt === 'string' ? body.systemPrompt.trim() : '';
+  const hasPhoto = Boolean(
+    typeof body.photoBase64 === 'string' && body.photoBase64.trim(),
+  );
 
-  if (!prompt && !body.photoBase64) {
+  if (!prompt && !hasPhoto) {
     return jsonResponse(
       { error: 'Either prompt or photoBase64 is required.' },
       400,
+    );
+  }
+
+  const responseMimeType =
+    typeof body.responseMimeType === 'string' && body.responseMimeType.trim()
+      ? body.responseMimeType.trim()
+      : undefined;
+  const isStructuredJsonRequest = Boolean(responseMimeType);
+  const isGeminiOnly = hasPhoto || isStructuredJsonRequest;
+
+  if (isGeminiOnly && !geminiApiKey) {
+    return jsonResponse(
+      { error: 'GEMINI_API_KEY is not configured in Supabase Secrets' },
+      500,
+    );
+  }
+
+  if (!geminiApiKey && !groqApiKey) {
+    return jsonResponse(
+      {
+        error:
+          'Neither GEMINI_API_KEY nor GROQ_API_KEY is configured in Supabase Secrets',
+      },
+      500,
     );
   }
 
@@ -172,7 +497,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (prompt) {
     parts.push({ text: prompt });
   }
-  if (typeof body.photoBase64 === 'string' && body.photoBase64.trim()) {
+  if (hasPhoto && typeof body.photoBase64 === 'string') {
     const { base64, detectedMime } = stripDataUrlPrefix(body.photoBase64);
     parts.push({
       inline_data: {
@@ -187,24 +512,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const thinkingMode = body.thinkingMode === 'thinking' ? 'thinking' : 'fast';
 
-  // Gemini 4 Hydrogen uses discrete thinkingLevel ("low" | "medium" | "high" | "xhigh")
-  // rather than numeric thinkingBudget, with includeThoughts enabled in thinking mode.
-  const thinkingConfig =
-    thinkingMode === 'thinking'
-      ? { thinkingLevel: 'high', includeThoughts: true }
-      : { thinkingLevel: 'low', includeThoughts: false };
-
-  const generationConfig: Record<string, unknown> = {
-    thinkingConfig,
-  };
-
-  if (
-    typeof body.responseMimeType === 'string' &&
-    body.responseMimeType.trim()
-  ) {
-    generationConfig.responseMimeType = body.responseMimeType.trim();
-  }
-
   const level: ExperienceLevel =
     body.experienceLevel === 'beginner' ||
     body.experienceLevel === 'pro' ||
@@ -212,8 +519,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       ? body.experienceLevel
       : 'hobbyist';
 
-  const contents: Array<{ role: 'user' | 'model'; parts: GeminiPart[] }> = [];
-  if (Array.isArray(body.history) && !generationConfig.responseMimeType) {
+  const contents: ConversationTurn[] = [];
+  if (Array.isArray(body.history) && !isStructuredJsonRequest) {
     for (const item of body.history.slice(-12)) {
       if (!item || (item.role !== 'user' && item.role !== 'model')) continue;
       const text = typeof item.text === 'string' ? item.text.trim() : '';
@@ -237,12 +544,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
     contents.push({ role: 'user', parts });
   }
 
-  const geminiPayload: Record<string, unknown> = {
-    contents,
-    generationConfig,
-  };
-
-  const isStructuredJsonRequest = Boolean(generationConfig.responseMimeType);
   let effectiveSystemPrompt = systemPrompt;
 
   if (!isStructuredJsonRequest) {
@@ -276,99 +577,97 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
   }
 
-  if (effectiveSystemPrompt) {
-    geminiPayload.systemInstruction = {
-      parts: [{ text: effectiveSystemPrompt }],
-    };
-  }
+  const failures: string[] = [];
+  let lastStatus = 502;
+  let lastModel: string = GEMINI_MODEL;
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const recordFailure = (res: ModelAttemptResult) => {
+    lastStatus = res.status;
+    lastModel = res.model;
+    if (res.error) failures.push(res.error);
+  };
 
-  let upstreamRes: Response;
-  try {
-    upstreamRes = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-goog-api-key': apiKey,
-      },
-      body: JSON.stringify(geminiPayload),
+  const successJson = (res: ModelAttemptResult): Response =>
+    jsonResponse({
+      text: res.text,
+      thoughts: res.thoughts ?? '',
+      model: res.model,
+      thinkingMode,
     });
-  } catch (err) {
-    return jsonResponse(
-      {
-        error: `Upstream request to Google Gemini failed: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      },
-      502,
-    );
-  }
 
-  const rawText = await upstreamRes.text();
+  const tryGemini = async (
+    model: string,
+    useThinkingConfig: boolean,
+  ): Promise<ModelAttemptResult | null> => {
+    if (!geminiApiKey) return null;
+    const res = await invokeGeminiModel({
+      model,
+      apiKey: geminiApiKey,
+      contents,
+      systemPrompt: effectiveSystemPrompt,
+      useThinkingConfig,
+      thinkingMode,
+      responseMimeType,
+    });
+    if (!res.ok) recordFailure(res);
+    return res;
+  };
 
-  if (!upstreamRes.ok) {
-    let errorMessage = rawText || upstreamRes.statusText || 'Gemini API error';
-    try {
-      const parsedErr = JSON.parse(rawText) as GeminiResponsePayload;
-      if (parsedErr.error?.message) {
-        errorMessage = `${parsedErr.error.status ? `${parsedErr.error.status}: ` : ''}${parsedErr.error.message}`;
-      }
-    } catch {
-      // Keep rawText as errorMessage
+  const tryGroq = async (): Promise<ModelAttemptResult | null> => {
+    if (!groqApiKey) return null;
+    const res = await invokeGroqModel({
+      apiKey: groqApiKey,
+      model: groqModel,
+      contents,
+      systemPrompt: effectiveSystemPrompt,
+      thinkingMode,
+    });
+    if (!res.ok) recordFailure(res);
+    return res;
+  };
+
+  const steps: Array<() => Promise<ModelAttemptResult | null>> = isGeminiOnly
+    ? [
+        // Photo / JSON requests: strictly Gemini cascade (GEMINI_MODEL -> gemini-flash-latest).
+        () => tryGemini(GEMINI_MODEL, true),
+        () => tryGemini(GEMINI_FALLBACK_MODEL, false),
+      ]
+    : thinkingMode === 'thinking'
+      ? [
+          // High mode text chat: GEMINI_MODEL (with 1 retry after 800ms on 503/429) -> gemini-flash-latest -> Groq
+          async () => {
+            const first = await tryGemini(GEMINI_MODEL, true);
+            if (first && !first.ok && (first.status === 503 || first.status === 429)) {
+              await delay(HIGH_MODE_RETRY_DELAY_MS);
+              return await tryGemini(GEMINI_MODEL, true);
+            }
+            return first;
+          },
+          () => tryGemini(GEMINI_FALLBACK_MODEL, false),
+          () => tryGroq(),
+        ]
+      : [
+          // Medium (fast) mode text chat: gemini-flash-latest -> GEMINI_MODEL -> Groq
+          () => tryGemini(GEMINI_FALLBACK_MODEL, false),
+          () => tryGemini(GEMINI_MODEL, true),
+          () => tryGroq(),
+        ];
+
+  for (const runStep of steps) {
+    const res = await runStep();
+    if (res?.ok) {
+      return successJson(res);
     }
-    return jsonResponse(
-      { error: errorMessage, status: upstreamRes.status, model: GEMINI_MODEL },
-      upstreamRes.status,
-    );
   }
 
-  let data: GeminiResponsePayload;
-  try {
-    data = JSON.parse(rawText) as GeminiResponsePayload;
-  } catch (err) {
-    return jsonResponse(
-      {
-        error: `Invalid JSON returned by Gemini API: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      },
-      502,
-    );
-  }
-
-  const candidate = data.candidates?.[0];
-  const responseParts = candidate?.content?.parts ?? [];
-
-  const thoughtChunks: string[] = [];
-  const answerChunks: string[] = [];
-
-  for (const part of responseParts) {
-    if (typeof part.text !== 'string' || !part.text) continue;
-    if (part.thought === true) {
-      thoughtChunks.push(part.text);
-    } else {
-      answerChunks.push(part.text);
-    }
-  }
-
-  const text = answerChunks.join('\n').trim();
-  const thoughts = thoughtChunks.join('\n\n').trim();
-
-  if (!text) {
-    const blockReason = data.promptFeedback?.blockReason;
-    const finishReason = candidate?.finishReason;
-    const diagnostic =
-      blockReason || finishReason
-        ? `Empty Gemini response (blockReason=${blockReason ?? 'none'}, finishReason=${finishReason ?? 'none'})`
-        : 'Gemini returned an empty response with no candidate text parts.';
-    return jsonResponse({ error: diagnostic, model: GEMINI_MODEL }, 502);
-  }
-
-  return jsonResponse({
-    text,
-    thoughts,
-    model: GEMINI_MODEL,
-    thinkingMode,
-  });
+  return jsonResponse(
+    {
+      error:
+        failures.join(' | ') ||
+        'All configured cloud AI models failed to generate a response.',
+      status: lastStatus,
+      model: lastModel,
+    },
+    lastStatus >= 400 && lastStatus < 600 ? lastStatus : 502,
+  );
 });
