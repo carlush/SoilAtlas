@@ -988,7 +988,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
             <div className="mt-0.5 text-xs text-ink-secondary">
               {inputMode === 'manual'
                 ? 'Прямой ввод полевых замеров — для хранения и расчёта без фото'
-                : 'Нейросеть или Vision AI заполнит форму параметров как черновик по фото'}
+                : 'ИИ-Почвовед заполнит форму параметров как черновик по фото'}
             </div>
           </div>
 

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertTriangle,
+  BrainCircuit,
   Cpu,
   Database,
   Download,
@@ -14,12 +15,12 @@ import {
   RotateCcw,
   Save,
   Settings,
-  Sparkles,
   Trash2,
   Upload,
   UserCheck,
   WifiOff,
   X,
+  Zap,
 } from 'lucide-react';
 import { CloudAuthPanel } from '@/components/auth/CloudAuthPanel';
 import { PasswordStrengthHint } from '@/components/auth/PasswordStrengthHint';
@@ -42,7 +43,10 @@ import {
 } from '@/services/supabaseSync';
 import { formatDetailedError } from '@/utils/errorFormat';
 import {
+  AI_LEVEL_META,
   EXPERIENCE_LEVEL_META,
+  resolveAiMode,
+  type AiIntelligenceLevel,
   type AiReportRecord,
   type AppSettings,
   type ExperienceLevel,
@@ -173,10 +177,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [clearingData, setClearingData] = useState(false);
 
   // Section 4: AI & Updates
-  const [aiProvider, setAiProvider] = useState<'gemini' | 'offline'>(
-    settings?.aiProvider === 'offline' && settings?.aiModeManualOffline
-      ? 'offline'
-      : 'gemini',
+  const [aiMode, setAiMode] = useState<AiIntelligenceLevel>(() =>
+    resolveAiMode(settings),
   );
   const [checkingUpdate, setCheckingUpdate] = useState(false);
 
@@ -229,11 +231,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setFullName(activeUser.fullName);
     setOrganization(activeUser.organization);
     if (settings) {
-      setAiProvider(
-        settings.aiProvider === 'offline' && settings.aiModeManualOffline
-          ? 'offline'
-          : 'gemini',
-      );
+      setAiMode(resolveAiMode(settings));
     }
   }, [open, initialSection, activeUser.fullName, activeUser.organization, settings]);
 
@@ -340,7 +338,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     } catch (err) {
       setNotice({
         tone: 'err',
-        text: `Ошибка синхронизации с Supabase: ${formatDetailedError(err)}`,
+        text: `Ошибка облачной синхронизации: ${formatDetailedError(err)}`,
       });
     } finally {
       setSyncing(false);
@@ -498,8 +496,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleSaveAiSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    const isOffline = aiProvider === 'offline';
+    const isOffline = aiMode === 'light';
+    const aiProvider: 'gemini' | 'offline' = isOffline ? 'offline' : 'gemini';
     await soilDb.settings.update('default', {
+      aiMode,
       aiProvider,
       aiApiKey: '',
       aiBaseUrl: '',
@@ -513,14 +513,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           aiModel: 'gemini-4-hydrogen',
         });
       } catch (err) {
+        console.warn('[Настройки ИИ] Ошибка синхронизации с облаком:', formatDetailedError(err));
         setNotice({
           tone: 'err',
-          text: `Локальный режим ИИ обновлён, но облако вернуло ошибку: ${formatDetailedError(err)}`,
+          text: 'Режим ИИ-Почвоведа сохранён на устройстве, но не удалось обновить облачный профиль.',
         });
         return;
       }
     }
-    setNotice({ tone: 'ok', text: 'Настройки ИИ сохранены.' });
+    setNotice({ tone: 'ok', text: `Режим «ИИ-Почвовед · ${AI_LEVEL_META[aiMode].label}» сохранён.` });
   };
 
   const handleManualUpdateCheck = async () => {
@@ -644,7 +645,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       activeUser.mode === 'supabase'
                         ? settings?.lastSyncError
                           ? 'Облако: ошибка'
-                          : 'Облако Supabase'
+                          : 'Облачный аккаунт'
                         : activeUser.mode === 'guest'
                           ? 'Гостевой режим'
                           : 'Локально'
@@ -663,7 +664,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     ? `ПОСЛЕДНЯЯ СИНХРОНИЗАЦИЯ: ${new Date(settings.lastSyncAt).toLocaleString('ru-RU')}`
                     : isSupabaseConfigured()
                       ? 'Синхронизация ещё не запускалась в этой сессии'
-                      : 'Ключи Supabase не заданы — автономный режим'}
+                      : 'Облачная синхронизация не настроена — автономный режим'}
                 </div>
                 {settings?.lastSyncError && (
                   <div className="break-words font-mono text-[11px] text-status-danger">
@@ -735,11 +736,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onExperienceLevelChange={(lvl) => {
                       void onChangeExperienceLevel(lvl);
                     }}
-                    onAuthenticated={() => {
+                      onAuthenticated={() => {
                       setCloudAuthOpen(false);
                       setNotice({
                         tone: 'ok',
-                        text: 'Выполнен вход в облачный аккаунт Supabase и запущена синхронизация.',
+                        text: 'Выполнен вход в облачный аккаунт и запущена синхронизация.',
                       });
                     }}
                   />
@@ -1168,50 +1169,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <form noValidate onSubmit={handleSaveAiSettings} className="atlas-surface space-y-3 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[10px] uppercase text-ink-muted">
-                    РЕЖИМ ИИ-ПОЧВОВЕДА И СКАНЕРА
+                    УРОВЕНЬ РАБОТЫ ИИ-ПОЧВОВЕДА
                   </span>
                   <StatusBadge
-                    label={aiProvider === 'gemini' ? 'Gemini 4 Hydrogen' : 'Только офлайн'}
-                    tone={aiProvider === 'gemini' ? 'ok' : 'neutral'}
+                    label={`ИИ-Почвовед · ${AI_LEVEL_META[aiMode].label}`}
+                    tone={AI_LEVEL_META[aiMode].isCloud ? 'ok' : 'neutral'}
                   />
                 </div>
 
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() => setAiProvider('gemini')}
-                    className={`rounded-instrument border p-3 text-left transition-colors ${
-                      aiProvider === 'gemini'
-                        ? 'border-pine bg-pine text-ink-onPine'
-                        : 'border-hairline bg-paper text-ink-secondary hover:text-ink-primary'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 text-xs font-bold">
-                      <Sparkles size={14} />
-                      <span>Gemini 4 Hydrogen (Supabase)</span>
-                    </div>
-                    <div className="mt-1 text-[11px] leading-snug opacity-90">
-                      Бесплатная облачная модель через Edge Function без VPN и без хранения ключа на устройстве.
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setAiProvider('offline')}
-                    className={`rounded-instrument border p-3 text-left transition-colors ${
-                      aiProvider === 'offline'
-                        ? 'border-pine bg-pine text-ink-onPine'
-                        : 'border-hairline bg-paper text-ink-secondary hover:text-ink-primary'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 text-xs font-bold">
-                      <WifiOff size={14} />
-                      <span>Только офлайн (TF.js)</span>
-                    </div>
-                    <div className="mt-1 text-[11px] leading-snug opacity-90">
-                      Автономная нейросеть TF.js и локальный алгоритм без обращений к облаку.
-                    </div>
-                  </button>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {(['light', 'medium', 'high'] as AiIntelligenceLevel[]).map((lvl) => {
+                    const meta = AI_LEVEL_META[lvl];
+                    const selected = aiMode === lvl;
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setAiMode(lvl)}
+                        className={`rounded-instrument border p-3 text-left transition-colors ${
+                          selected
+                            ? 'border-pine bg-pine text-ink-onPine'
+                            : 'border-hairline bg-paper text-ink-secondary hover:text-ink-primary'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-bold">
+                          {lvl === 'light' && <WifiOff size={14} />}
+                          {lvl === 'medium' && <Zap size={14} />}
+                          {lvl === 'high' && <BrainCircuit size={14} />}
+                          <span>{meta.label}</span>
+                        </div>
+                        <div className="mt-1 text-[11px] leading-snug opacity-90">
+                          {meta.shortDesc}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <button

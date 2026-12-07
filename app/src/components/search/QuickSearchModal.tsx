@@ -91,9 +91,9 @@ const FEATURE_CATALOG: QuickFeatureItem[] = [
   {
     id: 'feat-scanner-ai',
     title: 'Сканер по фото (ИИ) и камера',
-    subtitle: 'Распознавание цвета Munsell, гумуса и структуры через TF.js / Vision AI',
+    subtitle: 'Распознавание цвета Munsell, гумуса и структуры ИИ-Почвоведом по фото',
     category: 'Новая проба',
-    keywords: 'сканер по фото камера нейросеть tfjs заложить пробу снимок munsell распознать ии',
+    keywords: 'сканер по фото камера нейросеть заложить пробу снимок munsell распознать ии почвовед',
     icon: Camera,
     action: { type: 'capture', mode: 'ai_scanner' },
   },
@@ -127,9 +127,9 @@ const FEATURE_CATALOG: QuickFeatureItem[] = [
   {
     id: 'feat-settings',
     title: 'Настройки: интерфейс, облако, бэкап и ИИ',
-    subtitle: 'Навигация, единицы площади, Supabase, JSON-архив, обновления и ключи ИИ',
+    subtitle: 'Навигация, единицы площади, облачный профиль, JSON-архив, обновления и режимы ИИ',
     category: 'Система',
-    keywords: 'настройки ключ api gemini openrouter proxyapi supabase навигация тема сотки гектары бэкап обновление',
+    keywords: 'настройки ии почвовед легкий средний высокий облако навигация тема сотки гектары бэкап обновление',
     icon: Settings,
     action: { type: 'settings' },
   },

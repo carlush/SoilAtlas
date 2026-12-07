@@ -153,7 +153,7 @@ export const PassportPage: React.FC<PassportPageProps> = ({
               <div className="truncate font-mono text-[10px] text-ink-muted">
                 {activeUser.organization} ·{' '}
                 {activeUser.mode === 'supabase'
-                  ? `Облако Supabase (${activeUser.email})`
+                  ? `Облачный аккаунт (${activeUser.email})`
                   : activeUser.mode === 'server'
                     ? 'Сервер JWT'
                     : activeUser.mode === 'guest'

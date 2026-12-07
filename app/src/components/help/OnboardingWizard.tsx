@@ -2,20 +2,24 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BrainCircuit,
   Camera,
   Check,
   Compass,
   Sparkles,
   WifiOff,
   X,
+  Zap,
 } from 'lucide-react';
 import { SoilMascot } from '@/components/brand/SoilMascot';
 import { soilDb } from '@/db/soilDb';
 import { useRegisterBackLayer } from '@/services/backNavigation';
-import { isSupabaseConfigured } from '@/services/supabaseClient';
 import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import {
+  AI_LEVEL_META,
   EXPERIENCE_LEVEL_META,
+  resolveAiMode,
+  type AiIntelligenceLevel,
   type AppSettings,
   type ExperienceLevel,
 } from '@/types/soil';
@@ -38,9 +42,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   onClose,
 }) => {
   const [step, setStep] = useState(0);
-  const [cloudAiEnabled, setCloudAiEnabled] = useState<boolean>(
-    isSupabaseConfigured() &&
-      !(settings?.aiProvider === 'offline' && settings?.aiModeManualOffline),
+  const [selectedAiMode, setSelectedAiMode] = useState<AiIntelligenceLevel>(() =>
+    resolveAiMode(settings),
   );
 
   useRegisterBackLayer(true, onClose, 'onboarding-wizard');
@@ -48,13 +51,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const totalSteps = 4;
   const progressPct = ((step + 1) / totalSteps) * 100;
 
-  const saveAiChoice = async (useOfflineOnly: boolean) => {
+  const saveAiChoice = async (mode: AiIntelligenceLevel) => {
+    const isOffline = mode === 'light';
     await soilDb.settings.update('default', {
-      aiProvider: useOfflineOnly ? 'offline' : 'gemini',
+      aiMode: mode,
+      aiProvider: isOffline ? 'offline' : 'gemini',
       aiApiKey: '',
       aiBaseUrl: '',
       aiModel: 'gemini-4-hydrogen',
-      aiModeManualOffline: useOfflineOnly,
+      aiModeManualOffline: isOffline,
     });
     triggerBackgroundSupabaseSync();
   };
@@ -212,8 +217,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     ИИ-сканер и правила полевой съёмки
                   </h2>
                   <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                    Встроенная нейросеть TF.js работает полностью офлайн без ключа и
-                    VPN. Облачный ключ подключается по желанию.
+                    Выберите удобный уровень работы ИИ-Почвоведа — его можно сменить в
+                    любой момент прямо в чате или в настройках.
                   </p>
                 </div>
               </div>
@@ -222,46 +227,37 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
                     <Sparkles size={12} strokeWidth={1.75} className="text-pine" />
-                    <span>РЕЖИМ ИИ-ПОЧВОВЕДА</span>
+                    <span>УРОВЕНЬ РАБОТЫ ИИ-ПОЧВОВЕДА</span>
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() => setCloudAiEnabled(true)}
-                    className={`rounded-instrument border p-2.5 text-left text-xs transition-colors ${
-                      cloudAiEnabled
-                        ? 'border-pine bg-pine text-ink-onPine font-semibold'
-                        : 'border-hairline bg-card text-ink-secondary'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <Sparkles size={13} />
-                      <span>Gemini 4 Hydrogen (Облако)</span>
-                    </div>
-                    <div className="mt-1 text-[11px] opacity-90">
-                      Работает через Supabase без ключа на устройстве и без VPN.
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setCloudAiEnabled(false)}
-                    className={`rounded-instrument border p-2.5 text-left text-xs transition-colors ${
-                      !cloudAiEnabled
-                        ? 'border-pine bg-pine text-ink-onPine font-semibold'
-                        : 'border-hairline bg-card text-ink-secondary'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <WifiOff size={13} />
-                      <span>Только офлайн (TF.js)</span>
-                    </div>
-                    <div className="mt-1 text-[11px] opacity-90">
-                      Полностью автономная нейросеть TF.js и локальный алгоритм.
-                    </div>
-                  </button>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {(['light', 'medium', 'high'] as AiIntelligenceLevel[]).map((lvl) => {
+                    const meta = AI_LEVEL_META[lvl];
+                    const selected = selectedAiMode === lvl;
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setSelectedAiMode(lvl)}
+                        className={`rounded-instrument border p-2.5 text-left text-xs transition-colors ${
+                          selected
+                            ? 'border-pine bg-pine text-ink-onPine font-semibold'
+                            : 'border-hairline bg-card text-ink-secondary'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 font-bold">
+                          {lvl === 'light' && <WifiOff size={13} />}
+                          {lvl === 'medium' && <Zap size={13} />}
+                          {lvl === 'high' && <BrainCircuit size={13} />}
+                          <span>{meta.label}</span>
+                        </div>
+                        <div className="mt-1 text-[11px] font-normal opacity-90">
+                          {meta.shortDesc}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -345,7 +341,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 type="button"
                 onClick={async () => {
                   if (step === 2) {
-                    await saveAiChoice(!cloudAiEnabled);
+                    await saveAiChoice(selectedAiMode);
                   }
                   setStep((s) => Math.min(totalSteps - 1, s + 1));
                 }}

@@ -10,7 +10,9 @@ import {
   formatDetailedError,
 } from '@/utils/errorFormat';
 import {
+  resolveAiMode,
   GRANULOMETRY_LABELS,
+  type AiIntelligenceLevel,
   type AppSettings,
   type ExperienceLevel,
   type Plot,
@@ -21,12 +23,16 @@ export { SOIL_SCIENTIST_SYSTEM_PROMPT };
 
 export type AiThinkingMode = 'fast' | 'thinking';
 
+export const AI_CLOUD_FALLBACK_NOTICE =
+  'Что-то пошло не так с моделью — применён быстрый режим.';
+
 export interface AgroChatReply {
   engine: 'offline' | 'gemini';
+  aiMode: AiIntelligenceLevel;
   text: string;
   thoughts?: string;
   thinkingMode: AiThinkingMode;
-  fallbackError?: string;
+  fallbackNotice?: string;
 }
 
 export interface AgroChatHistoryMessage {
@@ -81,12 +87,19 @@ async function buildOfflineFallback(
   contextSamples: SoilSample[],
   experienceLevel: ExperienceLevel,
   photoDataUrl: string | undefined,
+  aiMode: AiIntelligenceLevel,
   thinkingMode: AiThinkingMode,
   history: AgroChatHistoryMessage[],
-  fallbackReason?: string,
+  fallbackNotice?: string,
 ): Promise<AgroChatReply> {
   const photoScan = photoDataUrl
-    ? await runNeuralSoilScan(photoDataUrl).catch(() => null)
+    ? await runNeuralSoilScan(photoDataUrl).catch((err) => {
+        console.warn(
+          '[ИИ-Почвовед] Локальное распознавание фото завершилось с ошибкой:',
+          formatDetailedError(err),
+        );
+        return null;
+      })
     : null;
 
   const baseText = answerOfflineAgroQuestion(
@@ -101,15 +114,16 @@ async function buildOfflineFallback(
     },
   );
 
-  const text = fallbackReason
-    ? `${baseText}\n\n(Внешний API Gemini 4 Hydrogen недоступен: ${fallbackReason} — ответ сформирован локальной моделью.)`
+  const text = fallbackNotice
+    ? `${baseText}\n\n(${fallbackNotice})`
     : baseText;
 
   return {
     engine: 'offline',
+    aiMode,
     text,
     thinkingMode,
-    fallbackError: fallbackReason,
+    fallbackNotice,
   };
 }
 
@@ -121,8 +135,11 @@ export async function askDigitalSoilScientist(
   experienceLevel: ExperienceLevel = 'hobbyist',
   photoDataUrl?: string,
   extraContext?: AgroChatExtraContext,
-  thinkingMode: AiThinkingMode = 'fast',
+  aiModeOverride?: AiIntelligenceLevel,
 ): Promise<AgroChatReply> {
+  const aiMode: AiIntelligenceLevel = aiModeOverride ?? resolveAiMode(settings);
+  const thinkingMode: AiThinkingMode = aiMode === 'high' ? 'thinking' : 'fast';
+
   const contextPlots =
     extraContext?.plots && extraContext.plots.length > 0
       ? extraContext.plots
@@ -137,41 +154,50 @@ export async function askDigitalSoilScientist(
         : [];
   const history = (extraContext?.history ?? []).slice(-12);
 
-  if (settings?.aiProvider === 'offline' && settings?.aiModeManualOffline) {
+  if (aiMode === 'light') {
     return buildOfflineFallback(
       question,
       contextPlots,
       contextSamples,
       experienceLevel,
       photoDataUrl,
-      thinkingMode,
+      'light',
+      'fast',
       history,
     );
   }
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    console.warn(
+      `[ИИ-Почвовед · ${aiMode}] Нет подключения к интернету — использован лёгкий локальный алгоритм.`,
+    );
     return buildOfflineFallback(
       question,
       contextPlots,
       contextSamples,
       experienceLevel,
       photoDataUrl,
+      aiMode,
       thinkingMode,
       history,
-      '[Offline: нет подключения к интернету]',
+      AI_CLOUD_FALLBACK_NOTICE,
     );
   }
 
   if (!supabase || !isSupabaseConfigured()) {
+    console.warn(
+      `[ИИ-Почвовед · ${aiMode}] Облачный контур не настроен — использован лёгкий локальный алгоритм.`,
+    );
     return buildOfflineFallback(
       question,
       contextPlots,
       contextSamples,
       experienceLevel,
       photoDataUrl,
+      aiMode,
       thinkingMode,
       history,
-      '[Supabase не настроен в сборке: отсутствуют VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY]',
+      AI_CLOUD_FALLBACK_NOTICE,
     );
   }
 
@@ -211,12 +237,14 @@ export async function askDigitalSoilScientist(
 
     const text = payload?.text?.trim();
     if (!text) {
-      throw new Error('Edge Function gemini-proxy вернула пустой ответ модели.');
+      throw new Error('Empty model response');
     }
 
-    const thoughts = payload?.thoughts?.trim() || undefined;
+    const thoughts =
+      aiMode === 'high' ? payload?.thoughts?.trim() || undefined : undefined;
     return {
       engine: 'gemini',
+      aiMode,
       text,
       thoughts,
       thinkingMode,
@@ -224,7 +252,11 @@ export async function askDigitalSoilScientist(
   } catch (err) {
     const detailedReason = formatDetailedError(
       err,
-      'Неизвестная ошибка Edge Function gemini-proxy',
+      'Unknown cloud model failure',
+    );
+    console.warn(
+      `[ИИ-Почвовед · ${aiMode}] Облачный запрос завершился ошибкой:`,
+      detailedReason,
     );
     return buildOfflineFallback(
       question,
@@ -232,9 +264,10 @@ export async function askDigitalSoilScientist(
       contextSamples,
       experienceLevel,
       photoDataUrl,
+      aiMode,
       thinkingMode,
       history,
-      detailedReason,
+      AI_CLOUD_FALLBACK_NOTICE,
     );
   }
 }

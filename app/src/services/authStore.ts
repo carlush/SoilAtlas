@@ -178,7 +178,7 @@ export function translateSupabaseError(errOrMessage: unknown): string {
   }
 
   if (code === 'signup_disabled' || lower.includes('signups not allowed')) {
-    return `Регистрация новых аккаунтов отключена в настройках Supabase.${detailSuffix}`;
+    return `Регистрация новых аккаунтов временно отключена в настройках облака.${detailSuffix}`;
   }
 
   if (
@@ -187,10 +187,10 @@ export function translateSupabaseError(errOrMessage: unknown): string {
     lower.includes('timeout') ||
     lower.includes('load failed')
   ) {
-    return `[Network Error: ${message || 'Failed to fetch'}] Нет соединения с облаком Supabase.`;
+    return `[Network Error: ${message || 'Failed to fetch'}] Нет соединения с облачным сервером.`;
   }
 
-  return `Ошибка авторизации:${detailSuffix || ' неизвестный ответ сервера Supabase Auth'}`;
+  return `Ошибка авторизации:${detailSuffix || ' неизвестный ответ облачного сервера'}`;
 }
 
 export function assertSupabaseReady(): NonNullable<typeof supabase> {

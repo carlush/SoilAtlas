@@ -306,10 +306,8 @@ export const CloudAuthPanel: React.FC<CloudAuthPanelProps> = ({
     <div className="space-y-3.5">
       {!isSupabaseConfigured() && (
         <div className="rounded-instrument border border-status-warn/40 bg-recessed px-3 py-2 text-[11px] leading-relaxed text-status-warn">
-          Облачный вход ожидает настройки ключей Supabase (
-          <code className="font-mono">VITE_SUPABASE_URL</code> и{' '}
-          <code className="font-mono">VITE_SUPABASE_ANON_KEY</code>). Формы и
-          проверки готовы; отправка писем заработает при подключённом проекте Supabase.
+          Облачный вход ожидает настройки параметров сервера в сборке. Формы и
+          проверки готовы; авторизация и синхронизация заработают при подключении облака.
         </div>
       )}
 

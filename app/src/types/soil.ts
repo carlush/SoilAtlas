@@ -145,6 +145,37 @@ export interface Plot {
   updatedAt: string;
 }
 
+export type AiIntelligenceLevel = 'light' | 'medium' | 'high';
+
+export const AI_LEVEL_META: Record<
+  AiIntelligenceLevel,
+  {
+    label: string;
+    shortDesc: string;
+    thinkingMode: 'fast' | 'thinking';
+    isCloud: boolean;
+  }
+> = {
+  light: {
+    label: 'Лёгкий',
+    shortDesc: 'Встроенный локальный алгоритм — быстро работает даже без интернета.',
+    thinkingMode: 'fast',
+    isCloud: false,
+  },
+  medium: {
+    label: 'Средний',
+    shortDesc: 'Обычный быстрый облачный режим без лишних размышлений.',
+    thinkingMode: 'fast',
+    isCloud: true,
+  },
+  high: {
+    label: 'Высокий',
+    shortDesc: 'Глубокий режим рассуждений для сложных расчётов и анализа проб.',
+    thinkingMode: 'thinking',
+    isCloud: true,
+  },
+};
+
 export interface AiReportRecord {
   id: string;
   plotId: string;
@@ -154,6 +185,7 @@ export interface AiReportRecord {
   attachedSampleIds?: string[];
   attachedSummaryLabels?: string[];
   engine: 'offline' | 'gemini' | 'openrouter' | 'custom';
+  aiMode?: AiIntelligenceLevel;
   experienceLevel?: ExperienceLevel;
   thinkingMode?: 'fast' | 'thinking';
   thoughts?: string;
@@ -186,6 +218,7 @@ export interface AppSettings {
   compactMode?: boolean;
   defaultAreaUnit?: 'ha' | 'sotka';
   showMascotButton?: boolean;
+  aiMode?: AiIntelligenceLevel;
   aiProvider: 'offline' | 'gemini' | 'openrouter' | 'custom';
   aiApiKey: string;
   aiBaseUrl: string;
@@ -196,6 +229,22 @@ export interface AppSettings {
   institutionName: string;
   lastSyncAt?: string;
   lastSyncError?: string;
+}
+
+export function resolveAiMode(
+  settings?: Pick<AppSettings, 'aiMode' | 'aiProvider' | 'aiModeManualOffline'>,
+): AiIntelligenceLevel {
+  if (
+    settings?.aiMode === 'light' ||
+    settings?.aiMode === 'medium' ||
+    settings?.aiMode === 'high'
+  ) {
+    return settings.aiMode;
+  }
+  if (settings?.aiProvider === 'offline' && settings?.aiModeManualOffline) {
+    return 'light';
+  }
+  return 'medium';
 }
 
 export const GRANULOMETRY_LABELS: Record<GranulometryType, string> = {

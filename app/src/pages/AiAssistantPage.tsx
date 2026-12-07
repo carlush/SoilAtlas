@@ -15,6 +15,7 @@ import {
   Send,
   Settings,
   Trash2,
+  WifiOff,
   X,
   Zap,
 } from 'lucide-react';
@@ -30,14 +31,15 @@ import {
 import {
   askDigitalSoilScientist,
   type AgroChatHistoryMessage,
-  type AiThinkingMode,
 } from '@/services/agroChatAi';
 import { useRegisterBackLayer } from '@/services/backNavigation';
-import { isSupabaseConfigured } from '@/services/supabaseClient';
 import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import { formatDetailedError } from '@/utils/errorFormat';
 import {
+  AI_LEVEL_META,
   EXPERIENCE_LEVEL_META,
+  resolveAiMode,
+  type AiIntelligenceLevel,
   type AiReportRecord,
   type AppSettings,
   type ExperienceLevel,
@@ -66,12 +68,40 @@ interface AiAssistantPageProps {
   onOpenSettings: () => void;
 }
 
-const ENGINE_LABELS: Record<AiReportRecord['engine'], string> = {
-  offline: 'Локальный алгоритм',
-  gemini: 'Gemini 4 Hydrogen',
-  openrouter: 'Gemini 4 Hydrogen',
-  custom: 'Gemini 4 Hydrogen',
-};
+function resolveReportAiLevel(item: AiReportRecord): AiIntelligenceLevel {
+  if (
+    item.aiMode === 'light' ||
+    item.aiMode === 'medium' ||
+    item.aiMode === 'high'
+  ) {
+    return item.aiMode;
+  }
+  if (item.engine === 'offline') return 'light';
+  if (item.thinkingMode === 'thinking') return 'high';
+  return 'medium';
+}
+
+const AI_LEVEL_OPTIONS: Array<{
+  id: AiIntelligenceLevel;
+  label: string;
+  caption: string;
+}> = [
+  {
+    id: 'light',
+    label: AI_LEVEL_META.light.label,
+    caption: 'Локальный алгоритм · работает без интернета',
+  },
+  {
+    id: 'medium',
+    label: AI_LEVEL_META.medium.label,
+    caption: 'Облачный анализ · быстрый ответ без задержек',
+  },
+  {
+    id: 'high',
+    label: AI_LEVEL_META.high.label,
+    caption: 'Глубокий анализ · сложные расчёты и ход рассуждений',
+  },
+];
 
 async function resizeChatPhoto(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -126,10 +156,31 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
   const [attachedSampleIds, setAttachedSampleIds] = useState<string[]>([]);
   const [attachModalOpen, setAttachModalOpen] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
-  const [thinkingMode, setThinkingMode] = useState<AiThinkingMode>('fast');
+  const [aiMode, setAiMode] = useState<AiIntelligenceLevel>(() => resolveAiMode(settings));
   const [expandedThoughts, setExpandedThoughts] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAiMode(resolveAiMode(settings));
+  }, [settings?.aiMode, settings?.aiProvider, settings?.aiModeManualOffline]);
+
+  const handleSelectAiMode = async (nextMode: AiIntelligenceLevel) => {
+    setAiMode(nextMode);
+    try {
+      await soilDb.settings.update('default', {
+        aiMode: nextMode,
+        aiProvider: nextMode === 'light' ? 'offline' : 'gemini',
+        aiModeManualOffline: nextMode === 'light',
+      });
+      triggerBackgroundSupabaseSync();
+    } catch (err) {
+      console.warn(
+        '[ИИ-Почвовед] Не удалось сохранить выбранный уровень:',
+        formatDetailedError(err),
+      );
+    }
+  };
 
   useRegisterBackLayer(
     attachModalOpen,
@@ -341,7 +392,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
           samples: effectiveSamples,
           history: recentHistory,
         },
-        thinkingMode,
+        aiMode,
       );
 
       await soilDb.aiReports.put({
@@ -353,6 +404,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         attachedSampleIds: effectiveSamples.map((s) => s.id),
         attachedSummaryLabels: summaryLabels,
         engine: reply.engine,
+        aiMode: reply.aiMode,
         experienceLevel,
         thinkingMode: reply.thinkingMode,
         thoughts: reply.thoughts,
@@ -362,10 +414,8 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         createdAt: new Date().toISOString(),
       });
 
-      if (reply.fallbackError) {
-        setNotice(
-          `Облачный Gemini 4 Hydrogen недоступен: ${reply.fallbackError} — применён локальный почвовед.`,
-        );
+      if (reply.fallbackNotice) {
+        setNotice(reply.fallbackNotice);
       }
 
       if (!overridePrompt) setQuestion('');
@@ -375,9 +425,11 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
       }, 60);
     } catch (err) {
-      setNotice(
-        `Не удалось выполнить запрос к ИИ-помощнику: ${formatDetailedError(err)}`,
+      console.warn(
+        '[ИИ-Почвовед] Ошибка выполнения запроса:',
+        formatDetailedError(err),
       );
+      setNotice('Что-то пошло не так с моделью — применён быстрый режим.');
     } finally {
       setLoading(false);
     }
@@ -423,13 +475,8 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
     }
   };
 
-  const cloudAiEnabled =
-    isSupabaseConfigured() &&
-    !(settings?.aiProvider === 'offline' && settings?.aiModeManualOffline);
-
-  const providerBadgeLabel = cloudAiEnabled
-    ? 'Gemini 4 Hydrogen · Supabase'
-    : 'Автономный алгоритм';
+  const providerBadgeLabel = `ИИ-Почвовед · ${AI_LEVEL_META[aiMode].label}`;
+  const isCloudAiSelected = AI_LEVEL_META[aiMode].isCloud;
 
   return (
     <div className="space-y-4">
@@ -450,7 +497,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
             )}
             <SoilMascot mood={loading ? 'hint' : 'greet'} size={44} />
             <div className="min-w-0 flex-1">
-              <div className="specimen-line">ПОЧВОВЕД · ИИ-АГРОНОМ</div>
+              <div className="specimen-line">ПОЧВОВЕД · АГРОНОМИЧЕСКИЙ АССИСТЕНТ</div>
               <h1 className="mt-0.5 break-words text-xl font-bold text-ink-primary sm:text-2xl">
                 ИИ-Почвовед
               </h1>
@@ -464,7 +511,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge
               label={providerBadgeLabel}
-              tone={cloudAiEnabled ? 'ok' : 'neutral'}
+              tone={isCloudAiSelected ? 'ok' : 'neutral'}
             />
             <button
               type="button"
@@ -645,8 +692,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                       <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-pine">
                         <SoilMascot mood="hint" size={22} animate={false} />
                         <span className="truncate">
-                          ПОЧВОВЕД · {ENGINE_LABELS[item.engine]}
-                          {item.thinkingMode === 'thinking' ? ' · ДУМАЮЩИЙ' : ''}
+                          ИИ-Почвовед · {AI_LEVEL_META[resolveReportAiLevel(item)].label}
                         </span>
                       </span>
                       <span className="shrink-0 font-mono text-[10px] text-ink-muted">
@@ -724,9 +770,11 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
             <div className="mr-auto flex max-w-[90%] items-center gap-2.5 rounded-sheet border border-hairline bg-card px-3.5 py-2.5 text-xs text-ink-secondary">
               <SoilMascot mood="hint" size={24} />
               <span>
-                {thinkingMode === 'thinking'
+                {aiMode === 'high'
                   ? 'Думает...'
-                  : 'Почвовед анализирует показатели...'}
+                  : aiMode === 'light'
+                    ? 'Считает...'
+                    : 'Анализирует...'}
               </span>
             </div>
           )}
@@ -821,46 +869,44 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
           </div>
         </div>
 
-        {/* Thinking Mode Switcher + Composer Form */}
+        {/* AI Mode Switcher + Composer Form */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
           <div
             className="inline-flex rounded-instrument border border-hairline bg-recessed p-0.5"
             role="radiogroup"
-            aria-label="Уровень размышления ИИ"
+            aria-label="Режим работы ИИ-Почвоведа"
           >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={thinkingMode === 'fast'}
-              onClick={() => setThinkingMode('fast')}
-              className={`inline-flex min-h-[30px] items-center gap-1 rounded-[4px] px-2.5 text-[11px] font-semibold transition-colors ${
-                thinkingMode === 'fast'
-                  ? 'bg-pine text-ink-onPine'
-                  : 'text-ink-secondary hover:text-ink-primary'
-              }`}
-            >
-              <Zap size={12} strokeWidth={2} className="shrink-0" />
-              <span>Быстрый</span>
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={thinkingMode === 'thinking'}
-              onClick={() => setThinkingMode('thinking')}
-              className={`inline-flex min-h-[30px] items-center gap-1 rounded-[4px] px-2.5 text-[11px] font-semibold transition-colors ${
-                thinkingMode === 'thinking'
-                  ? 'bg-pine text-ink-onPine'
-                  : 'text-ink-secondary hover:text-ink-primary'
-              }`}
-            >
-              <BrainCircuit size={12} strokeWidth={2} className="shrink-0" />
-              <span>Думающий</span>
-            </button>
+            {AI_LEVEL_OPTIONS.map((opt) => {
+              const selected = aiMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => void handleSelectAiMode(opt.id)}
+                  className={`inline-flex min-h-[30px] items-center gap-1 rounded-[4px] px-2.5 text-[11px] font-semibold transition-colors ${
+                    selected
+                      ? 'bg-pine text-ink-onPine'
+                      : 'text-ink-secondary hover:text-ink-primary'
+                  }`}
+                >
+                  {opt.id === 'light' && (
+                    <WifiOff size={12} strokeWidth={2} className="shrink-0" />
+                  )}
+                  {opt.id === 'medium' && (
+                    <Zap size={12} strokeWidth={2} className="shrink-0" />
+                  )}
+                  {opt.id === 'high' && (
+                    <BrainCircuit size={12} strokeWidth={2} className="shrink-0" />
+                  )}
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
           <span className="font-mono text-[10px] text-ink-muted">
-            {thinkingMode === 'thinking'
-              ? 'Глубокий анализ расчётов + ход рассуждений'
-              : 'Быстрый ответ без задержки'}
+            {AI_LEVEL_OPTIONS.find((o) => o.id === aiMode)?.caption}
           </span>
         </div>
 
@@ -915,9 +961,11 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
               <Send size={14} strokeWidth={2} className="shrink-0" />
               <span>
                 {loading
-                  ? thinkingMode === 'thinking'
+                  ? aiMode === 'high'
                     ? 'Думает...'
-                    : 'Анализ...'
+                    : aiMode === 'light'
+                      ? 'Считает...'
+                      : 'Анализ...'
                   : 'Отправить'}
               </span>
             </button>

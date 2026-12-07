@@ -72,13 +72,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       {/* Main Auth Card */}
       <div className="mx-auto my-6 w-full max-w-md space-y-4">
         <div className="atlas-surface p-5 sm:p-6">
-          <div className="specimen-line">SOILATLAS · ОБЛАЧНЫЙ АККАУНТ SUPABASE</div>
+          <div className="specimen-line">SOILATLAS · ОБЛАЧНЫЙ АККАУНТ</div>
           <h1 className="mt-1 text-2xl font-bold text-ink-primary">
             Полевой мониторинг почв
           </h1>
           <p className="mb-4 mt-1 text-xs leading-relaxed text-ink-secondary">
             Войдите по паролю, одноразовому коду на почту или через Яндекс ID:
-            участки и пробы работают офлайн в поле и синхронизируются с облаком Supabase.
+            участки и пробы работают офлайн в поле и синхронизируются с облаком.
           </p>
 
           <CloudAuthPanel
@@ -135,7 +135,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       </div>
 
       <div className="mx-auto w-full max-w-md text-center font-mono text-[10px] text-ink-muted">
-        МОУ «Самарская СОШ» · Local-First IndexedDB + Supabase Cloud RLS
+        МОУ «Самарская СОШ» · Автономная база + облачная синхронизация
       </div>
     </div>
   );

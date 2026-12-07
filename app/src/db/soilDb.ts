@@ -76,6 +76,26 @@ export class SoilAtlasDatabase extends Dexie {
           });
         }
       });
+
+    this.version(5)
+      .stores({
+        plots: 'id, userId, name, regionKey, updatedAt',
+        samples: 'id, plotId, userId, sampleNumber, collectedAt, updatedAt, syncStatus',
+        aiReports: 'id, plotId, userId, sampleId, createdAt',
+        settings: 'id',
+        users: 'id, &email, mode, createdAt',
+      })
+      .upgrade(async (tx) => {
+        const settingsTable = tx.table<AppSettings, string>('settings');
+        const current = await settingsTable.get('default');
+        if (current && !current.aiMode) {
+          const isManualOffline =
+            current.aiProvider === 'offline' && Boolean(current.aiModeManualOffline);
+          await settingsTable.update('default', {
+            aiMode: isManualOffline ? 'light' : 'medium',
+          });
+        }
+      });
   }
 }
 

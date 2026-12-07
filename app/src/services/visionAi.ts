@@ -7,11 +7,12 @@ import {
   extractEdgeFunctionError,
   formatDetailedError,
 } from '@/utils/errorFormat';
-import type {
-  AppSettings,
-  ExperienceLevel,
-  MoistureState,
-  SoilStructure,
+import {
+  resolveAiMode,
+  type AppSettings,
+  type ExperienceLevel,
+  type MoistureState,
+  type SoilStructure,
 } from '@/types/soil';
 
 export interface VisionSoilAnalysis {
@@ -57,7 +58,7 @@ function extractJsonObject(raw: string): Record<string, unknown> {
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
   if (start === -1 || end === -1 || end <= start) {
-    throw new Error('Модель Gemini 4 Hydrogen не вернула корректный JSON для фотоанализа.');
+    throw new Error('Облачный анализ не вернул структурированный ответ.');
   }
   return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
 }
@@ -141,16 +142,15 @@ export async function runVisionAiSoilScan(
   settings: AppSettings | undefined,
   experienceLevel: ExperienceLevel = 'hobbyist',
 ): Promise<VisionSoilAnalysis> {
-  if (settings?.aiProvider === 'offline' && settings?.aiModeManualOffline) {
-    throw new Error('В настройках выбран режим «Только офлайн» — используется локальная нейросеть TF.js.');
+  if (resolveAiMode(settings) === 'light') {
+    throw new Error('Выбран лёгкий режим — используется локальный анализ фото.');
   }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    throw new Error('[Offline: нет подключения к интернету]');
+    throw new Error('Нет подключения к интернету — использован лёгкий режим.');
   }
   if (!supabase || !isSupabaseConfigured()) {
-    throw new Error(
-      '[Config Error: Supabase (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) не настроен в сборке]',
-    );
+    console.warn('[ИИ-Почвовед Сканер] Облачный контур не настроен в сборке.');
+    throw new Error('Что-то пошло не так с моделью — применён быстрый режим.');
   }
 
   const [meta, base64Data] = dataUrl.split(',');
@@ -188,14 +188,18 @@ export async function runVisionAiSoilScan(
       estimatedHumusRange: rangeStr,
       humusMidpointPct: parseHumusMidpoint(rangeStr, parsed.humusMidpointPct),
       visibleStructure: normalizeStructure(parsed.visibleStructure),
-      surfaceState: String(parsed.surfaceState ?? 'Оценка выполнена моделью Gemini 4 Hydrogen'),
+      surfaceState: String(parsed.surfaceState ?? 'Оценка выполнена ИИ-Почвоведом'),
       suggestedSoilType: String(parsed.suggestedSoilType ?? 'Суглинистая почва'),
       moistureState: normalizeMoisture(parsed.moistureState),
       observation: String(
-        parsed.observation ?? 'Анализ выполнен мультимодальной моделью Gemini 4 Hydrogen.',
+        parsed.observation ?? 'Анализ выполнен облачным режимом ИИ-Почвоведа.',
       ),
     };
   } catch (err) {
-    throw new Error(formatDetailedError(err, 'Ошибка вызова Vision API через gemini-proxy'));
+    console.warn(
+      '[ИИ-Почвовед Сканер] Облачный анализ фото недоступен:',
+      formatDetailedError(err),
+    );
+    throw new Error('Что-то пошло не так с моделью — применён быстрый режим.');
   }
 }

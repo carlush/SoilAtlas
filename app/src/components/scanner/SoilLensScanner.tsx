@@ -28,6 +28,7 @@ import { formatDetailedError } from '@/utils/errorFormat';
 import {
   MOISTURE_LABELS,
   STRUCTURE_LABELS,
+  resolveAiMode,
   type AppSettings,
   type ExperienceLevel,
 } from '@/types/soil';
@@ -95,8 +96,7 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
   const [appliedFlash, setAppliedFlash] = useState(false);
 
   const cloudVisionEnabled =
-    isSupabaseConfigured() &&
-    !(settings?.aiProvider === 'offline' && settings?.aiModeManualOffline);
+    isSupabaseConfigured() && resolveAiMode(settings) !== 'light';
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -162,9 +162,11 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
             neural: neuralResult.neural,
           });
         } catch (err) {
-          setAiError(
-            `${formatDetailedError(err)} Оставлен результат локальной нейросети TF.js.`,
+          console.warn(
+            '[Сканер ИИ-Почвовед] Облачный анализ недоступен:',
+            formatDetailedError(err),
           );
+          setAiError('Что-то пошло не так с моделью — применён быстрый режим.');
         }
       }
     } catch (err) {
@@ -178,7 +180,9 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
 
   const handleToggleVisionMode = async () => {
     const nextManualOffline = cloudVisionEnabled;
+    const nextAiMode = nextManualOffline ? 'light' : 'medium';
     await soilDb.settings.update('default', {
+      aiMode: nextAiMode,
       aiProvider: nextManualOffline ? 'offline' : 'gemini',
       aiModel: 'gemini-4-hydrogen',
       aiApiKey: '',
@@ -200,7 +204,11 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
           neural: prev?.neural,
         }));
       } catch (err) {
-        setAiError(formatDetailedError(err));
+        console.warn(
+          '[Сканер ИИ-Почвовед] Ошибка переключения на облачный режим:',
+          formatDetailedError(err),
+        );
+        setAiError('Что-то пошло не так с моделью — применён быстрый режим.');
       } finally {
         setAnalyzing(false);
       }
@@ -256,9 +264,9 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
     <div className="atlas-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
         <div>
-          <div className="specimen-line">SOILLENSSCANNER · TF.JS NEURAL + GEMINI 4 HYDROGEN</div>
+          <div className="specimen-line">СКАНЕР ПОЧВЫ · ИИ-ПОЧВОВЕД</div>
           <h3 className="mt-0.5 flex items-center gap-1.5 text-base font-bold text-ink-primary">
-            <span>Нейросетевой сканер почвы по фото</span>
+            <span>Сканер почвы по фото</span>
             <HelpTip topic="munsell" />
           </h3>
         </div>
@@ -273,10 +281,10 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
             ) : (
               <WifiOff size={12} strokeWidth={1.75} />
             )}
-            <span>{hasCloudVision ? 'Облако вкл.' : 'Только офлайн'}</span>
+            <span>{hasCloudVision ? 'Облачный режим' : 'Лёгкий режим'}</span>
           </button>
           <StatusBadge
-            label={hasCloudVision ? 'TF.js + Gemini 4' : 'Нейросеть TF.js'}
+            label={hasCloudVision ? 'ИИ-Почвовед · Облако' : 'ИИ-Почвовед · Лёгкий'}
             tone="ok"
           />
         </div>
