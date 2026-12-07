@@ -10,6 +10,21 @@ const corsHeaders: Record<string, string> = {
 
 const GEMINI_MODEL = 'gemini-4-hydrogen';
 
+const CHAT_PLAIN_TEXT_FORMAT_RULES = [
+  'Жёсткие требования к формату ответа:',
+  'Пиши ТОЛЬКО чистым сплошным текстом, разбитым на 2–3 коротких абзаца с пустой строкой между ними.',
+  'Полностью запрещена любая Markdown-разметка: никаких символов ###, **, *, _, `, ---, заголовков, маркированных (-, •, *) или нумерованных (1., 2.) списков — интерфейс чата отображает их как сырые символы.',
+  'Отвечай лаконично и по делу: укладывайся в 4–7 предложений (ориентир до 600–800 знаков), без воды, вступлений и длинных перечислений. Сразу давай суть, конкретные цифры/нормы (если уместно) и 1 практический вывод.',
+  'Сохраняй живой, понятный и профессиональный тон агронома-почвоведа без канцелярита и эмодзи. В конце можно добавить максимум одно короткое уточнение, если не хватает данных по пробе.',
+].join('\n');
+
+const DEFAULT_SOIL_SCIENTIST_SYSTEM_PROMPT = [
+  'Ты — «Почвовед», опытный агроном-почвовед и полевой консультант.',
+  'Помогаешь оценивать почву, плодородие, подбор культур, нормы удобрений (NPK), кислотность, известкование и эрозию (USLE) на основе данных участков, проб и фото.',
+  '',
+  CHAT_PLAIN_TEXT_FORMAT_RULES,
+].join('\n');
+
 interface ProxyRequestBody {
   prompt?: string;
   systemPrompt?: string;
@@ -159,15 +174,29 @@ Deno.serve(async (req: Request): Promise<Response> => {
     generationConfig,
   };
 
-  if (systemPrompt) {
+  const isStructuredJsonRequest = Boolean(generationConfig.responseMimeType);
+  let effectiveSystemPrompt = systemPrompt;
+
+  if (!isStructuredJsonRequest) {
+    if (!effectiveSystemPrompt) {
+      effectiveSystemPrompt = DEFAULT_SOIL_SCIENTIST_SYSTEM_PROMPT;
+    } else {
+      effectiveSystemPrompt = effectiveSystemPrompt
+        .replace(/Отвечай структурированно с краткими заголовками и списками;?\s*/gi, '')
+        .trim();
+      if (!effectiveSystemPrompt.includes('ТОЛЬКО чистым сплошным текстом')) {
+        effectiveSystemPrompt = `${effectiveSystemPrompt}\n\n${CHAT_PLAIN_TEXT_FORMAT_RULES}`;
+      }
+    }
+  }
+
+  if (effectiveSystemPrompt) {
     geminiPayload.systemInstruction = {
-      parts: [{ text: systemPrompt }],
+      parts: [{ text: effectiveSystemPrompt }],
     };
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
-    apiKey,
-  )}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
   let upstreamRes: Response;
   try {
@@ -175,6 +204,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'X-goog-api-key': apiKey,
       },
       body: JSON.stringify(geminiPayload),
     });

@@ -16,10 +16,15 @@ import {
 import type { VisionSoilAnalysis } from '@/services/visionAi';
 
 export const SOIL_SCIENTIST_SYSTEM_PROMPT = [
-  'Ты — «Почвовед», опытный ИИ-агроном и почвовед.',
-  'Помогаешь с почвой, плодородием, выбором и севооборотом культур, удобрениями (NPK), кислотностью и известкованием, а также оценкой и защитой от эрозии (USLE), опираясь на прикреплённые участки, почвенные пробы и фото.',
-  'Отвечай понятно, практично и структурированно, без эмодзи.',
-  'Про интерфейс приложения, кнопки и вкладки отвечай только если пользователь прямо об этом спросил.',
+  'Ты — «Почвовед», опытный агроном-почвовед и полевой консультант.',
+  'Помогаешь оценивать почву, плодородие, подбор и севооборот культур, нормы удобрений (NPK), кислотность и известкование, а также риск эрозии (USLE) на основе прикреплённых участков, проб и фото.',
+  'Сохраняй живой, понятный и профессиональный тон агронома-почвоведа без канцелярита и без эмодзи. Про интерфейс, кнопки и вкладки отвечай только если пользователь прямо об этом спросил.',
+  '',
+  'Жёсткие требования к формату каждого ответа:',
+  'Пиши ТОЛЬКО чистым сплошным текстом, разбитым на 2–3 коротких абзаца с пустой строкой между ними.',
+  'Полностью запрещена любая Markdown-разметка: никаких символов ###, **, *, _, `, ---, никаких заголовков, маркированных (-, •, *) или нумерованных (1., 2.) списков — интерфейс чата отображает их как сырые символы.',
+  'Отвечай лаконично и по делу: укладывайся в 4–7 предложений (ориентир до 600–800 знаков), без воды, вступлений и длинных перечислений. Сразу давай суть, конкретные цифры и нормы (если уместно) и 1 практический вывод.',
+  'В конце можно добавить максимум одно короткое уточнение, если не хватает данных по пробе.',
 ].join('\n');
 
 export interface OfflineAgroReport {
@@ -372,12 +377,12 @@ function compareSamplesOffline(
 
   const rows = samples.map((s) => {
     const pName = plotMap.get(s.plotId)?.name;
-    const prefix = pName ? `${pName} · ` : '';
+    const prefix = pName ? `${pName}, ` : '';
     const num = String(s.sampleNumber).padStart(2, '0');
     if (level === 'pro') {
-      return `- ${prefix}Проба №${num}: ${s.diagnosis.soilType}, pH(KCl)=${s.ph.toFixed(1)}, гумус=${s.humusPct.toFixed(1)}%, A₁=${s.a1ThicknessCm} см, бонитет ${s.diagnosis.bonitetScore}/100, смыв ${s.usle.soilLossTPerHaYr.toFixed(2)} т/га·год.`;
+      return `${prefix}проба №${num} (${s.diagnosis.soilType}): pH(KCl) ${s.ph.toFixed(1)}, гумус ${s.humusPct.toFixed(1)}%, A₁ ${s.a1ThicknessCm} см, бонитет ${s.diagnosis.bonitetScore}/100, смыв ${s.usle.soilLossTPerHaYr.toFixed(2)} т/га·год`;
     }
-    return `- ${prefix}Проба №${num} (${s.title}): pH ${s.ph.toFixed(1)}, перегной ${s.humusPct.toFixed(1)}%, плодородие ${s.diagnosis.bonitetScore}/100, риск смыва ${s.usle.soilLossTPerHaYr.toFixed(1)} т/га.`;
+    return `${prefix}проба №${num} («${s.title}»): pH ${s.ph.toFixed(1)}, гумус ${s.humusPct.toFixed(1)}%, плодородие ${s.diagnosis.bonitetScore}/100, риск смыва ${s.usle.soilLossTPerHaYr.toFixed(1)} т/га`;
   });
 
   const actions: string[] = [];
@@ -386,30 +391,26 @@ function compareSamplesOffline(
     const bedGrams = Math.round(liming.dolomiteKgPerSotka * 10 * 3);
     actions.push(
       level === 'pro'
-        ? `Точка №${String(mostAcid.sampleNumber).padStart(2, '0')} имеет наименьший pH (${mostAcid.ph.toFixed(1)}): показана мелиорация CaCO₃ (${liming.dolomiteTPerHa} т/га доломитовой муки / ${liming.dolomiteKgPerSotka} кг/сотку).`
-        : `Самая кислая точка — №${String(mostAcid.sampleNumber).padStart(2, '0')} (pH ${mostAcid.ph.toFixed(1)}): осенью внесите ${liming.dolomiteKgPerSotka} кг доломитовой муки на сотку (примерно ${bedGrams} г на грядку 3×1 м).`,
+        ? `Точка №${String(mostAcid.sampleNumber).padStart(2, '0')} имеет наименьший pH (${mostAcid.ph.toFixed(1)}), поэтому здесь нужна мелиорация CaCO₃ в дозе ${liming.dolomiteTPerHa} т/га доломитовой муки (${liming.dolomiteKgPerSotka} кг/сотку).`
+        : `Самая кислая точка — №${String(mostAcid.sampleNumber).padStart(2, '0')} с pH ${mostAcid.ph.toFixed(1)}: осенью внесите туда ${liming.dolomiteKgPerSotka} кг доломитовой муки на сотку (около ${bedGrams} г на грядку 3×1 м).`,
     );
   } else {
-    actions.push('Кислотность во всех сравниваемых пробах в норме (pH ≥ 5.6) — раскисление не нужно.');
+    actions.push('Кислотность во всех сравниваемых пробах в норме (pH ≥ 5.6), раскисление сейчас не требуется.');
   }
 
   if (maxErosion.usle.soilLossTPerHaYr >= 5) {
     actions.push(
-      `Наибольший смыв в пробе №${String(maxErosion.sampleNumber).padStart(2, '0')} (${maxErosion.usle.soilLossTPerHaYr.toFixed(1)} т/га·год при уклоне ${maxErosion.usle.slopeDeg}°): обязательны залужение, мульча или контурные борозды.`,
+      `Наибольший смыв фиксируется в пробе №${String(maxErosion.sampleNumber).padStart(2, '0')} (${maxErosion.usle.soilLossTPerHaYr.toFixed(1)} т/га·год на уклоне ${maxErosion.usle.slopeDeg}°), поэтому там обязательны мульча, залужение или контурные борозды.`,
     );
   }
 
-  actions.push(
-    `Лидер по плодородию — проба №${String(best.sampleNumber).padStart(2, '0')} (бонитет ${best.diagnosis.bonitetScore}/100); больше внимания требует точка №${String(worst.sampleNumber).padStart(2, '0')} (${worst.diagnosis.bonitetScore}/100).`,
-  );
+  const conclusion = `Лучший запас плодородия у пробы №${String(best.sampleNumber).padStart(2, '0')} (бонитет ${best.diagnosis.bonitetScore}/100), а наибольшего внимания требует точка №${String(worst.sampleNumber).padStart(2, '0')} (${worst.diagnosis.bonitetScore}/100).`;
 
   return [
-    `Сравнительный разбор ${samples.length} проб:`,
-    rows.join('\n'),
-    '',
-    'Выводы и приоритеты:',
-    `- ${actions.join('\n- ')}`,
-  ].join('\n');
+    `По ${samples.length} прикреплённым пробам картина следующая: ${rows.join('; ')}.`,
+    actions.join(' '),
+    conclusion,
+  ].join('\n\n');
 }
 
 function buildSingleSampleAdvice(
@@ -448,21 +449,21 @@ function buildSingleSampleAdvice(
   }
 
   if (q.includes('удобр') || q.includes('npk') || q.includes('норм') || q.includes('гряд') || q.includes('сколько')) {
-    const lines = [
-      `Расчёт питания по пробе №${String(sample.sampleNumber).padStart(2, '0')} (гумус ${sample.humusPct.toFixed(1)}%, pH ${sample.ph.toFixed(1)}):`,
+    const p1 = `По пробе №${String(sample.sampleNumber).padStart(2, '0')} (гумус ${sample.humusPct.toFixed(1)}%, pH ${sample.ph.toFixed(1)}) ${
       liming.needsLiming
-        ? `- Раскисление: ${liming.dolomiteKgPerSotka} кг доломитовой муки на сотку (~${dolomiteBedGrams} г на грядку 3×1 м).`
-        : '- Известкование: не требуется (кислотность в норме).',
-      `- Базовое весеннее удобрение (нитроаммофоска 16-16-16 под овощи): ${nitroPerSotkaKg} кг на сотку (~${nitroBedGrams} г на грядку 3×1 м).`,
+        ? `осенью стоит внести ${liming.dolomiteKgPerSotka} кг доломитовой муки на сотку (примерно ${dolomiteBedGrams} г на грядку 3×1 м).`
+        : 'известкование не требуется, кислотность уже в норме.'
+    }`;
+    const p2 = `В качестве базовой весенней заправки под овощи ориентируйтесь на ${nitroPerSotkaKg} кг нитроаммофоски 16-16-16 на сотку (около ${nitroBedGrams} г на грядку 3×1 м), а ${
       level === 'pro'
-        ? `- В действующем веществе на гектар: N=${vegPlan.activeIngredientKgPerHa.n} кг, P₂O₅=${vegPlan.activeIngredientKgPerHa.p2o5} кг, K₂O=${vegPlan.activeIngredientKgPerHa.k2o} кг.`
-        : `- Органика: добавьте ${sample.humusPct < 4 ? '4–5 кг' : '2–3 кг'} перепревшего компоста на 1 м² перед перекопкой.`,
-    ];
-    return lines.join('\n');
+        ? `в пересчёте на гектар это N=${vegPlan.activeIngredientKgPerHa.n}, P₂O₅=${vegPlan.activeIngredientKgPerHa.p2o5} и K₂O=${vegPlan.activeIngredientKgPerHa.k2o} кг д.в.`
+        : `из органики перед перекопкой добавьте ${sample.humusPct < 4 ? '4–5 кг' : '2–3 кг'} перепревшего компоста на 1 м².`
+    }`;
+    return `${p1}\n\n${p2}`;
   }
 
   if (q.includes('смыв') || q.includes('эроз') || q.includes('склон')) {
-    return `По пробе №${sample.sampleNumber} (уклон ${sample.usle.slopeDeg}°) расчётный смыв составляет ${sample.usle.soilLossTPerHaYr.toFixed(2)} т/га·год. ${report.agrotechnicBullets[0]}`;
+    return `По пробе №${sample.sampleNumber} (уклон ${sample.usle.slopeDeg}°) расчётный смыв составляет ${sample.usle.soilLossTPerHaYr.toFixed(2)} т/га·год.\n\n${report.agrotechnicBullets[0]}`;
   }
 
   if (q.includes('севооборот') || q.includes('культур') || q.includes('посад') || q.includes('сидерат')) {
@@ -473,23 +474,16 @@ function buildSingleSampleAdvice(
     return `${cropsLine}\n\n${report.rotationSuggestion}`;
   }
 
-  return [
-    report.headline,
-    '',
-    'Риски:',
-    `- ${report.riskBullets.join('\n- ')}`,
-    '',
+  const p1 = `${report.headline}. ${report.riskBullets.join(' ')}`;
+  const p2 = `${
     suitedCrops.length > 0
-      ? `Подходящие культуры по текущему pH (${sample.ph.toFixed(1)}): ${suitedCrops.join(', ')}.`
-      : 'Для большинства овощей рекомендуется предварительное известкование.',
-    '',
-    `Ориентир по дозам: нитроаммофоска ~${nitroPerSotkaKg} кг/сотку (~${nitroBedGrams} г на грядку 3×1 м)${
-      liming.needsLiming ? `; доломитовая мука ${liming.dolomiteKgPerSotka} кг/сотку (~${dolomiteBedGrams} г на грядку 3×1 м)` : ''
-    }.`,
-    '',
-    'Рекомендации:',
-    `- ${report.agrotechnicBullets.join('\n- ')}`,
-  ].join('\n');
+      ? `По текущему pH (${sample.ph.toFixed(1)}) лучше подойдут ${suitedCrops.slice(0, 5).join(', ')}.`
+      : 'Для большинства овощей сначала потребуется осеннее известкование.'
+  } Базовый ориентир по питанию — около ${nitroPerSotkaKg} кг нитроаммофоски на сотку (${nitroBedGrams} г на грядку 3×1 м)${
+    liming.needsLiming ? ` и ${liming.dolomiteKgPerSotka} кг/сотку доломитовой муки (${dolomiteBedGrams} г на грядку)` : ''
+  }.`;
+  const p3 = report.agrotechnicBullets[0] ?? report.rotationSuggestion;
+  return `${p1}\n\n${p2}\n\n${p3}`;
 }
 
 export function answerOfflineAgroQuestion(
@@ -516,9 +510,7 @@ export function answerOfflineAgroQuestion(
 
   if (attachedPhotoScan) {
     const breakdown = generateScannerBreakdown(attachedPhotoScan, level);
-    sections.push(
-      `${breakdown.conclusion}\n\nРекомендуемые шаги по фото:\n- ${breakdown.nextSteps.join('\n- ')}`,
-    );
+    sections.push(`${breakdown.conclusion}\n\n${breakdown.nextSteps.slice(0, 2).join(' ')}`);
   }
 
   if (contextSamples.length >= 2) {
@@ -530,13 +522,9 @@ export function answerOfflineAgroQuestion(
     const rFactor = resolvePlotRFactor(primaryPlot.regionKey);
     sections.push(
       [
-        `План работ по участку «${primaryPlot.name}» (${primaryPlot.areaHa.toFixed(1)} га, индекс ливней R=${rFactor}):`,
-        '- Весна: замерьте кислотность в 2–3 точках, при уплотнении прорыхлите почву, внесите компост под перекопку.',
-        '- Лето: мульчируйте междурядья на участках с уклоном, при необходимости заложите пробу для контроля гумуса и влажности.',
-        '- Осень: посейте сидераты (горчица, озимая рожь) вместо голой земли на зиму; при низком pH внесите доломитовую муку.',
-        '',
-        'Совет: прикрепите хотя бы 1 пробу кнопкой «+ Прикрепить», чтобы получить точные граммы удобрений на сотку и грядку.',
-      ].join('\n'),
+        `По участку «${primaryPlot.name}» (${primaryPlot.areaHa.toFixed(1)} га, индекс ливней R=${rFactor}) весной замерьте pH в 2–3 точках, прорыхлите уплотнённые места и внесите компост под посадку, а летом прикрывайте междурядья мульчой, особенно на уклонах.`,
+        'Осенью не оставляйте пашню голой: посейте горчицу или озимую рожь на сидерат и при необходимости заделайте доломитовую муку. Если прикрепите хотя бы одну пробу, сразу рассчитаю точные граммы удобрений на сотку.',
+      ].join('\n\n'),
     );
   } else if (!attachedPhotoScan) {
     const isExplicitUiQuestion =
@@ -544,22 +532,22 @@ export function answerOfflineAgroQuestion(
         q,
       );
     if (isExplicitUiQuestion) {
-      return 'Я «Почвовед». Чтобы прикрепить данные к вопросу, нажмите «+ Прикрепить» (там доступны участки, пробы и фото почвы). Добавить новую пробу в поле можно через кнопку «+» снизу, открыть приборы — в разделе «Приборы», а настройки — по кнопке меню (≡) слева сверху.';
+      return 'Я «Почвовед». Чтобы прикрепить данные к вопросу, нажмите «+ Прикрепить» (там доступны участки, пробы и фото почвы). Добавить новую пробу в поле можно через кнопку «+» снизу, открыть приборы — в разделе «Приборы», а настройки — по кнопке меню слева сверху.';
     }
     if (q.includes('кисл') || q.includes('ph') || q.includes('доломит') || q.includes('извест')) {
-      return 'Я Почвовед. Без лаборатории оценить кислотность помогают 9% уксус (вскипание = щелочная/карбонатная почва), лакмусовая полоска и растения-индикаторы (хвощ и щавель любят кислую среду, крапива и клевер — плодородную нейтральную). Для точного расчёта доломитовой муки на сотку прикрепите свою пробу к вопросу.';
+      return 'Без лаборатории оценить кислотность помогают 9% уксус (вскипание говорит о карбонатной среде), лакмусовая полоска и растения-индикаторы: хвощ и щавель тяготеют к кислой земле, а крапива и клевер — к нейтральной.\n\nЧтобы я назвал точную норму доломитовой муки на сотку и грядку 3×1 м, прикрепите свою пробу к вопросу или напишите значение pH и тип почвы.';
     }
     if (q.includes('смыв') || q.includes('эроз') || q.includes('склон') || q.includes('уклон')) {
-      return 'На склонах круче 4° верхний гумусовый горизонт быстро смывается талыми и ливневыми водами. Поперечная обработка и грядки поперёк склона, полосы многолетних трав, мульчирование и осенние сидераты резко снижают потери почвы по USLE.';
+      return 'На склонах круче 4° верхний гумусовый горизонт быстро уносит талыми и ливневыми водами.\n\nПереведите обработку и нарезку грядок поперёк склона, оставьте буферные полосы трав и заделывайте осенние сидераты — это кратно снизит потери по USLE.';
     }
     if (q.includes('гумус') || q.includes('перегн') || q.includes('плодород') || q.includes('сидерат')) {
-      return 'Для повышения гумуса и плодородия заделывайте осенью сидераты (горчица белая, вика с овсом, фацелия), вносите 3–5 кг перепревшего компоста на м² и укрывайте поверхность грядок органической мульчой — так сохраняются влага и структура почвы.';
+      return 'Для накопления перегноя эффективнее всего сочетание осенних сидератов (белая горчица, вика с овсом, фацелия) с внесением 3–5 кг перепревшего компоста на м².\n\nДержите грядки под органической мульчой: это бережёт влагу и ускоряет работу почвенной биоты.';
     }
     if (q.includes('удобр') || q.includes('npk') || q.includes('культур') || q.includes('посад')) {
-      return 'Я помогу подобрать культуры и рассчитать дозы NPK и известкования под ваш урожай и площадь в сотках или гектарах. Прикрепите пробу или участок, либо укажите pH, уровень гумуса (%) и культуру — сделаю точный расчёт.';
+      return 'Могу сразу подобрать культуры и рассчитать дозы NPK и известкования под вашу площадь в сотках или гектарах.\n\nПрикрепите пробу или участок, либо напишите pH, процент гумуса и планируемую культуру.';
     }
-    return 'Я — Почвовед, помогу разобраться с кислотностью (pH), гумусом, выбором культур, нормами удобрений NPK и доломитовой муки, а также защитой от смыва и эрозии. Задайте вопрос по вашей земле или прикрепите к диалогу участок, пробы и фото для предметного разбора.';
+    return 'Помогу оценить кислотность (pH), запас гумуса, подобрать культуры, рассчитать нормы NPK и доломитовой муки, а также снизить риск смыва почвы.\n\nЗадайте вопрос по вашей земле или прикрепите к диалогу участок, пробы и фото для точного разбора.';
   }
 
-  return sections.join('\n\n---\n\n');
+  return sections.join('\n\n');
 }
