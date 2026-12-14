@@ -42,6 +42,7 @@ export const HelpTip: React.FC<HelpTipProps> = ({
   const entry = topic ? HELP_GLOSSARY[topic] : undefined;
   const finalTitle = title ?? entry?.title ?? 'Справка';
   const finalText = text ?? entry?.text ?? '';
+  const finalProDefinition = entry?.proDefinition;
   const finalFieldTip = fieldTip ?? entry?.fieldTip;
   const finalPractical = practicalMeaning ?? entry?.practicalMeaning;
   const finalImpact = impact ?? entry?.impact;
@@ -185,6 +186,14 @@ export const HelpTip: React.FC<HelpTipProps> = ({
 
             <div className="mt-2.5 space-y-2 text-xs leading-relaxed">
               <p className="break-words text-ink-primary">{finalText}</p>
+              {finalProDefinition && (
+                <div className="break-words rounded-[5px] border border-hairline bg-recessed px-2.5 py-2 text-[11px] text-ink-secondary">
+                  <strong className="font-mono text-[10px] uppercase text-pine">
+                    Научно (Профи):
+                  </strong>{' '}
+                  {finalProDefinition}
+                </div>
+              )}
               {finalPractical && (
                 <div className="break-words rounded-[5px] border border-hairline bg-paper px-2.5 py-2 text-[11px] text-ink-secondary">
                   <strong className="text-ink-primary">На практике:</strong> {finalPractical}

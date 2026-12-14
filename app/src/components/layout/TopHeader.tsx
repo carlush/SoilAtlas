@@ -38,10 +38,11 @@ import {
   scrollToFirstFieldError,
   validateNumberField,
 } from '@/utils/numericInput';
-import type {
-  AppSettings,
-  NavLayout,
-  Plot,
+import {
+  PLOT_ROLE_META,
+  type AppSettings,
+  type NavLayout,
+  type Plot,
 } from '@/types/soil';
 
 interface TopHeaderProps {
@@ -352,9 +353,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 aria-expanded={menuOpen}
                 aria-label="Выбрать участок"
               >
-                <span className="max-w-[140px] truncate text-xs font-medium text-ink-primary sm:max-w-[220px] md:max-w-[260px] sm:text-sm">
+                <span className="max-w-[125px] truncate text-xs font-medium text-ink-primary sm:max-w-[200px] md:max-w-[240px] sm:text-sm">
                   {activePlot?.name ?? 'Участок'}
                 </span>
+                {activePlot?.sharedRole && (
+                  <span className="hidden rounded-[4px] border border-pine/45 bg-recessed px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-pine sm:inline-block">
+                    Общий
+                  </span>
+                )}
                 <ChevronDown
                   size={13}
                   strokeWidth={1.75}
@@ -404,8 +410,15 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                             }`}
                           >
                             <div className="min-w-0">
-                              <div className="truncate text-xs font-semibold text-ink-primary sm:text-sm">
-                                {plot.name}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="truncate text-xs font-semibold text-ink-primary sm:text-sm">
+                                  {plot.name}
+                                </span>
+                                {plot.sharedRole && (
+                                  <span className="shrink-0 rounded-[4px] border border-pine/45 bg-card px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-pine">
+                                    Общий · {PLOT_ROLE_META[plot.sharedRole].label}
+                                  </span>
+                                )}
                               </div>
                               <div className="mt-0.5 font-mono text-[10px] text-ink-muted">
                                 {plot.areaHa.toFixed(1)} га · {plot.locationLabel}

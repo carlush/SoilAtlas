@@ -72,7 +72,7 @@ export function formatDetailedError(
     const status = typeof obj.status === 'number' ? obj.status : undefined;
 
     if (code && msg) {
-      return `[Supabase ${code}: ${msg}${details ? ` (${details})` : ''}]`;
+      return `[Облако ${code}: ${msg}${details ? ` (${details})` : ''}]`;
     }
     if (status !== undefined && msg) {
       return `[${status}: ${msg}]`;
@@ -154,7 +154,7 @@ export async function extractEdgeFunctionError(
   }
   if (anyErr.name === 'FunctionsRelayError') {
     return createDetailedError(
-      `[Supabase Relay Error (${functionName}): ${anyErr.message || 'Relay failure'}]`,
+      `[Облачный шлюз (${functionName}): ${anyErr.message || 'Relay failure'}]`,
     );
   }
 

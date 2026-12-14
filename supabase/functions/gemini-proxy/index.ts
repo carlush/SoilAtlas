@@ -49,8 +49,8 @@ const LEVEL_STYLE_DIRECTIVES: Record<ExperienceLevel, string> = {
 
 const SOIL_ATLAS_UI_CHEATSHEET = [
   'Шпаргалка по интерфейсу SoilAtlas (называй только реально существующие разделы и кнопки):',
-  'Шапка: слева меню (три полоски) → Настройки («Профиль и облако», «Интерфейс», «Мои данные», «ИИ и версия»); далее выбор участка и кнопка «Новый», «Поиск» и «?» («Все термины (Словарь)», «Мастер настройки (Онбординг)», «Тур по кнопкам (7 шагов)»).',
-  'Навигация (снизу на телефоне / слева на широком экране): «Дневник» (список проб, фильтры), «Карта» (слои Бонитет/pH/USLE, поиск, GPS), кнопка «+» («Новая проба»: вкладки «Вручную» с «Авто-GPS», «Пин на карте», ползунком pH, уклоном/длиной L, тестом шнура Качинского, раскрываемыми «Научными параметрами» и кнопкой «Добавить в дневник», а также «Сканер по фото (ИИ)» с кнопкой «Подставить в форму пробы»), «Приборы» («Уклономер + USLE», «pH · Шнур · Разрез», «NPK + Известкование», «Справочник»), «Паспорт» («Excel (.xlsx)» и «Печать / PDF»).',
+  'Шапка: слева меню (три полоски) → Настройки («Профиль и облако», «Интерфейс», «Мои данные», «ИИ и версия»); далее выбор участка (с отметкой «Общий» для совместных участков и кнопкой «Новый»), «Поиск» и «?» («Все термины (Словарь)», «Мастер настройки (Онбординг)», «Тур по кнопкам (7 шагов)»).',
+  'Навигация (снизу на телефоне / слева на широком экране): «Дневник» (список проб, фильтры), «Карта» (слои Бонитет/pH/USLE, поиск, GPS), кнопка «+» («Новая проба»: вкладки «Вручную» с «Авто-GPS», «Пин на карте», ползунком pH, уклоном/длиной L, тестом шнура Качинского, раскрываемыми «Научными параметрами» и кнопкой «Добавить в дневник», а также «Сканер по фото (ИИ)» с кнопкой «Подставить в форму пробы»), «Приборы» («Уклономер + USLE», «pH · Шнур · Разрез», «NPK + Известкование», «Справочник» с поиском 60+ терминов и конвертером соток), «Паспорт» (сводка участка, блок «Севооборот» с журналом «Что росло» и подбором культур, блок «Совместный доступ» с кнопками «Поделиться участком» по инвайт-коду и «Присоединиться по коду» для ролей Владелец/Редактор/Наблюдатель, выгрузка «Excel (.xlsx)» и «Печать / PDF»).',
   'Чат открывается кнопкой «Почвовед» («ИИ») справа внизу; внутри: «+ Прикрепить» (фото, участки и пробы), выбор уровня ИИ «Лёгкий» / «Средний» / «Высокий», «Настроить ИИ» и «Очистить историю».',
 ].join('\n');
 
@@ -79,6 +79,10 @@ interface GeminiPart {
   thought?: boolean;
   inline_data?: {
     mime_type: string;
+    data: string;
+  };
+  inlineData?: {
+    mimeType: string;
     data: string;
   };
 }
@@ -148,6 +152,14 @@ function stripThinkTags(raw: string): { text: string; thoughts: string } {
     text: cleaned,
     thoughts: thoughtChunks.join('\n\n').trim(),
   };
+}
+
+function stripJsonCodeFences(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
 }
 
 async function invokeGeminiModel(params: {
@@ -285,30 +297,87 @@ async function invokeGeminiModel(params: {
   };
 }
 
+type GroqContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
+interface GroqMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string | GroqContentPart[];
+}
+
 async function invokeGroqModel(params: {
   apiKey: string;
   model: string;
   contents: ConversationTurn[];
   systemPrompt: string;
   thinkingMode: 'fast' | 'thinking';
+  responseMimeType?: string;
 }): Promise<ModelAttemptResult> {
-  const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [];
+  const isJsonMode = params.responseMimeType === 'application/json';
+  const messages: GroqMessage[] = [];
 
   if (params.systemPrompt) {
-    messages.push({ role: 'system', content: params.systemPrompt });
+    messages.push({
+      role: 'system',
+      content:
+        isJsonMode && !/json/i.test(params.systemPrompt)
+          ? `${params.systemPrompt}\nОтвечай строго валидным JSON объектом без обёрток.`
+          : params.systemPrompt,
+    });
+  } else if (isJsonMode) {
+    messages.push({
+      role: 'system',
+      content: 'Отвечай строго валидным JSON объектом без markdown-обёрток и пояснений.',
+    });
   }
 
   for (const turn of params.contents) {
-    const textContent = turn.parts
-      .map((p) => (typeof p.text === 'string' ? p.text.trim() : ''))
-      .filter(Boolean)
-      .join('\n')
-      .trim();
-    if (!textContent) continue;
-    messages.push({
-      role: turn.role === 'model' ? 'assistant' : 'user',
-      content: textContent,
-    });
+    const textChunks: string[] = [];
+    const imageUrls: string[] = [];
+
+    for (const part of turn.parts) {
+      if (typeof part.text === 'string' && part.text.trim()) {
+        textChunks.push(part.text.trim());
+      }
+      const inlineSnake = part.inline_data;
+      const inlineCamel = part.inlineData;
+      const mimeType =
+        inlineCamel?.mimeType?.trim() || inlineSnake?.mime_type?.trim();
+      const data = inlineCamel?.data?.trim() || inlineSnake?.data?.trim();
+      if (mimeType && data) {
+        imageUrls.push(`data:${mimeType};base64,${data}`);
+      }
+    }
+
+    const joinedText = textChunks.join('\n').trim();
+    if (!joinedText && imageUrls.length === 0) continue;
+
+    if (imageUrls.length > 0 && turn.role === 'user') {
+      const contentParts: GroqContentPart[] = [];
+      if (joinedText) {
+        contentParts.push({ type: 'text', text: joinedText });
+      }
+      for (const url of imageUrls) {
+        contentParts.push({ type: 'image_url', image_url: { url } });
+      }
+      messages.push({ role: 'user', content: contentParts });
+    } else if (joinedText) {
+      messages.push({
+        role: turn.role === 'model' ? 'assistant' : 'user',
+        content: joinedText,
+      });
+    }
+  }
+
+  const groqPayload: Record<string, unknown> = {
+    model: params.model,
+    messages,
+    temperature: isJsonMode ? 0.2 : 0.4,
+  };
+
+  if (isJsonMode) {
+    groqPayload.response_format = { type: 'json_object' };
   }
 
   let upstreamRes: Response;
@@ -319,11 +388,7 @@ async function invokeGroqModel(params: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${params.apiKey}`,
       },
-      body: JSON.stringify({
-        model: params.model,
-        messages,
-        temperature: 0.4,
-      }),
+      body: JSON.stringify(groqPayload),
     });
   } catch (err) {
     return {
@@ -377,9 +442,9 @@ async function invokeGroqModel(params: {
   const rawReasoning =
     typeof messageObj?.reasoning === 'string' ? messageObj.reasoning.trim() : '';
 
-  const text = stripped.text;
+  const text = isJsonMode ? stripJsonCodeFences(stripped.text) : stripped.text;
   const thoughts =
-    params.thinkingMode === 'thinking'
+    !isJsonMode && params.thinkingMode === 'thinking'
       ? [rawReasoning, stripped.thoughts].filter(Boolean).join('\n\n').trim()
       : '';
 
@@ -474,14 +539,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       ? body.responseMimeType.trim()
       : undefined;
   const isStructuredJsonRequest = Boolean(responseMimeType);
-  const isGeminiOnly = hasPhoto || isStructuredJsonRequest;
-
-  if (isGeminiOnly && !geminiApiKey) {
-    return jsonResponse(
-      { error: 'GEMINI_API_KEY is not configured in Supabase Secrets' },
-      500,
-    );
-  }
+  const isVisionOrJsonRequest = hasPhoto || isStructuredJsonRequest;
 
   if (!geminiApiKey && !groqApiKey) {
     return jsonResponse(
@@ -621,16 +679,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
       contents,
       systemPrompt: effectiveSystemPrompt,
       thinkingMode,
+      responseMimeType,
     });
     if (!res.ok) recordFailure(res);
     return res;
   };
 
-  const steps: Array<() => Promise<ModelAttemptResult | null>> = isGeminiOnly
+  const steps: Array<() => Promise<ModelAttemptResult | null>> = isVisionOrJsonRequest
     ? [
-        // Photo / JSON requests: strictly Gemini cascade (GEMINI_MODEL -> gemini-flash-latest).
+        // Photo / JSON requests: full 3-model cascade GEMINI_MODEL -> gemini-flash-latest -> Groq Vision
         () => tryGemini(GEMINI_MODEL, true),
         () => tryGemini(GEMINI_FALLBACK_MODEL, false),
+        () => tryGroq(),
       ]
     : thinkingMode === 'thinking'
       ? [

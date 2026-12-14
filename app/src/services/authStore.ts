@@ -208,10 +208,18 @@ export function assertSupabaseReady(): NonNullable<typeof supabase> {
 export async function clearLocalWorkspaceData(): Promise<void> {
   await soilDb.transaction(
     'rw',
-    [soilDb.plots, soilDb.samples, soilDb.aiReports, soilDb.users, soilDb.settings],
+    [
+      soilDb.plots,
+      soilDb.samples,
+      soilDb.cropRotations,
+      soilDb.aiReports,
+      soilDb.users,
+      soilDb.settings,
+    ],
     async () => {
       await soilDb.plots.clear();
       await soilDb.samples.clear();
+      await soilDb.cropRotations.clear();
       await soilDb.aiReports.clear();
       await soilDb.users.clear();
       const existing = await soilDb.settings.get('default');

@@ -400,11 +400,12 @@ export async function restoreSamarskyDemo(userId?: string): Promise<void> {
       : '';
   const targetPlotId = suffix ? `${DEMO_PLOT_ID}${suffix}` : DEMO_PLOT_ID;
 
+  const now = new Date().toISOString();
   const plotToSave: Plot = {
     ...DEMO_PLOT_SAMARSKY,
     id: targetPlotId,
     userId: resolvedUserId,
-    updatedAt: new Date().toISOString(),
+    updatedAt: now,
   };
 
   const samplesToSave: SoilSample[] = DEMO_SAMPLES_SAMARSKY.map((s) => ({
@@ -413,13 +414,61 @@ export async function restoreSamarskyDemo(userId?: string): Promise<void> {
     plotId: targetPlotId,
     userId: resolvedUserId,
     syncStatus: 'local',
-    updatedAt: new Date().toISOString(),
+    updatedAt: now,
   }));
 
-  await soilDb.transaction('rw', soilDb.plots, soilDb.samples, soilDb.settings, async () => {
-    await soilDb.plots.put(plotToSave);
-    await soilDb.samples.where('plotId').equals(targetPlotId).delete();
-    await soilDb.samples.bulkPut(samplesToSave);
-    await soilDb.settings.update('default', { activePlotId: targetPlotId });
-  });
+  const rotationsToSave = [
+    {
+      id: `demo-rot-1${suffix}`,
+      plotId: targetPlotId,
+      userId: resolvedUserId,
+      year: 2024,
+      season: 'full' as const,
+      zoneLabel: 'Учебная делянка А',
+      cropKey: 'potato',
+      cropName: 'Картофель',
+      yieldNotes: 'Умеренный урожай, отмечен проволочник на краю склона.',
+      updatedAt: now,
+      syncStatus: 'local' as const,
+    },
+    {
+      id: `demo-rot-2${suffix}`,
+      plotId: targetPlotId,
+      userId: resolvedUserId,
+      year: 2025,
+      season: 'full' as const,
+      zoneLabel: 'Полевой контур Б',
+      cropKey: 'winter_wheat',
+      cropName: 'Пшеница озимая',
+      yieldNotes: 'Хорошее кущение по выщелоченному чернозёму.',
+      updatedAt: now,
+      syncStatus: 'local' as const,
+    },
+    {
+      id: `demo-rot-3${suffix}`,
+      plotId: targetPlotId,
+      userId: resolvedUserId,
+      year: 2025,
+      season: 'autumn' as const,
+      zoneLabel: 'Учебная делянка А',
+      cropKey: 'white_mustard',
+      cropName: 'Горчица белая',
+      yieldNotes: 'Сидеральная заделка в верхние 10 см перед зимой.',
+      updatedAt: now,
+      syncStatus: 'local' as const,
+    },
+  ];
+
+  await soilDb.transaction(
+    'rw',
+    [soilDb.plots, soilDb.samples, soilDb.cropRotations, soilDb.settings],
+    async () => {
+      await soilDb.plots.put(plotToSave);
+      await soilDb.samples.where('plotId').equals(targetPlotId).delete();
+      await soilDb.samples.bulkPut(samplesToSave);
+      await soilDb.cropRotations.where('plotId').equals(targetPlotId).delete();
+      await soilDb.cropRotations.bulkPut(rotationsToSave);
+      await soilDb.settings.update('default', { activePlotId: targetPlotId });
+    },
+  );
 }

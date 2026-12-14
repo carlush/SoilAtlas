@@ -29,6 +29,7 @@ import {
 import { formatDetailedError } from '@/utils/errorFormat';
 import {
   GRANULOMETRY_LABELS,
+  canEditPlot,
   formatSpecimenHeader,
   type Plot,
   type SoilSample,
@@ -82,6 +83,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
   onInspectSampleInJournal,
   onCreateSampleAtCoords,
 }) => {
+  const canEdit = canEditPlot(plot);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
@@ -536,18 +538,20 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onCreateSampleAtCoords({
-                      latitude: searchedPlace.latitude,
-                      longitude: searchedPlace.longitude,
-                    })
-                  }
-                  className="rounded-[4px] bg-pine px-2 py-1 text-[11px] font-semibold text-ink-onPine"
-                >
-                  Поставить пробу
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onCreateSampleAtCoords({
+                        latitude: searchedPlace.latitude,
+                        longitude: searchedPlace.longitude,
+                      })
+                    }
+                    className="rounded-[4px] bg-pine px-2 py-1 text-[11px] font-semibold text-ink-onPine"
+                  >
+                    Поставить пробу
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setSearchedPlace(null)}
@@ -595,19 +599,21 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
               </span>
             </button>
 
-            <button
-              type="button"
-              disabled={captureLocating}
-              onClick={handleCaptureHere}
-              className="pointer-events-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-instrument border border-pine bg-pine px-3 py-1.5 text-xs font-semibold text-ink-onPine transition-transform active:scale-[0.98] disabled:opacity-65"
-            >
-              {captureLocating ? (
-                <Loader2 size={14} strokeWidth={2} className="animate-spin" />
-              ) : (
-                <Plus size={14} strokeWidth={2.2} />
-              )}
-              <span>Поставить пробу здесь</span>
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                disabled={captureLocating}
+                onClick={handleCaptureHere}
+                className="pointer-events-auto inline-flex min-h-[38px] items-center gap-1.5 rounded-instrument border border-pine bg-pine px-3 py-1.5 text-xs font-semibold text-ink-onPine transition-transform active:scale-[0.98] disabled:opacity-65"
+              >
+                {captureLocating ? (
+                  <Loader2 size={14} strokeWidth={2} className="animate-spin" />
+                ) : (
+                  <Plus size={14} strokeWidth={2.2} />
+                )}
+                <span>Поставить пробу здесь</span>
+              </button>
+            )}
 
             {liveGpsActive && gpsPosition && (
               <button
@@ -901,18 +907,20 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                 className="flex flex-wrap items-center gap-2 border-t border-hairline bg-card px-5 py-3"
                 style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom))' }}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    const s = selectedSample;
-                    setSelectedSample(null);
-                    onEditSample(s);
-                  }}
-                  className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3.5 text-xs font-medium text-ink-primary"
-                >
-                  <Pencil size={14} strokeWidth={1.75} className="shrink-0" />
-                  <span>Редактировать</span>
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const s = selectedSample;
+                      setSelectedSample(null);
+                      onEditSample(s);
+                    }}
+                    className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3.5 text-xs font-medium text-ink-primary"
+                  >
+                    <Pencil size={14} strokeWidth={1.75} className="shrink-0" />
+                    <span>Редактировать</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

@@ -42,6 +42,7 @@ import {
   type AiIntelligenceLevel,
   type AiReportRecord,
   type AppSettings,
+  type CropRotationEntry,
   type ExperienceLevel,
   type Plot,
   type SoilSample,
@@ -241,6 +242,23 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
     [] as AiReportRecord[],
   );
 
+  const allPlotRotations = useLiveQuery(
+    async () => {
+      const targetPlotIds = new Set<string>(
+        attachedPlotIds.length > 0
+          ? attachedPlotIds
+          : activePlot
+            ? [activePlot.id]
+            : plots.map((p) => p.id),
+      );
+      if (targetPlotIds.size === 0) return [] as CropRotationEntry[];
+      const rows = await soilDb.cropRotations.toArray();
+      return rows.filter((r) => targetPlotIds.has(r.plotId));
+    },
+    [attachedPlotIds.join(','), activePlot?.id, plotIdsKey],
+    [] as CropRotationEntry[],
+  );
+
   const plotMap = useMemo(
     () => new Map(plots.map((p) => [p.id, p])),
     [plots],
@@ -390,6 +408,11 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         {
           plots: effectivePlots,
           samples: effectiveSamples,
+          rotations: allPlotRotations.filter(
+            (r) =>
+              effectivePlots.length === 0 ||
+              effectivePlots.some((p) => p.id === r.plotId),
+          ),
           history: recentHistory,
         },
         aiMode,
@@ -743,7 +766,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                     {(() => {
                       const detectedTerms = findMatchingGlossaryTerms(
                         `${item.prompt}\n${item.response}`,
-                        5,
+                        8,
                       );
                       if (detectedTerms.length === 0) return null;
                       return (
@@ -953,11 +976,11 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
               )}
             </button>
 
-            <button
-              type="submit"
-              disabled={loading || (!question.trim() && !photoDataUrl)}
-              className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine disabled:opacity-40 sm:order-3 sm:min-h-[44px]"
-            >
+          <button
+            type="submit"
+            disabled={loading || (!question.trim() && !photoDataUrl)}
+            className="inline-flex min-h-[42px] shrink-0 scroll-mb-24 items-center gap-1.5 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine disabled:opacity-40 sm:order-3 sm:min-h-[44px]"
+          >
               <Send size={14} strokeWidth={2} className="shrink-0" />
               <span>
                 {loading

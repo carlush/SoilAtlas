@@ -2,6 +2,10 @@ import {
   SOIL_SCIENTIST_SYSTEM_PROMPT,
   answerOfflineAgroQuestion,
 } from '@/science/offlineAgroExpert';
+import {
+  recommendNextSeasonCrops,
+  sortRotationEntriesDesc,
+} from '@/science/cropRotationDb';
 import { resolvePlotRFactor } from '@/science/usleCalculator';
 import { isSupabaseConfigured, supabase } from '@/services/supabaseClient';
 import { runNeuralSoilScan } from '@/services/visionAi';
@@ -10,10 +14,12 @@ import {
   formatDetailedError,
 } from '@/utils/errorFormat';
 import {
-  resolveAiMode,
+  CROP_SEASON_LABELS,
   GRANULOMETRY_LABELS,
+  resolveAiMode,
   type AiIntelligenceLevel,
   type AppSettings,
+  type CropRotationEntry,
   type ExperienceLevel,
   type Plot,
   type SoilSample,
@@ -43,6 +49,7 @@ export interface AgroChatHistoryMessage {
 export interface AgroChatExtraContext {
   plots?: Plot[];
   samples?: SoilSample[];
+  rotations?: CropRotationEntry[];
   history?: AgroChatHistoryMessage[];
 }
 
@@ -55,7 +62,11 @@ const LEVEL_SYSTEM_INSTRUCTIONS: Record<ExperienceLevel, string> = {
     'Уровень пользователя: ПРОФИ (агроном / почвовед / учёный). Выдерживай строгий научный стиль с точной терминологией (pH KCl, гидролитическая кислотность Hг, ЕКО, д.в. NPK, коэффициенты минерализации и гумификации, индекс USLE), сухо и без бытовой популяризации. Все расчёты приводи строго в кг д.в./га или т/га.',
 };
 
-function buildContextSummary(plots: Plot[], samples: SoilSample[]): string {
+function buildContextSummary(
+  plots: Plot[],
+  samples: SoilSample[],
+  rotations: CropRotationEntry[],
+): string {
   const parts: string[] = [];
   if (plots.length > 0) {
     parts.push('Прикреплённые участки:');
@@ -75,6 +86,29 @@ function buildContextSummary(plots: Plot[], samples: SoilSample[]): string {
       );
     });
   }
+  if (rotations.length > 0) {
+    const plotMap = new Map(plots.map((p) => [p.id, p.name]));
+    const sorted = sortRotationEntriesDesc(rotations).slice(0, 12);
+    parts.push('История севооборота (Что росло):');
+    sorted.forEach((r) => {
+      const plotTitle = plotMap.get(r.plotId);
+      parts.push(
+        `- ${r.year} г. (${CROP_SEASON_LABELS[r.season]})${plotTitle ? ` [${plotTitle}]` : ''}${r.zoneLabel ? ` · зона «${r.zoneLabel}»` : ''}: ${r.cropName}${r.yieldNotes ? ` — ${r.yieldNotes}` : ''}.`,
+      );
+    });
+    const recs = recommendNextSeasonCrops(
+      sorted,
+      (sorted[0]?.year ?? new Date().getFullYear()) + 1,
+      samples[0] ?? null,
+      undefined,
+      4,
+    );
+    if (recs.foodCrops.length > 0) {
+      parts.push(
+        `Подходящие культуры на следующий сезон: ${recs.foodCrops.map((c) => c.crop.name).join(', ')}.`,
+      );
+    }
+  }
   if (parts.length === 0) {
     parts.push('Отдельные участки и пробы к вопросу не прикреплены — ответь как полевой консультант.');
   }
@@ -85,6 +119,7 @@ async function buildOfflineFallback(
   question: string,
   contextPlots: Plot[],
   contextSamples: SoilSample[],
+  contextRotations: CropRotationEntry[],
   experienceLevel: ExperienceLevel,
   photoDataUrl: string | undefined,
   aiMode: AiIntelligenceLevel,
@@ -109,6 +144,7 @@ async function buildOfflineFallback(
     {
       plots: contextPlots,
       samples: contextSamples,
+      rotations: contextRotations,
       attachedPhotoScan: photoScan,
       history,
     },
@@ -152,6 +188,7 @@ export async function askDigitalSoilScientist(
       : sample
         ? [sample]
         : [];
+  const contextRotations = extraContext?.rotations ?? [];
   const history = (extraContext?.history ?? []).slice(-12);
 
   if (aiMode === 'light') {
@@ -159,6 +196,7 @@ export async function askDigitalSoilScientist(
       question,
       contextPlots,
       contextSamples,
+      contextRotations,
       experienceLevel,
       photoDataUrl,
       'light',
@@ -175,6 +213,7 @@ export async function askDigitalSoilScientist(
       question,
       contextPlots,
       contextSamples,
+      contextRotations,
       experienceLevel,
       photoDataUrl,
       aiMode,
@@ -192,6 +231,7 @@ export async function askDigitalSoilScientist(
       question,
       contextPlots,
       contextSamples,
+      contextRotations,
       experienceLevel,
       photoDataUrl,
       aiMode,
@@ -201,7 +241,11 @@ export async function askDigitalSoilScientist(
     );
   }
 
-  const context = buildContextSummary(contextPlots, contextSamples);
+  const context = buildContextSummary(
+    contextPlots,
+    contextSamples,
+    contextRotations,
+  );
   const systemPrompt = [
     SOIL_SCIENTIST_SYSTEM_PROMPT,
     LEVEL_SYSTEM_INSTRUCTIONS[experienceLevel],
@@ -262,6 +306,7 @@ export async function askDigitalSoilScientist(
       question,
       contextPlots,
       contextSamples,
+      contextRotations,
       experienceLevel,
       photoDataUrl,
       aiMode,

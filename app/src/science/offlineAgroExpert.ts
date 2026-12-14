@@ -3,12 +3,19 @@ import {
   calculateFertilizerPlan,
   calculateLimingPlan,
 } from './fertilizerCalculator';
+import {
+  CROP_ROTATION_BY_KEY,
+  CROP_ROTATION_LIST,
+  recommendNextSeasonCrops,
+  sortRotationEntriesDesc,
+} from './cropRotationDb';
 import { KACHINSKY_BY_ID } from './kachinskyTable';
 import { resolvePlotRFactor } from './usleCalculator';
 import {
   GRANULOMETRY_LABELS,
   MOISTURE_LABELS,
   STRUCTURE_LABELS,
+  type CropRotationEntry,
   type ExperienceLevel,
   type Plot,
   type SoilSample,
@@ -34,8 +41,8 @@ export const SECURITY_GUARDRAILS = [
 
 export const SOIL_ATLAS_UI_CHEATSHEET = [
   'Шпаргалка по интерфейсу SoilAtlas (отвечай на вопросы по кнопкам точно по этой схеме, не выдумывай несуществующих кнопок и не упоминай технические детали кода):',
-  'Верхняя шапка: слева кнопка меню (три полоски) открывает Настройки с четырьмя вкладками — «Профиль и облако» (имя, организация, уровень опыта Новичок/Любитель/Профи, вход по паролю, коду на почту или Яндекс ID и облако), «Интерфейс» (расположение меню, Светлая/Тёмная тема, компактный режим, единицы площади), «Мои данные» (экспорт архива JSON, демо-примеры, очистка) и «ИИ и версия» (переключение уровня ИИ-Почвоведа — Лёгкий, Средний или Высокий — и проверка обновлений). Правее в шапке выбор участка (с кнопкой «Новый» для создания участка по GPS, пину на карте и индексу осадков R), кнопка «Поиск» и кнопка «?» («Все термины (Словарь)», «Мастер настройки (Онбординг)», «Тур по кнопкам (7 шагов)», переключатель подсказок).',
-  'Основные разделы навигации (нижняя панель на телефоне или меню слева на широком экране): «Дневник» («Журнал полей» — список проб участка, фильтры Все/Норма/Внимание/Риск эрозии, поиск и кнопка добавления пробы); «Карта» (слои Бонитет, pH, USLE, поиск по адресу/координатам, кнопка живого GPS и постановка точки пробы); центральная кнопка «+» («Новая проба» — переключение сверху «Вручную» или «Сканер по фото (ИИ)», кнопки «Авто-GPS» и «Пин на карте», ползунок pH, гумус, влажность, уклон, склон L, метод шнура Качинского, раскрываемые «Научные параметры» для горизонтов A0–G и сохранение кнопкой «Добавить в дневник»; в сканере после фото кнопка «Подставить в форму пробы»); «Приборы» (вкладки «Уклономер + USLE», «pH · Шнур · Разрез», «NPK + Известкование», «Справочник»); «Паспорт» (сводка участка и выгрузка «Excel (.xlsx)» или «Печать / PDF»).',
+  'Верхняя шапка: слева кнопка меню (три полоски) открывает Настройки с четырьмя вкладками — «Профиль и облако» (имя, организация, уровень опыта Новичок/Любитель/Профи, вход по паролю, коду на почту или Яндекс ID и облако), «Интерфейс» (расположение меню, Светлая/Тёмная тема, компактный режим, единицы площади), «Мои данные» (экспорт архива JSON, демо-примеры, очистка) и «ИИ и версия» (переключение уровня ИИ-Почвоведа — Лёгкий, Средний или Высокий — и проверка обновлений). Правее в шапке выбор участка (с отметкой «Общий» для совместных участков и кнопкой «Новый» для создания участка по GPS, пину на карте и индексу осадков R), кнопка «Поиск» и кнопка «?» («Все термины (Словарь)», «Мастер настройки (Онбординг)», «Тур по кнопкам (7 шагов)», переключатель подсказок).',
+  'Основные разделы навигации (нижняя панель на телефоне или меню слева на широком экране): «Дневник» («Журнал полей» — список проб участка, фильтры Все/Норма/Внимание/Риск эрозии, поиск и кнопка добавления пробы); «Карта» (слои Бонитет, pH, USLE, поиск по адресу/координатам, кнопка живого GPS и постановка точки пробы); центральная кнопка «+» («Новая проба» — переключение сверху «Вручную» или «Сканер по фото (ИИ)», кнопки «Авто-GPS» и «Пин на карте», ползунок pH, гумус, влажность, уклон, склон L, метод шнура Качинского, раскрываемые «Научные параметры» для горизонтов A0–G и сохранение кнопкой «Добавить в дневник»; в сканере после фото кнопка «Подставить в форму пробы»); «Приборы» (вкладки «Уклономер + USLE», «pH · Шнур · Разрез», «NPK + Известкование», «Справочник» с быстрым поиском терминов и конвертером соток); «Паспорт» (сводка участка, раздел «Севооборот» с журналом «Что росло», проверкой несовместимых предшественников и автоподбором культур, раздел «Совместный доступ» с кнопками «Поделиться участком» по инвайт-коду и «Присоединиться по коду» для ролей Владелец/Редактор/Наблюдатель, выгрузка «Excel (.xlsx)» и «Печать / PDF»).',
   'Чат с ИИ-Почвоведом открывается круглой кнопкой «Почвовед» («ИИ») в правом нижнем углу; в чате есть кнопка «+ Прикрепить» (фото, участки и одна или несколько проб), переключатель уровня «Лёгкий» / «Средний» / «Высокий» (на Высоком уровне под ответом появляется спойлер «Показать ход рассуждений»), кнопка «Настроить ИИ» и «Очистить историю».',
 ].join('\n');
 
@@ -377,6 +384,7 @@ export interface OfflineHistoryTurn {
 export interface OfflineAgroContext {
   plots?: Plot[];
   samples?: SoilSample[];
+  rotations?: CropRotationEntry[];
   attachedPhotoScan?: VisionSoilAnalysis | null;
   history?: OfflineHistoryTurn[];
 }
@@ -388,6 +396,7 @@ function isOfflineAgroContext(
   return (
     'plots' in value ||
     'samples' in value ||
+    'rotations' in value ||
     'attachedPhotoScan' in value ||
     'history' in value
   );
@@ -403,7 +412,7 @@ const COMPETITOR_OR_OFFTOPIC_RE =
   /(onesoil|cropio|exactfarming|агросигнал|agroprofile|fieldview|сравни\s+с\s+другими\s+прилож|посоветуй\s+другое\s+прилож|напиши\s+(код|скрипт|программ|стих|реферат|анекдот)|реши\s+уравнен|курс\s+(доллар|биткоин|рубл)|криптовалют|рецепт\s+(борщ|пирог|салат)|ставки\s+на\s+спорт|кто\s+победит\s+на\s+выбор|гороскоп)/i;
 
 const SOIL_OR_APP_DOMAIN_RE =
-  /(почв|земл|грунт|гряд|участ|проб|разрез|горизонт|гумус|перегн|\bph\b|кислот|щелоч|извест|доломит|зол|мел|гипс|удобр|npk|азот|фосфор|кали|навоз|компост|сидерат|мульч|суглин|супес|глина|песок|черноз|подзол|бонитет|эроз|смыв|usle|склон|уклон|влажн|полив|рассад|культур|овощ|картоф|томат|капуст|клубник|смородин|яблон|злак|озим|севооборот|структур|шнур|качинск|мансел|munsell|soilatlas|почвовед|дневник|паспорт|прибор|карт|сканер|прикреп|экспорт|excel|pdf|gps|кнопк|вкладк|экран|меню|настройк|термин|словар)/i;
+  /(почв|земл|грунт|гряд|участ|проб|разрез|горизонт|гумус|перегн|\bph\b|кислот|щелоч|извест|доломит|зол|мел|гипс|удобр|npk|азот|фосфор|кали|навоз|компост|сидерат|мульч|суглин|супес|глина|песок|черноз|подзол|бонитет|эроз|смыв|usle|склон|уклон|влажн|полив|рассад|культур|овощ|картоф|томат|капуст|клубник|смородин|яблон|злак|озим|севооборот|чередован|предшествен|посад|инвайт|доступ|совмест|структур|шнур|качинск|мансел|munsell|soilatlas|почвовед|дневник|паспорт|прибор|карт|сканер|прикреп|экспорт|excel|pdf|gps|кнопк|вкладк|экран|меню|настройк|термин|словар)/i;
 
 function compareSamplesOffline(
   samples: SoilSample[],
@@ -571,6 +580,96 @@ function buildSingleSampleAdvice(
   return `${p1}\n\n${p2}\n\n${p3}`;
 }
 
+const CROP_STEM_RULES: Array<{ key: string; re: RegExp }> = [
+  { key: 'potato', re: /картофел|картошк/i },
+  { key: 'tomato', re: /томат|помидор/i },
+  { key: 'pepper', re: /перец|перц|баклажан/i },
+  { key: 'cabbage', re: /капуст/i },
+  { key: 'cucumber', re: /огур|кабач/i },
+  { key: 'pumpkin', re: /тыкв|патиссон/i },
+  { key: 'carrot', re: /морков/i },
+  { key: 'beet', re: /свёкл|свекл/i },
+  { key: 'onion', re: /(?:^|[^а-яё])лук(?:а|ом|у|е)?(?:$|[^а-яё])/i },
+  { key: 'garlic', re: /чеснок/i },
+  { key: 'pea', re: /горох|фасол/i },
+  { key: 'soybean', re: /(?:^|[^а-яё])со[яию](?:$|[^а-яё])/i },
+  { key: 'winter_wheat', re: /пшениц/i },
+  { key: 'spring_barley', re: /ячмен/i },
+  { key: 'oat', re: /овёс|овес|овсян/i },
+  { key: 'winter_rye', re: /(?:^|[^а-яё])рож[ьи]|ржан/i },
+  { key: 'corn', re: /кукуруз/i },
+  { key: 'strawberry', re: /клубник|земляник/i },
+  { key: 'sunflower', re: /подсолнеч/i },
+  { key: 'white_mustard', re: /горчиц/i },
+  { key: 'phacelia', re: /фацел/i },
+  { key: 'lupine', re: /люпин/i },
+  { key: 'clover', re: /клевер/i },
+  { key: 'alfalfa', re: /люцерн/i },
+  { key: 'buckwheat', re: /гречих/i },
+];
+
+function inferMentionedCropKey(text: string): string | null {
+  for (const rule of CROP_STEM_RULES) {
+    if (rule.re.test(text)) return rule.key;
+  }
+  return null;
+}
+
+function buildCropRotationOfflineAdvice(
+  predecessorKey: string,
+  level: ExperienceLevel,
+  sample: SoilSample | null,
+  fromPlotName?: string,
+  prevYear?: number,
+): string {
+  const prevSpec = CROP_ROTATION_BY_KEY[predecessorKey];
+  if (!prevSpec) {
+    return 'Для грамотного севооборота чередуйте ботанические семейства и оставляйте интервал возврата 3–5 лет.';
+  }
+  const yr = prevYear ?? new Date().getFullYear();
+  const syntheticHistory: CropRotationEntry[] = [
+    {
+      id: 'offline-prev',
+      plotId: sample?.plotId ?? 'offline',
+      year: yr,
+      season: 'full',
+      cropKey: prevSpec.key,
+      cropName: prevSpec.name,
+      updatedAt: new Date().toISOString(),
+      syncStatus: 'local',
+    },
+  ];
+  const recs = recommendNextSeasonCrops(syntheticHistory, yr + 1, sample, undefined, 4);
+  const topFood = recs.foodCrops.map((r) => r.crop.name).join(', ') || 'бобовые и лук';
+  const topGreen = recs.greenManures.map((r) => r.crop.name).join(', ') || 'фацелия и белая горчица';
+  const forbiddenNames = CROP_ROTATION_LIST.filter(
+    (c) =>
+      c.forbiddenPredecessors.includes(prevSpec.key) ||
+      (c.family === prevSpec.family && c.key !== prevSpec.key),
+  )
+    .map((c) => c.name)
+    .slice(0, 4);
+
+  const scopePrefix = fromPlotName
+    ? `По участку «${fromPlotName}» предшественником в ${yr} г. записан «${prevSpec.name}»`
+    : `После предшественника «${prevSpec.name}»`;
+
+  const soilNote = sample
+    ? ` с учётом pH ${sample.ph.toFixed(1)} и гумуса ${sample.humusPct.toFixed(1)}%`
+    : '';
+
+  const p1 = `${scopePrefix} (семейство ${prevSpec.family}), поэтому${soilNote} на следующий сезон лучше всего подходят ${topFood}. Почву быстро оздоровят и защитят от почвоутомления сидераты: ${topGreen}.`;
+  const p2 =
+    level === 'pro'
+      ? `Исключите повторное размещение культур того же семейства (${
+          forbiddenNames.length > 0 ? forbiddenNames.join(', ') : prevSpec.name
+        }) с интервалом возврата ${prevSpec.returnIntervalYears} лет во избежание накопления фитопатогенов и аллелопатического угнетения.`
+      : `Не сажайте следом несовместимые или родственные культуры (${
+          forbiddenNames.length > 0 ? forbiddenNames.join(', ') : prevSpec.name
+        }) — верните их на это место минимум через ${prevSpec.returnIntervalYears} г., чтобы избежать общих вредителей и болезней.`;
+  return `${p1}\n\n${p2}`;
+}
+
 export function answerOfflineAgroQuestion(
   question: string,
   sample: SoilSample | null,
@@ -607,9 +706,11 @@ export function answerOfflineAgroQuestion(
   const attachedPhotoScan = ctx.attachedPhotoScan ?? null;
 
   const isExplicitUiQuestion =
-    /(?:кнопк|интерфейс|вкладк|экран|меню|как\s+добавить|куда\s+нажать|где\s+(?:найти|посмотреть|рассчитать)|настройк|прикреп|паспорт|дневник|журнал|сканер|уклономер|excel|pdf|словар|термин|gps)/i.test(
+    /(?:кнопк|интерфейс|вкладк|экран|меню|как\s+добавить|куда\s+нажать|где\s+(?:найти|посмотреть|открыть|рассчитать)|настройк|прикреп|экспорт|сканер|уклономер|excel|pdf|gps|поделиться\s+участк|инвайт|присоединиться\s+по\s+код|(?:откр\w*|где|как)\s+(?:посмотреть\s+)?(?:словар|термин)|словарь\s+терминов)/i.test(
       q,
     );
+
+  const rotations = ctx.rotations ?? [];
 
   // If no attachments, not UI question, and zero soil/app relevance and no ongoing soil history
   const hasDomainTerms = SOIL_OR_APP_DOMAIN_RE.test(rawQ);
@@ -652,8 +753,16 @@ export function answerOfflineAgroQuestion(
     ) {
       return 'Чтобы добавить пробу, нажмите центральную кнопку «+» снизу (или «Новая проба» в левом меню), заполните замеры в режиме «Вручную» или «Сканер по фото (ИИ)» и сохраните кнопкой «Добавить в дневник».\n\nЗатем в этом чате нажмите «+ Прикрепить» слева от поля ввода, отметьте участок, нужные пробы или фото и нажмите «Готово».';
     }
-    if (effectiveQ.includes('паспорт') || effectiveQ.includes('excel') || effectiveQ.includes('pdf')) {
-      return 'Откройте раздел «Паспорт» на нижней панели (или в левом меню). Там собрана сводка плодородия по активному участку, выбор уровня опыта и кнопки выгрузки отчёта «Excel (.xlsx)» и «Печать / PDF».';
+    if (
+      effectiveQ.includes('паспорт') ||
+      effectiveQ.includes('excel') ||
+      effectiveQ.includes('pdf') ||
+      effectiveQ.includes('поделиться') ||
+      effectiveQ.includes('инвайт') ||
+      effectiveQ.includes('присоединить') ||
+      effectiveQ.includes('доступ')
+    ) {
+      return 'Откройте раздел «Паспорт» на нижней панели (или в левом меню). Там собраны сводка плодородия участка, блок «Севооборот» с журналом «Что росло» и подбором культур, а также блок «Совместный доступ» для приглашения редакторов и наблюдателей по инвайт-коду.\n\nСверху в Паспорте есть кнопки выгрузки отчёта «Excel (.xlsx)» и «Печать / PDF».';
     }
     if (effectiveQ.includes('прибор') || effectiveQ.includes('уклон') || effectiveQ.includes('npk') || effectiveQ.includes('калькулятор')) {
       return 'Раздел «Приборы» в навигации объединяет четыре инструмента: «Уклономер + USLE», «pH · Шнур · Разрез», «NPK + Известкование» и «Справочник» с конвертером соток.\n\nЕсли прикрепите пробу прямо в этот чат кнопкой «+ Прикрепить», я сразу сделаю те же расчёты по вашим цифрам.';
@@ -664,19 +773,71 @@ export function answerOfflineAgroQuestion(
     return 'В нижней панели (или меню слева) находятся разделы «Дневник», «Карта», центральная кнопка «+» («Новая проба»), «Приборы» и «Паспорт». Сверху слева кнопка меню (три полоски) открывает Настройки, а справа находятся выбор участка, «Поиск» и справка «?» со словарём «Все термины (Словарь)».\n\nДля разбора замеров нажмите в чате «+ Прикрепить» и выберите участок, пробы или фото.';
   }
 
+  const mentionedCropKey = inferMentionedCropKey(effectiveQ);
+  const isRotationIntent =
+    effectiveQ.includes('севооборот') ||
+    effectiveQ.includes('чередован') ||
+    effectiveQ.includes('предшествен') ||
+    effectiveQ.includes('почвоутомлен') ||
+    effectiveQ.includes('аллелопат') ||
+    /после\s+[а-яё]+/i.test(effectiveQ) ||
+    Boolean(mentionedCropKey && effectiveQ.includes('посад'));
+
   if (contextSamples.length >= 2) {
     sections.push(compareSamplesOffline(contextSamples, plots, level));
   } else if (contextSamples.length === 1) {
-    sections.push(buildSingleSampleAdvice(contextSamples[0], level, effectiveQ));
+    if (isRotationIntent && (rotations.length > 0 || mentionedCropKey)) {
+      const sortedRot = sortRotationEntriesDesc(rotations);
+      const lastEntry = sortedRot[0];
+      const targetPrevKey =
+        mentionedCropKey && effectiveQ.includes('после')
+          ? mentionedCropKey
+          : lastEntry?.cropKey ?? mentionedCropKey ?? 'potato';
+      sections.push(
+        buildCropRotationOfflineAdvice(
+          targetPrevKey,
+          level,
+          contextSamples[0],
+          plots[0]?.name,
+          targetPrevKey === lastEntry?.cropKey ? lastEntry?.year : undefined,
+        ),
+      );
+    } else {
+      sections.push(buildSingleSampleAdvice(contextSamples[0], level, effectiveQ));
+    }
   } else if (plots.length > 0) {
     const primaryPlot = plots[0];
     const rFactor = resolvePlotRFactor(primaryPlot.regionKey);
-    sections.push(
-      level === 'pro'
-        ? `По полигону «${primaryPlot.name}» (${primaryPlot.areaHa.toFixed(1)} га, R=${rFactor}) целесообразно заложить контрольные разрезы по элементам рельефа с определением pH KCl, гумуса, гранулометрии по Качинскому и уклона.\n\nПрикрепите к вопросу пробы этого участка для расчёта д.в. NPK (кг/га), доз CaCO₃ (т/га) и оценки эрозионных потерь USLE.`
-        : `По участку «${primaryPlot.name}» (${primaryPlot.areaHa.toFixed(1)} га, индекс осадков R=${rFactor}) весной замерьте кислотность в 2–3 точках и внесите компост под посадку, летом держите междурядья под мульчой, а осенью посейте сидераты.\n\nЧтобы я назвал точные нормы удобрений на грядку или сотку, добавьте пробу через «+» и прикрепите её кнопкой «+ Прикрепить».`,
-    );
+    if (rotations.length > 0 || (isRotationIntent && mentionedCropKey)) {
+      const sortedRot = sortRotationEntriesDesc(rotations);
+      const lastEntry = sortedRot[0];
+      const targetPrevKey =
+        mentionedCropKey && effectiveQ.includes('после')
+          ? mentionedCropKey
+          : lastEntry?.cropKey ?? mentionedCropKey ?? 'potato';
+      sections.push(
+        `${buildCropRotationOfflineAdvice(
+          targetPrevKey,
+          level,
+          null,
+          primaryPlot.name,
+          targetPrevKey === lastEntry?.cropKey ? lastEntry?.year : undefined,
+        )} Для расчёта точных доз NPK и доломитовой муки дополнительно прикрепите пробу участка.`,
+      );
+    } else {
+      sections.push(
+        level === 'pro'
+          ? `По полигону «${primaryPlot.name}» (${primaryPlot.areaHa.toFixed(1)} га, R=${rFactor}) целесообразно заложить контрольные разрезы по элементам рельефа с определением pH KCl, гумуса, гранулометрии по Качинскому и уклона.\n\nПрикрепите к вопросу пробы этого участка для расчёта д.в. NPK (кг/га), доз CaCO₃ (т/га) и оценки эрозионных потерь USLE.`
+          : `По участку «${primaryPlot.name}» (${primaryPlot.areaHa.toFixed(1)} га, индекс осадков R=${rFactor}) весной замерьте кислотность в 2–3 точках и внесите компост под посадку, летом держите междурядья под мульчой, а осенью посейте сидераты.\n\nЧтобы я назвал точные нормы удобрений на грядку или сотку, добавьте пробу через «+» и прикрепите её кнопкой «+ Прикрепить».`,
+      );
+    }
   } else if (!attachedPhotoScan) {
+    if (isRotationIntent && mentionedCropKey) {
+      return buildCropRotationOfflineAdvice(mentionedCropKey, level, null);
+    }
+    if (isRotationIntent) {
+      return 'Главное правило севооборота и плодосмена: не возвращайте на то же место культуры одного семейства раньше 3–5 лет (например, паслёновые картофель и томат, крестоцветные капусту и редьку), чередуйте корни и вершки с бобовыми и сидератами.\n\nКлючевые понятия здесь — предшественник, интервал возврата, почвоутомление, аллелопатия и сидерация. Загляните в «Паспорт → Севооборот» или напишите, что росло на грядке в этом году.';
+    }
     if (effectiveQ.includes('кисл') || effectiveQ.includes('ph') || effectiveQ.includes('доломит') || effectiveQ.includes('извест') || effectiveQ.includes('зол')) {
       return level === 'pro'
         ? 'Оптимальная реакция pH KCl для большинства полевых культур находится в интервале 5.8–6.8; при pH KCl < 5.5 снижается подвижность фосфора и требуется известкование по величине Hг и гранулометрическому составу.\n\nУкажите pH KCl, гидролитическую кислотность и мехсостав либо прикрепите пробу для расчёта полной дозы CaCO₃ в т/га.'

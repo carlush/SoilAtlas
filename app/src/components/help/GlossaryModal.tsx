@@ -89,6 +89,7 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
         entry.term,
         entry.plainName,
         entry.text,
+        entry.proDefinition,
         entry.practicalMeaning ?? '',
         entry.fieldTip,
         ...(entry.synonyms ?? []),
@@ -213,6 +214,15 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
                   <p className="mt-2 break-words text-xs leading-relaxed text-ink-secondary">
                     {item.text}
                   </p>
+
+                  {item.proDefinition && (
+                    <div className="mt-2 break-words rounded-[5px] border border-hairline bg-recessed px-2.5 py-1.5 text-[11px] text-ink-secondary">
+                      <strong className="font-mono text-[10px] uppercase text-pine">
+                        Научно (Профи):
+                      </strong>{' '}
+                      {item.proDefinition}
+                    </div>
+                  )}
 
                   {item.practicalMeaning && (
                     <div className="mt-2 break-words rounded-[5px] border border-hairline bg-card px-2.5 py-1.5 text-[11px] text-ink-secondary">

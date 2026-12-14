@@ -54,6 +54,7 @@ import {
   GRANULOMETRY_LABELS,
   MOISTURE_LABELS,
   STRUCTURE_LABELS,
+  canEditPlot,
   type AppSettings,
   type EffervescenceLevel,
   type ExperienceLevel,
@@ -149,6 +150,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   onAskAiWithPhoto,
   onNavigate,
 }) => {
+  const canEdit = canEditPlot(plot);
   const nextNumber =
     samples.length > 0
       ? Math.max(...samples.map((s) => s.sampleNumber)) + 1
@@ -648,6 +650,13 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
     setSaveError(null);
     setSavedNotice(null);
 
+    if (!canEdit) {
+      setSaveError(
+        'Для этого участка установлена роль «Наблюдатель» — добавление и изменение проб недоступны. Переключите участок в шапке сверху.',
+      );
+      return;
+    }
+
     const nextErrors: Record<string, string> = {};
     const orderedKeys: string[] = [
       'title',
@@ -980,6 +989,25 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
 
   return (
     <form onSubmit={handleSaveSample} noValidate className="space-y-5">
+      {!canEdit && (
+        <section
+          role="alert"
+          className="rounded-instrument border border-status-warn bg-status-warn/10 p-4 text-xs text-ink-primary"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle size={16} className="mt-0.5 shrink-0 text-status-warn" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="font-bold">
+                Общий участок «{plot?.name}» открыт в режиме «Наблюдатель»
+              </div>
+              <p className="text-ink-secondary">
+                Вы можете изучать показатели, но сохранение новых или правка чужих проб отключены.
+                Выберите другой участок сверху или попросите владельца выдать права «Редактор».
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
       {/* Input Mode Switcher (at the very top) */}
       <section className="atlas-surface p-3 sm:p-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1107,8 +1135,8 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
             )}
             <button
               type="submit"
-              disabled={saving}
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-instrument bg-pine px-5 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98]"
+              disabled={saving || !canEdit}
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-instrument bg-pine px-5 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55"
             >
               <Save size={16} strokeWidth={2} />
               <span>{editingSample ? 'Сохранить изменения' : 'Добавить в дневник'}</span>
@@ -1944,8 +1972,8 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
           )}
           <button
             type="submit"
-            disabled={saving}
-            className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-instrument bg-pine px-5 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98]"
+            disabled={saving || !canEdit}
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-instrument bg-pine px-5 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55"
           >
             <Save size={16} strokeWidth={2} />
             <span>{editingSample ? 'Сохранить изменения' : 'Добавить в дневник'}</span>

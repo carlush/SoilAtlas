@@ -1,8 +1,13 @@
-import React, { useState } from 'react';
-import { BookOpen } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { BookOpen, ChevronDown, Search, X } from 'lucide-react';
 import { HelpTip } from '@/components/help/HelpTip';
 import { FieldError } from '@/components/ui/FieldError';
-import { getHorizonTopicId } from '@/data/helpGlossary';
+import {
+  GLOSSARY_CATEGORIES,
+  GLOSSARY_LIST,
+  getHorizonTopicId,
+  type GlossaryCategory,
+} from '@/data/helpGlossary';
 import { KACHINSKY_CLASSES } from '@/science/kachinskyTable';
 import {
   sanitizeNumericDraft,
@@ -106,6 +111,37 @@ export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
   const [doseTHaStr, setDoseTHaStr] = useState<string>('3');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const [termQuery, setTermQuery] = useState('');
+  const [termCategory, setTermCategory] = useState<'Все' | GlossaryCategory>('Все');
+  const [expandedTermId, setExpandedTermId] = useState<string | null>(null);
+  const [showAllTermsInline, setShowAllTermsInline] = useState(false);
+
+  const filteredTerms = useMemo(() => {
+    const q = termQuery.trim().toLowerCase();
+    return GLOSSARY_LIST.filter((entry) => {
+      if (termCategory !== 'Все' && entry.category !== termCategory) return false;
+      if (!q) return true;
+      const hay = [
+        entry.term,
+        entry.plainName,
+        entry.text,
+        entry.proDefinition,
+        entry.practicalMeaning ?? '',
+        ...(entry.synonyms ?? []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [termQuery, termCategory]);
+
+  const visibleInlineTerms = useMemo(() => {
+    if (showAllTermsInline || termQuery.trim() || termCategory !== 'Все') {
+      return filteredTerms;
+    }
+    return filteredTerms.slice(0, 6);
+  }, [filteredTerms, showAllTermsInline, termQuery, termCategory]);
+
   const sotkiValidation = validateNumberField(sotkiStr, {
     label: 'Площадь (сотки)',
     min: 0.01,
@@ -129,24 +165,174 @@ export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
 
   return (
     <div className="space-y-5">
-      {onOpenGlossary && (
-        <section className="atlas-surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+      {/* Interactive Searchable Glossary inside Instruments -> Handbook */}
+      <section className="atlas-surface min-w-0 p-4 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 flex-1">
-            <div className="specimen-line text-pine">ТЕРМИНОЛОГИЯ</div>
-            <div className="mt-0.5 text-sm font-bold text-ink-primary">
-              Нужно простое объяснение терминов (pH, гумус, USLE, Манселл)?
+            <div className="specimen-line text-pine">
+              СПРАВОЧНИК ТЕРМИНОВ · {GLOSSARY_LIST.length} СТАТЕЙ
             </div>
+            <h2 className="mt-0.5 text-base font-bold text-ink-primary sm:text-lg">
+              Почвоведение, агрохимия, мелиорация и севооборот
+            </h2>
+            <p className="mt-0.5 text-xs text-ink-secondary">
+              Краткое объяснение простыми словами и точное научное определение (Профи) для каждого термина.
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={onOpenGlossary}
-            className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-instrument bg-pine px-4 text-xs font-semibold text-ink-onPine"
-          >
-            <BookOpen size={14} strokeWidth={1.85} className="shrink-0" />
-            <span>Все термины →</span>
-          </button>
-        </section>
-      )}
+          {onOpenGlossary && (
+            <button
+              type="button"
+              onClick={onOpenGlossary}
+              className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-3.5 text-xs font-semibold text-ink-primary transition-colors hover:border-pine"
+            >
+              <BookOpen size={14} strokeWidth={1.85} className="shrink-0 text-pine" />
+              <span>Открыть на весь экран</span>
+            </button>
+          )}
+        </div>
+
+        {/* Fast Search + Category Filters */}
+        <div className="mt-3 space-y-2.5">
+          <div className="relative">
+            <Search
+              size={15}
+              strokeWidth={1.8}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+            />
+            <input
+              type="search"
+              value={termQuery}
+              onChange={(e) => setTermQuery(e.target.value)}
+              placeholder="Найти термин: ЕКО, pH KCl, сидерация, аллелопатия, ППВ, USLE..."
+              aria-label="Поиск терминов в справочнике"
+              className="min-h-[42px] w-full rounded-instrument border border-hairline bg-recessed pl-9 pr-9 text-xs text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none"
+            />
+            {termQuery && (
+              <button
+                type="button"
+                onClick={() => setTermQuery('')}
+                aria-label="Очистить поиск терминов"
+                className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-[4px] text-ink-muted hover:text-ink-primary"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['Все', ...GLOSSARY_CATEGORIES] as const).map((cat) => {
+              const active = termCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setTermCategory(cat)}
+                  className={`min-h-[30px] rounded-[5px] border px-2.5 text-[11px] font-medium transition-colors ${
+                    active
+                      ? 'border-pine bg-pine text-ink-onPine'
+                      : 'border-hairline bg-recessed text-ink-secondary hover:border-pine/50'
+                  }`}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+            <span className="ml-auto font-mono text-[10px] text-ink-muted">
+              Найдено: {filteredTerms.length}
+            </span>
+          </div>
+        </div>
+
+        {/* Terms Grid */}
+        {visibleInlineTerms.length === 0 ? (
+          <div className="mt-3 rounded-instrument border border-hairline bg-recessed p-4 text-center text-xs text-ink-secondary">
+            По запросу «{termQuery}» термины не найдены. Попробуйте «ЕКО», «гумус», «фосфорит» или сбросьте фильтр категории.
+          </div>
+        ) : (
+          <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            {visibleInlineTerms.map((entry) => {
+              const isOpen = expandedTermId === entry.id;
+              return (
+                <article
+                  key={entry.id}
+                  className={`flex min-w-0 flex-col rounded-instrument border p-3.5 transition-colors ${
+                    isOpen ? 'border-pine bg-recessed' : 'border-hairline bg-recessed/70'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setExpandedTermId(isOpen ? null : entry.id)}
+                    aria-expanded={isOpen}
+                    className="flex w-full items-start justify-between gap-2 text-left"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[9px] uppercase tracking-[0.06em] text-pine">
+                          {entry.category}
+                        </span>
+                        <span className="text-xs font-bold text-ink-primary">
+                          {entry.term}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-ink-muted">
+                        {entry.plainName}
+                      </div>
+                    </div>
+                    <ChevronDown
+                      size={15}
+                      className={`mt-0.5 shrink-0 text-ink-muted transition-transform ${
+                        isOpen ? 'rotate-180 text-pine' : ''
+                      }`}
+                    />
+                  </button>
+
+                  <p className="mt-2 text-xs leading-relaxed text-ink-primary">
+                    {entry.text}
+                  </p>
+
+                  {isOpen && (
+                    <div className="mt-2.5 space-y-2 border-t border-hairline pt-2.5 text-[11px] leading-relaxed">
+                      <div className="rounded-[5px] border border-hairline bg-card p-2.5 text-ink-secondary">
+                        <strong className="font-mono text-[10px] uppercase text-pine">
+                          Научно (Профи):
+                        </strong>{' '}
+                        {entry.proDefinition}
+                      </div>
+                      {entry.practicalMeaning && (
+                        <div className="rounded-[5px] border border-hairline bg-paper p-2.5 text-ink-secondary">
+                          <strong className="text-ink-primary">Что означает на практике:</strong>{' '}
+                          {entry.practicalMeaning}
+                        </div>
+                      )}
+                      {entry.fieldTip && (
+                        <div className="rounded-[5px] border border-hairline bg-card p-2.5 text-ink-secondary">
+                          <strong className="text-pine">В поле:</strong> {entry.fieldTip}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        {!termQuery.trim() && termCategory === 'Все' && filteredTerms.length > 6 && (
+          <div className="mt-3 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setShowAllTermsInline((prev) => !prev)}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-instrument border border-hairline bg-recessed px-4 text-xs font-semibold text-pine hover:border-pine"
+            >
+              <span>
+                {showAllTermsInline
+                  ? 'Свернуть список'
+                  : `Показать все термины (${filteredTerms.length})`}
+              </span>
+            </button>
+          </div>
+        )}
+      </section>
 
       {/* Quick Field Unit Converter */}
       <section className="atlas-surface min-w-0 p-4 sm:p-5">

@@ -8,7 +8,13 @@ import { isNativePlatform } from '@/services/supabaseClient';
 import { notifyAppToast } from '@/services/appNotifications';
 import { syncWithSupabase, triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import { formatDetailedError } from '@/utils/errorFormat';
-import type { AppSettings, Plot, SoilSample, UserProfile } from '@/types/soil';
+import type {
+  AppSettings,
+  CropRotationEntry,
+  Plot,
+  SoilSample,
+  UserProfile,
+} from '@/types/soil';
 
 export function useSoilStore() {
   const [ready, setReady] = useState(false);
@@ -75,6 +81,21 @@ export function useSoilStore() {
     [] as SoilSample[],
   );
 
+  const cropRotations = useLiveQuery(
+    () =>
+      activePlotId
+        ? soilDb.cropRotations
+            .where('plotId')
+            .equals(activePlotId)
+            .toArray()
+            .then((rows) =>
+              rows.sort((a, b) => b.year - a.year || b.updatedAt.localeCompare(a.updatedAt)),
+            )
+        : Promise.resolve([] as CropRotationEntry[]),
+    [activePlotId],
+    [] as CropRotationEntry[],
+  );
+
   const setActivePlotId = useCallback(async (plotId: string) => {
     await soilDb.settings.update('default', { activePlotId: plotId });
   }, []);
@@ -120,6 +141,7 @@ export function useSoilStore() {
     activePlot,
     activePlotId,
     samples,
+    cropRotations,
     settings,
     activeUser,
     activeUserId,

@@ -385,9 +385,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleExportArchive = async () => {
-    const [allPlots, allSamples, allReports] = await Promise.all([
+    const [allPlots, allSamples, allRotations, allReports] = await Promise.all([
       soilDb.plots.toArray(),
       soilDb.samples.toArray(),
+      soilDb.cropRotations.toArray(),
       soilDb.aiReports.toArray(),
     ]);
     const payload = {
@@ -396,6 +397,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       exportedAt: new Date().toISOString(),
       plots: allPlots,
       samples: allSamples,
+      cropRotations: allRotations,
       aiReports: allReports,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -466,10 +468,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     try {
       await soilDb.transaction(
         'rw',
-        [soilDb.plots, soilDb.samples, soilDb.aiReports, soilDb.settings],
+        [
+          soilDb.plots,
+          soilDb.samples,
+          soilDb.cropRotations,
+          soilDb.aiReports,
+          soilDb.settings,
+        ],
         async () => {
           await soilDb.plots.clear();
           await soilDb.samples.clear();
+          await soilDb.cropRotations.clear();
           await soilDb.aiReports.clear();
           await soilDb.settings.update('default', { activePlotId: '' });
         },

@@ -22,7 +22,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   onSelectTab,
   navLayout = 'auto',
 }) => {
-  if (navLayout === 'sidebar') {
+  if (navLayout === 'sidebar' || aiOpen) {
     return null;
   }
 

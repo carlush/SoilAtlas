@@ -104,6 +104,7 @@ export const App: React.FC = () => {
     plots,
     activePlot,
     samples,
+    cropRotations,
     settings,
     activeUser,
     activeUserId,
@@ -611,6 +612,7 @@ export const App: React.FC = () => {
               <PassportPage
                 plot={activePlot}
                 samples={samples}
+                rotations={cropRotations}
                 settings={settings}
                 activeUser={activeUser}
                 experienceLevel={experienceLevel}
@@ -618,6 +620,7 @@ export const App: React.FC = () => {
                 onLogout={handleLogout}
                 onOpenAiAssistant={handleOpenAiForPlot}
                 onOpenSettings={() => handleOpenSettings('profile')}
+                onSelectPlot={setActivePlotId}
               />
             )}
           </>

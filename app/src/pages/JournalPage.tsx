@@ -29,7 +29,9 @@ import {
   EFFERVESCENCE_LABELS,
   GRANULOMETRY_LABELS,
   MOISTURE_LABELS,
+  PLOT_ROLE_META,
   STRUCTURE_LABELS,
+  canEditPlot,
   formatSpecimenHeader,
   type ExperienceLevel,
   type HorizonLayer,
@@ -62,6 +64,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
   onNavigate,
 }) => {
   const copy = getLevelCopy(experienceLevel);
+  const canEdit = canEditPlot(plot);
   const [filter, setFilter] = useState<FilterMode>('all');
   const [query, setQuery] = useState('');
   const [selectedSample, setSelectedSample] = useState<SoilSample | null>(null);
@@ -149,8 +152,16 @@ export const JournalPage: React.FC<JournalPageProps> = ({
       <section className="atlas-surface min-w-0 p-4 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0 max-w-2xl flex-1">
-            <div className="specimen-line break-words">
-              ПОЛЕВОЙ ЖУРНАЛ · {plot?.locationLabel ?? 'ЛОКАЛЬНАЯ БАЗА'}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="specimen-line break-words">
+                ПОЛЕВОЙ ЖУРНАЛ · {plot?.locationLabel ?? 'ЛОКАЛЬНАЯ БАЗА'}
+              </span>
+              {plot?.sharedRole && (
+                <StatusBadge
+                  label={`Общий · ${PLOT_ROLE_META[plot.sharedRole].label}`}
+                  tone={plot.sharedRole === 'editor' ? 'ok' : 'warn'}
+                />
+              )}
             </div>
             <h1 className="mt-1 break-words text-2xl font-bold tracking-tight text-ink-primary sm:text-3xl">
               {plot?.name ?? 'Участок не выбран'}
@@ -161,14 +172,18 @@ export const JournalPage: React.FC<JournalPageProps> = ({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('capture')}
-            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-instrument bg-pine px-4 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98]"
-          >
-            <span>{copy.captureAction}</span>
-            <ArrowUpRight size={16} strokeWidth={2} className="shrink-0" />
-          </button>
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={() => onNavigate('capture')}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-instrument bg-pine px-4 text-sm font-semibold text-ink-onPine transition-transform active:scale-[0.98]"
+            >
+              <span>{copy.captureAction}</span>
+              <ArrowUpRight size={16} strokeWidth={2} className="shrink-0" />
+            </button>
+          ) : (
+            <StatusBadge label="Только просмотр (Наблюдатель)" tone="warn" />
+          )}
         </div>
 
         {/* 4-Column Tabular Summary Grid */}
@@ -277,15 +292,19 @@ export const JournalPage: React.FC<JournalPageProps> = ({
             Либо загрузите готовые учебные пробы для знакомства с приборами.
           </p>
           <div className="mt-6 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
-            <button
-              type="button"
-              data-tour="empty-add-sample"
-              onClick={() => onNavigate('capture')}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-instrument bg-pine px-5 text-sm font-semibold text-ink-onPine sm:w-auto"
-            >
-              <Plus size={17} strokeWidth={2} />
-              <span>Добавить первую пробу</span>
-            </button>
+            {canEdit ? (
+              <button
+                type="button"
+                data-tour="empty-add-sample"
+                onClick={() => onNavigate('capture')}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-instrument bg-pine px-5 text-sm font-semibold text-ink-onPine sm:w-auto"
+              >
+                <Plus size={17} strokeWidth={2} />
+                <span>Добавить первую пробу</span>
+              </button>
+            ) : (
+              <StatusBadge label="Участок открыт только для чтения" tone="warn" />
+            )}
             <button
               type="button"
               disabled={loadingDemo}
@@ -738,18 +757,20 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                 style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom))' }}
               >
                 <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target = selectedSample;
-                      setSelectedSample(null);
-                      onEditSample(target);
-                    }}
-                    className="inline-flex min-h-[40px] flex-1 shrink-0 items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-primary hover:border-pine sm:flex-initial"
-                  >
-                    <Pencil size={14} strokeWidth={1.75} className="shrink-0" />
-                    <span>Редактировать</span>
-                  </button>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = selectedSample;
+                        setSelectedSample(null);
+                        onEditSample(target);
+                      }}
+                      className="inline-flex min-h-[40px] flex-1 shrink-0 items-center justify-center gap-1.5 rounded-instrument border border-hairline bg-paper px-3.5 text-xs font-medium text-ink-primary hover:border-pine sm:flex-initial"
+                    >
+                      <Pencil size={14} strokeWidth={1.75} className="shrink-0" />
+                      <span>Редактировать</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

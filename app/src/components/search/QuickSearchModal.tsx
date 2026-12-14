@@ -19,6 +19,8 @@ import {
   Search,
   Settings,
   Sparkles,
+  Sprout,
+  Users,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -122,6 +124,24 @@ const FEATURE_CATALOG: QuickFeatureItem[] = [
     category: 'Паспорт',
     keywords: 'экспорт excel xlsx pdf печать паспорт графики отчёт скачать',
     icon: FileSpreadsheet,
+    action: { type: 'tab', tab: 'passport' },
+  },
+  {
+    id: 'feat-rotation',
+    title: 'Севооборот и подбор культур',
+    subtitle: 'Журнал «Что росло», проверка предшественников и советы на сезон',
+    category: 'Паспорт',
+    keywords: 'севооборот что росло посадить предшественник томаты картофель сидерат плодосмен',
+    icon: Sprout,
+    action: { type: 'tab', tab: 'passport' },
+  },
+  {
+    id: 'feat-sharing',
+    title: 'Совместный доступ по инвайт-коду',
+    subtitle: 'Поделиться участком или присоединиться с ролью Редактор / Наблюдатель',
+    category: 'Паспорт',
+    keywords: 'поделиться участком совместный доступ инвайт код пригласить присоединиться роль владелец редактор наблюдатель',
+    icon: Users,
     action: { type: 'tab', tab: 'passport' },
   },
   {

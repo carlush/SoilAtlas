@@ -71,8 +71,9 @@ export const AppShell: React.FC<AppShellProps> = ({
     }
   }, [navLayout]);
 
-  const mainBottomPaddingClass =
-    navLayout === 'bottom'
+  const mainBottomPaddingClass = aiOpen
+    ? 'pb-8'
+    : navLayout === 'bottom'
       ? 'pb-[calc(6.25rem+var(--safe-bottom))]'
       : navLayout === 'sidebar'
         ? 'pb-[calc(4.5rem+var(--safe-bottom))] lg:pb-20'

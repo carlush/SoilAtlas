@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type {
   AiReportRecord,
   AppSettings,
+  CropRotationEntry,
   Plot,
   SoilSample,
   UserProfile,
@@ -10,6 +11,7 @@ import type {
 export class SoilAtlasDatabase extends Dexie {
   plots!: Table<Plot, string>;
   samples!: Table<SoilSample, string>;
+  cropRotations!: Table<CropRotationEntry, string>;
   aiReports!: Table<AiReportRecord, string>;
   settings!: Table<AppSettings, string>;
   users!: Table<UserProfile, string>;
@@ -96,6 +98,15 @@ export class SoilAtlasDatabase extends Dexie {
           });
         }
       });
+
+    this.version(6).stores({
+      plots: 'id, userId, name, regionKey, updatedAt',
+      samples: 'id, plotId, userId, sampleNumber, collectedAt, updatedAt, syncStatus',
+      cropRotations: 'id, plotId, userId, year, updatedAt, syncStatus',
+      aiReports: 'id, plotId, userId, sampleId, createdAt',
+      settings: 'id',
+      users: 'id, &email, mode, createdAt',
+    });
   }
 }
 

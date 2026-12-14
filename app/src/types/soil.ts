@@ -132,6 +132,26 @@ export interface SoilSample {
   syncStatus: 'local' | 'synced';
 }
 
+export type PlotMemberRole = 'owner' | 'editor' | 'viewer';
+
+export const PLOT_ROLE_META: Record<
+  PlotMemberRole,
+  { label: string; shortDesc: string }
+> = {
+  owner: {
+    label: 'Владелец',
+    shortDesc: 'Полный доступ: пробы, севооборот, участники и настройки участка',
+  },
+  editor: {
+    label: 'Редактор',
+    shortDesc: 'Может добавлять и редактировать пробы и журнал севооборота',
+  },
+  viewer: {
+    label: 'Наблюдатель',
+    shortDesc: 'Только просмотр карты, дневника, паспорта и рекомендаций',
+  },
+};
+
 export interface Plot {
   id: string;
   userId?: string;
@@ -141,8 +161,62 @@ export interface Plot {
   regionKey: string;
   description: string;
   isDemo?: boolean;
+  sharedRole?: PlotMemberRole;
+  ownerEmail?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export function canEditPlot(plot?: Plot | null): boolean {
+  return !plot?.sharedRole || plot.sharedRole === 'owner' || plot.sharedRole === 'editor';
+}
+
+export function isPlotOwner(plot?: Plot | null): boolean {
+  return !plot?.sharedRole || plot.sharedRole === 'owner';
+}
+
+export type CropSeason = 'spring' | 'summer' | 'autumn' | 'full';
+
+export const CROP_SEASON_LABELS: Record<CropSeason, string> = {
+  full: 'Основной сезон',
+  spring: 'Весна',
+  summer: 'Лето (пожнивной)',
+  autumn: 'Осень / озимый',
+};
+
+export interface CropRotationEntry {
+  id: string;
+  plotId: string;
+  userId?: string;
+  year: number;
+  season: CropSeason;
+  zoneLabel?: string;
+  cropKey: string;
+  cropName: string;
+  yieldNotes?: string;
+  updatedAt: string;
+  syncStatus: 'local' | 'synced';
+}
+
+export interface PlotMember {
+  id: string;
+  plotId: string;
+  userId: string;
+  memberEmail: string;
+  displayName?: string;
+  role: PlotMemberRole;
+  createdAt: string;
+}
+
+export interface PlotInvite {
+  id: string;
+  plotId: string;
+  code: string;
+  role: 'editor' | 'viewer';
+  createdBy: string;
+  isActive: boolean;
+  createdAt: string;
+  expiresAt?: string;
 }
 
 export type AiIntelligenceLevel = 'light' | 'medium' | 'high';

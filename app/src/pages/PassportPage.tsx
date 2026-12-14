@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
+import { PlotRotationPanel } from '@/components/passport/PlotRotationPanel';
+import { PlotSharingPanel } from '@/components/passport/PlotSharingPanel';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
 import { findMatchingGlossaryTerms } from '@/data/helpGlossary';
 import { generateOfflinePlotSummary } from '@/science/offlineAgroExpert';
@@ -26,7 +28,9 @@ import { isNativePlatform } from '@/services/supabaseClient';
 import {
   EXPERIENCE_LEVEL_META,
   GRANULOMETRY_LABELS,
+  PLOT_ROLE_META,
   type AppSettings,
+  type CropRotationEntry,
   type ExperienceLevel,
   type Plot,
   type SoilSample,
@@ -36,6 +40,7 @@ import {
 interface PassportPageProps {
   plot: Plot | null;
   samples: SoilSample[];
+  rotations?: CropRotationEntry[];
   settings: AppSettings | undefined;
   activeUser: UserProfile;
   experienceLevel: ExperienceLevel;
@@ -43,6 +48,7 @@ interface PassportPageProps {
   onLogout: () => Promise<void>;
   onOpenAiAssistant: (plotId?: string) => void;
   onOpenSettings: () => void;
+  onSelectPlot?: (plotId: string) => void;
 }
 
 const LEVELS: ExperienceLevel[] = ['beginner', 'hobbyist', 'pro'];
@@ -50,6 +56,7 @@ const LEVELS: ExperienceLevel[] = ['beginner', 'hobbyist', 'pro'];
 export const PassportPage: React.FC<PassportPageProps> = ({
   plot,
   samples,
+  rotations = [],
   settings,
   activeUser,
   experienceLevel,
@@ -57,6 +64,7 @@ export const PassportPage: React.FC<PassportPageProps> = ({
   onLogout,
   onOpenAiAssistant,
   onOpenSettings,
+  onSelectPlot,
 }) => {
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -101,7 +109,15 @@ export const PassportPage: React.FC<PassportPageProps> = ({
       <section className="atlas-surface p-5 sm:p-6 no-print">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 flex-1">
-            <div className="specimen-line">КАМЕРАЛЬНЫЙ РЕЖИМ И ЭКСПОРТ</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="specimen-line">КАМЕРАЛЬНЫЙ РЕЖИМ И ЭКСПОРТ</span>
+              {plot?.sharedRole && (
+                <StatusBadge
+                  label={`Общий · ${PLOT_ROLE_META[plot.sharedRole].label}`}
+                  tone={plot.sharedRole === 'editor' ? 'ok' : 'warn'}
+                />
+              )}
+            </div>
             <h1 className="mt-1 break-words text-2xl font-bold text-ink-primary sm:text-3xl">
               {plot?.name ?? 'Агрохимический паспорт'}
             </h1>
@@ -393,6 +409,25 @@ export const PassportPage: React.FC<PassportPageProps> = ({
             })()}
           </div>
         </div>
+
+      {plot && (
+        <PlotRotationPanel
+          plot={plot}
+          samples={samples}
+          rotations={rotations}
+          activeUserId={activeUser.id}
+          onOpenAiAssistant={() => onOpenAiAssistant(plot.id)}
+        />
+      )}
+
+      {plot && (
+        <PlotSharingPanel
+          plot={plot}
+          activeUser={activeUser}
+          onSelectPlot={onSelectPlot}
+          onOpenSettings={onOpenSettings}
+        />
+      )}
 
       {/* PRINT-ONLY SCIENTIFIC AGROCHEMICAL PASSPORT (@media print) */}
       <section className="hidden print:block space-y-6 text-[#111211]">

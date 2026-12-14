@@ -188,7 +188,7 @@ export async function completeYandexOAuthFromUrl(
   }
   if (!payload?.hashed_token || !payload.email) {
     throw new Error(
-      '[Edge Function yandex-auth: не получен hashed_token или email для входа в Supabase]',
+      '[Авторизация Яндекс ID: не получен одноразовый токен или email]',
     );
   }
 
@@ -202,7 +202,7 @@ export async function completeYandexOAuthFromUrl(
   }
   if (!verifyData.user || !verifyData.session) {
     throw new Error(
-      '[Supabase Auth verifyOtp: сессия не создана после проверки токена Яндекс ID]',
+      '[Авторизация Яндекс ID: сессия не создана после проверки одноразового токена]',
     );
   }
 
