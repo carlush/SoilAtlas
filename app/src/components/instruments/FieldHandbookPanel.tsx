@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, ChevronDown, Search, X } from 'lucide-react';
+import { ClassificationSourcesCard } from '@/components/help/ClassificationSourcesCard';
 import { HelpTip } from '@/components/help/HelpTip';
 import { FieldError } from '@/components/ui/FieldError';
 import {
@@ -624,6 +625,8 @@ export const FieldHandbookPanel: React.FC<FieldHandbookPanelProps> = ({
           ))}
         </div>
       </section>
+      {/* Classification & Methodology Sources */}
+      <ClassificationSourcesCard />
     </div>
   );
 };

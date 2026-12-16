@@ -19,7 +19,7 @@ export const KACHINSKY_CLASSES: KachinskyClassSpec[] = [
     shortLabel: 'Песок',
     physicalClayPct: '< 10%',
     cordBehavior: 'Не скатывается, масса сразу рассыпается',
-    ringBehavior: 'Кольцо не образуется',
+    ringBehavior: 'Из влажного песка шнур не получается',
     baseKFactor: 0.06,
     limingMultiplier: 0.55,
     agronomyNote:
@@ -30,8 +30,8 @@ export const KACHINSKY_CLASSES: KachinskyClassSpec[] = [
     label: 'Супесь',
     shortLabel: 'Супесь',
     physicalClayPct: '10–20%',
-    cordBehavior: 'Формуется непрочный шарик, шнур не тянется',
-    ringBehavior: 'Рвётся на фрагменты при попытке скрутить',
+    cordBehavior: 'Формуется непрочный шарик, получаются только короткие кусочки шнура',
+    ringBehavior: 'Получаются только короткие кусочки шнура',
     baseKFactor: 0.18,
     limingMultiplier: 0.7,
     agronomyNote:
@@ -43,7 +43,7 @@ export const KACHINSKY_CLASSES: KachinskyClassSpec[] = [
     shortLabel: 'Лёгк. суглинок',
     physicalClayPct: '20–30%',
     cordBehavior: 'Шнур скатывается, но распадается на короткие отрезки',
-    ringBehavior: 'Не смыкается в кольцо, осыпается на изгибе',
+    ringBehavior: 'При сгибании в кольцо распадается и осыпается на изгибе',
     baseKFactor: 0.28,
     limingMultiplier: 0.85,
     agronomyNote:
@@ -54,8 +54,8 @@ export const KACHINSKY_CLASSES: KachinskyClassSpec[] = [
     label: 'Средний суглинок',
     shortLabel: 'Средн. суглинок',
     physicalClayPct: '30–45%',
-    cordBehavior: 'Скатывается в сплошной ровный шнур толщиной 3 мм',
-    ringBehavior: 'При сгибании в кольцо распадается на 2–3 дольки',
+    cordBehavior: 'Скатывается в целый ровный шнур толщиной 3 мм',
+    ringBehavior: 'Шнур получается целым, но ломается, когда сгибаешь его в кольцо',
     baseKFactor: 0.34,
     limingMultiplier: 1.0,
     agronomyNote:
@@ -67,7 +67,7 @@ export const KACHINSKY_CLASSES: KachinskyClassSpec[] = [
     shortLabel: 'Тяж. суглинок',
     physicalClayPct: '45–60%',
     cordBehavior: 'Пластичный прочный шнур легко раскатывается в ладонях',
-    ringBehavior: 'Сворачивается в кольцо, но с заметными трещинами по краю',
+    ringBehavior: 'Сворачивается в кольцо, но с трещинами по внешнему краю',
     baseKFactor: 0.26,
     limingMultiplier: 1.15,
     agronomyNote:

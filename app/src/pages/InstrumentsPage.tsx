@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookMarked,
+  Check,
   ChevronDown,
   ChevronUp,
   Compass,
@@ -10,7 +11,13 @@ import {
   Mountain,
   Scale,
 } from 'lucide-react';
+import {
+  AiDisclaimerNote,
+  AiMarkedBadge,
+  formatSoilTypeDisplay,
+} from '@/components/brand/AiMark';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { ClassificationSourcesCard } from '@/components/help/ClassificationSourcesCard';
 import { HelpTip } from '@/components/help/HelpTip';
 import { FieldClinometer } from '@/components/instruments/FieldClinometer';
 import { FieldHandbookPanel } from '@/components/instruments/FieldHandbookPanel';
@@ -19,6 +26,7 @@ import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway'
 import { VernierPhScale } from '@/components/instruments/VernierPhScale';
 import { FieldError } from '@/components/ui/FieldError';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
+import { formatA1Caption } from '@/science/horizonUtils';
 import {
   CROP_SPECS,
   calculateFertilizerPlan,
@@ -150,6 +158,21 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
     clearInstrError('rFactor');
     setLoadedCoords(seed ? { lat: seed.latitude, lon: seed.longitude } : null);
   }, [plot?.id, plot?.regionKey, seed]);
+
+  const [manualDokuchaevConfirmed, setManualDokuchaevConfirmed] = useState(false);
+
+  useEffect(() => {
+    setManualDokuchaevConfirmed(false);
+  }, [
+    ph,
+    humusStr,
+    a1ThicknessStr,
+    granulometry,
+    structure,
+    effervescence,
+    hasPodzolDusting,
+    seed?.id,
+  ]);
 
   // NPK & Liming State
   const resolvedDefaultAreaUnit = defaultAreaUnit ?? copy.defaultAreaUnit;
@@ -377,7 +400,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
           : humusPctForPreview >= 2.5
             ? '#5C5245'
             : '#756B5D';
-    const a1End = Math.min(82, Math.max(12, a1ForPreview));
+    const a1End = Math.max(4, Math.round(a1ForPreview));
     const list: HorizonLayer[] = [
       {
         id: 'live-a1',
@@ -389,8 +412,8 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
       },
     ];
     let bStart = a1End;
-    if (hasPodzolDusting && a1End < 78) {
-      const a2End = Math.min(92, a1End + 12);
+    if (hasPodzolDusting) {
+      const a2End = a1End + 12;
       list.push({
         id: 'live-a2',
         code: 'A2',
@@ -401,7 +424,7 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
       });
       bStart = a2End;
     }
-    const bEnd = Math.min(108, bStart + 32);
+    const bEnd = bStart + 32;
     list.push({
       id: 'live-b',
       code: 'B',
@@ -410,16 +433,26 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
       bottomCm: bEnd,
       colorHex: '#765539',
     });
+    const cEnd = Math.max(120, bEnd + 16);
     list.push({
       id: 'live-c',
       code: 'C',
       label: 'Порода',
       topCm: bEnd,
-      bottomCm: 120,
+      bottomCm: cEnd,
       colorHex: '#B1966C',
     });
     return list;
   }, [a1ForPreview, humusPctForPreview, hasPodzolDusting]);
+
+  const liveProfileMaxDepth = useMemo(
+    () => Math.max(120, liveHorizons[liveHorizons.length - 1]?.bottomCm ?? 120),
+    [liveHorizons],
+  );
+  const liveA1Caption = useMemo(
+    () => formatA1Caption(liveHorizons, a1ForPreview),
+    [liveHorizons, a1ForPreview],
+  );
 
   const fertilizerState = useMemo(() => {
     const fallbackAreaHa = areaUnit === 'ha' ? 1.0 : 0.1;
@@ -1106,10 +1139,16 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
           <div className="space-y-4 lg:col-span-5">
             <div className="atlas-surface p-5">
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="specimen-line">ОПРЕДЕЛИТЕЛЬ В. В. ДОКУЧАЕВА</div>
-                  <h2 className="mt-1 text-2xl font-bold text-ink-primary">
-                    {dokuchaevResult.soilType}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="specimen-line">ОПРЕДЕЛИТЕЛЬ В. В. ДОКУЧАЕВА</div>
+                    {!manualDokuchaevConfirmed && <AiMarkedBadge />}
+                  </div>
+                  <h2 className="mt-1 break-words text-2xl font-bold text-ink-primary">
+                    {formatSoilTypeDisplay({
+                      soilType: dokuchaevResult.soilType,
+                      source: manualDokuchaevConfirmed ? 'manual' : 'auto',
+                    })}
                   </h2>
                 </div>
                 <StatusBadge
@@ -1121,6 +1160,36 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
               <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
                 {dokuchaevResult.summary}
               </p>
+
+              {manualDokuchaevConfirmed ? (
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-instrument border border-hairline bg-recessed px-3 py-2 text-[11px] text-ink-secondary">
+                  <span>
+                    Подтверждено вручную
+                    {dokuchaevResult.matchedCriteria.length > 0
+                      ? ` · признаки: ${dokuchaevResult.matchedCriteria.join('; ')}`
+                      : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setManualDokuchaevConfirmed(false)}
+                    className="font-semibold text-ink-muted underline decoration-dotted hover:text-ink-primary"
+                  >
+                    Вернуть пометку ИИ
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-2.5 space-y-2">
+                  <AiDisclaimerNote compact />
+                  <button
+                    type="button"
+                    onClick={() => setManualDokuchaevConfirmed(true)}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-instrument border border-pine/45 bg-recessed px-2.5 text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+                  >
+                    <Check size={12} strokeWidth={2} />
+                    <span>Подтвердить название вручную</span>
+                  </button>
+                </div>
+              )}
 
               {/* Bonitet 4-axis breakdown */}
               <div className="mt-4 grid grid-cols-2 gap-2 rounded-instrument border border-hairline bg-recessed p-2.5 text-center sm:grid-cols-4">
@@ -1160,12 +1229,15 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
             </div>
 
             <div className="atlas-surface p-4">
-              <div className="mb-2 flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
                     {copy.horizonHeading}
                   </span>
                   <HelpTip topic="horizons" />
+                  {!manualDokuchaevConfirmed && (
+                    <AiMarkedBadge label="Помечено ИИ · схема слоёв" />
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="font-mono text-[10px] uppercase text-pine">
@@ -1174,8 +1246,16 @@ export const InstrumentsPage: React.FC<InstrumentsPageProps> = ({
                   <HelpTip topic="bonitet" />
                 </div>
               </div>
-              <SoilProfileCutaway horizons={liveHorizons} />
+              <SoilProfileCutaway
+                horizons={liveHorizons}
+                maxDepthCm={liveProfileMaxDepth}
+              />
+              <p className="mt-2.5 rounded-instrument border border-hairline bg-recessed px-3 py-2 text-xs font-medium text-ink-primary">
+                {liveA1Caption.text}
+              </p>
             </div>
+
+            <ClassificationSourcesCard compact />
           </div>
         </div>
       )}

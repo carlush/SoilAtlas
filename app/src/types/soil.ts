@@ -6,17 +6,17 @@ export const EXPERIENCE_LEVEL_META: Record<
 > = {
   beginner: {
     label: 'Новичок',
-    shortDesc: 'Школьник, студент, первый раз в поле — понятные термины и пошаговые подсказки',
+    shortDesc: 'Я только начинаю. Покажи по шагам, как описать почву.',
     audienceTag: 'Обучение и шаг за шагом',
   },
   hobbyist: {
     label: 'Любитель',
-    shortDesc: 'Дачник, садовод — что посадить, сколько удобрений и доломитки внести на сотку',
-    audienceTag: 'Практика для сада и огорода',
+    shortDesc: 'Хочу получить понятные выводы и практические рекомендации по участку.',
+    audienceTag: 'Практические выводы и советы',
   },
   pro: {
     label: 'Профи',
-    shortDesc: 'Почвовед, агроном — полные формулы USLE, горизонты A₀–G, Манселл и т/га',
+    shortDesc: 'Хочу видеть названия слоёв, формулы и подробные расчёты.',
     audienceTag: 'Полная научная панель',
   },
 };
@@ -95,6 +95,8 @@ export interface SoilDiagnosis {
   stampLabel: string;
   stampTone: 'ok' | 'warn' | 'danger';
   summary: string;
+  source?: 'auto' | 'manual';
+  matchedCriteria?: string[];
 }
 
 export interface SoilSample {
@@ -128,6 +130,7 @@ export interface SoilSample {
   horizons: HorizonLayer[];
   usle: UsleParameters;
   diagnosis: SoilDiagnosis;
+  aiAutofilledFields?: string[];
   updatedAt: string;
   syncStatus: 'local' | 'synced';
 }

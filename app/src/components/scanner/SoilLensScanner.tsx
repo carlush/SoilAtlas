@@ -12,6 +12,11 @@ import {
   VideoOff,
   WifiOff,
 } from 'lucide-react';
+import {
+  AiDisclaimerNote,
+  AiMarkedBadge,
+  formatSoilTypeDisplay,
+} from '@/components/brand/AiMark';
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
 import { soilDb } from '@/db/soilDb';
@@ -445,6 +450,8 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
       {/* Neural + Vision Result Card & Live AI Soil Breakdown */}
       {scanResult && (
         <div className="mt-4 space-y-3 rounded-instrument border border-hairline bg-recessed p-3.5">
+          <AiDisclaimerNote />
+
           {scanResult.neural && !scanResult.neural.isLikelySoil && (
             <div className="flex items-start gap-2 rounded-instrument border border-status-warn/50 bg-card p-2.5 text-xs text-status-warn">
               <AlertTriangle size={15} strokeWidth={2} className="mt-0.5 shrink-0" />
@@ -462,7 +469,10 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
                   <Sparkles size={14} strokeWidth={1.75} className="text-pine" />
                   <span>{aiBreakdown.title}</span>
                 </span>
-                <StatusBadge label={aiBreakdown.sourceLabel} tone="ok" />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <AiMarkedBadge />
+                  <StatusBadge label={aiBreakdown.sourceLabel} tone="ok" />
+                </div>
               </div>
 
               <p className="mt-2 text-xs leading-relaxed text-ink-primary">
@@ -524,12 +534,19 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
                     inlineText={`Гумус ${scanResult.estimatedHumusRange}`}
                   />
                 </div>
-                <div className="text-xs font-semibold text-ink-primary">
-                  {scanResult.suggestedSoilType}
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink-primary">
+                  <span>
+                    {formatSoilTypeDisplay({
+                      soilType: scanResult.suggestedSoilType,
+                      source: 'auto',
+                    })}
+                  </span>
+                  <AiMarkedBadge />
                 </div>
               </div>
             </div>
             <span className="flex flex-wrap items-center gap-1 font-mono text-[10px] text-ink-muted">
+              <AiMarkedBadge label="Помечено ИИ · автооценка" />
               <HelpTip
                 topic="structure"
                 inlineText={STRUCTURE_LABELS[scanResult.visibleStructure]}
@@ -544,10 +561,11 @@ export const SoilLensScanner: React.FC<SoilLensScannerProps> = ({
 
           {scanResult.neural && (
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between font-mono text-[10px] text-ink-muted">
-                <span className="inline-flex items-center gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 font-mono text-[10px] text-ink-muted">
+                <span className="inline-flex items-center gap-1.5">
                   <Cpu size={11} strokeWidth={1.75} className="text-pine" />
-                  <span>ВЕРОЯТНОСТИ КЛАССОВ ПОЧВ (TF.JS)</span>
+                  <span>ВЕРОЯТНОСТИ КЛАССОВ ПОЧВ</span>
+                  <AiMarkedBadge />
                 </span>
                 <HelpTip
                   topic="munsell"

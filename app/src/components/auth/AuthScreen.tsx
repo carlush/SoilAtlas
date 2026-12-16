@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Moon, Sun, UserCheck } from 'lucide-react';
 import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
 import { CloudAuthPanel } from '@/components/auth/CloudAuthPanel';
+import { APP_VERSION } from '@/config/appVersion';
 import { continueAsGuest } from '@/services/authStore';
 import { formatDetailedError } from '@/utils/errorFormat';
 import {
@@ -77,8 +78,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             Полевой мониторинг почв
           </h1>
           <p className="mb-4 mt-1 text-xs leading-relaxed text-ink-secondary">
-            Войдите по паролю, одноразовому коду на почту или через Яндекс ID:
-            участки и пробы работают офлайн в поле и синхронизируются с облаком.
+            SoilAtlas помогает отмечать на карте места исследования, сохранять фотографии
+            и сравнивать слои почвы. Войдите по паролю, коду на почту или через Яндекс ID.
           </p>
 
           <CloudAuthPanel
@@ -135,7 +136,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       </div>
 
       <div className="mx-auto w-full max-w-md text-center font-mono text-[10px] text-ink-muted">
-        МОУ «Самарская СОШ» · Автономная база + облачная синхронизация
+        SoilAtlas v{APP_VERSION} · МОУ «Самарская СОШ» · Автономная база + облачная синхронизация
       </div>
     </div>
   );

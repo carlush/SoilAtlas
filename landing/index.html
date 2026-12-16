@@ -300,6 +300,11 @@
         font-size: 13px;
       }
       @media (max-width: 520px) {
+        .container { padding: 0 14px; }
+        .nav { min-height: 58px; padding: 8px 0; gap: 8px; flex-wrap: wrap; }
+        .brand { font-size: 15px; gap: 8px; }
+        .nav-links { gap: 6px; margin-left: auto; max-width: 100%; }
+        .btn-sm { min-height: 34px; padding: 0 10px; font-size: 12px; }
         .nav-hide-mobile { display: none; }
       }
     </style>
@@ -338,8 +343,8 @@
           <div class="kicker mono">ПОЧВОВЕД · ANDROID + LOCAL-FIRST WEB</div>
           <h1>SoilAtlas</h1>
           <p class="lead">
-            Полевой почвовед с офлайн-нейросетью для Android и браузера. Работает
-            без интернета и VPN.
+            SoilAtlas помогает отмечать на карте места исследования, сохранять фотографии
+            и сравнивать слои почвы.
           </p>
           <div class="hero-actions">
             <a
@@ -354,7 +359,7 @@
             </a>
           </div>
           <div class="meta-strip">
-            <span class="version-pill mono">v1.4.0</span>
+            <span class="version-pill mono">v1.4.1</span>
             <span>Open Source ·</span>
             <a href="https://github.com/carlush/SoilAtlas" target="_blank" rel="noreferrer">
               Исходный код на GitHub →
@@ -370,11 +375,14 @@
             <button type="button" class="chip" data-idx="2">№03 Сад (pH 4.9)</button>
           </div>
           <div class="demo-grid">
-            <svg id="cutaway-svg" viewBox="0 0 210 250" width="100%" aria-label="Схема почвенного профиля"></svg>
+            <div>
+              <svg id="cutaway-svg" viewBox="0 0 218 260" width="100%" aria-label="Схема почвенного профиля"></svg>
+              <div id="a1-caption" class="mono" style="margin-top:6px;font-size:11px;line-height:1.4;color:var(--muted);"></div>
+            </div>
             <div>
               <div class="kpi-box">
-                <div class="kpi-label mono">Почва</div>
-                <div id="kpi-type" style="font-size:13px;font-weight:700;margin-top:3px;">Чернозём выщелоченный</div>
+                <div class="kpi-label mono">Почва · Помечено ИИ</div>
+                <div id="kpi-type" style="font-size:13px;font-weight:700;margin-top:3px;">Похоже на Чернозём выщелоченный</div>
               </div>
               <div class="kpi-box">
                 <div class="kpi-label mono">pH (KCl)</div>
@@ -441,7 +449,7 @@
                 <h3>Скачайте файл .apk</h3>
                 <p>
                   Нажмите кнопку «Скачать для Android (.apk)» выше или наведите камеру
-                  на QR-код — загрузится актуальный пакет <code>SoilAtlas-latest.apk</code> (<code>v1.4.0</code>).
+                  на QR-код — загрузится актуальный пакет <code>SoilAtlas-latest.apk</code> (<code>v1.4.1</code>).
                 </p>
               </div>
             </div>
@@ -470,7 +478,7 @@
           <div class="card qr-card">
             <div class="qr-frame">
               <img
-                src="./assets/qr-code.png?v=1.4.0"
+                src="./assets/qr-code.png?v=1.4.1"
                 alt="QR-код для прямой загрузки SoilAtlas-latest.apk на Android"
                 width="186"
                 height="186"
@@ -478,9 +486,9 @@
             </div>
             <div>
               <p style="font-size:14px;font-weight:600;color:var(--ink);">
-                Наведите камеру, чтобы скачать актуальный APK (v1.4.0)
+                Наведите камеру, чтобы скачать актуальный APK (v1.4.1)
               </p>
-              <p class="mono" style="margin-top:4px;font-size:11px;color:var(--muted);word-break:break-all;">
+              <p class="mono" style="margin-top:4px;font-size:11px;color:var(--muted);overflow-wrap:anywhere;">
                 releases/latest/download/SoilAtlas-latest.apk
               </p>
             </div>
@@ -508,7 +516,7 @@
             target="_blank"
             rel="noreferrer"
           >
-            GitHub · v1.4.0 →
+            GitHub · v1.4.1 →
           </a>
         </div>
       </section>
@@ -516,7 +524,7 @@
 
     <footer>
       <div class="container" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;">
-        <span>Почвовед (SoilAtlas) v1.4.0 · Полевой мониторинг плодородия почв</span>
+        <span>Почвовед (SoilAtlas) v1.4.1 · Полевой мониторинг плодородия почв</span>
         <span class="mono">TensorFlow.js · Capacitor Android · ASP.NET Core 8</span>
       </div>
     </footer>
@@ -524,39 +532,39 @@
     <script>
       const profiles = [
         {
-          type: 'Чернозём выщелоченный',
+          type: 'Похоже на Чернозём выщелоченный',
           ph: '6.2',
           phColor: '#22C55E',
           humus: '6.8% · 0.9 т/га',
           layers: [
-            { code: 'A0', h: 12, color: '#4E4436' },
-            { code: 'A1', h: 98, color: '#2C2722' },
-            { code: 'B', h: 64, color: '#6E553B' },
-            { code: 'C', h: 56, color: '#B1966C' }
+            { code: 'A0', topCm: 0, bottomCm: 4, color: '#4E4436' },
+            { code: 'A1', topCm: 4, bottomCm: 58, color: '#2C2722' },
+            { code: 'B', topCm: 58, bottomCm: 92, color: '#6E553B' },
+            { code: 'C', topCm: 92, bottomCm: 120, color: '#B1966C' }
           ]
         },
         {
-          type: 'Тёмно-серая лесная',
+          type: 'Похоже на Тёмно-серая лесная',
           ph: '5.9',
           phColor: '#FBBF24',
           humus: '4.4% · 62.6 т/га',
           layers: [
-            { code: 'A1', h: 58, color: '#494137' },
-            { code: 'B', h: 86, color: '#7A5B3C' },
-            { code: 'C', h: 86, color: '#A58B65' }
+            { code: 'A1', topCm: 0, bottomCm: 31, color: '#494137' },
+            { code: 'B', topCm: 31, bottomCm: 76, color: '#7A5B3C' },
+            { code: 'C', topCm: 76, bottomCm: 120, color: '#A58B65' }
           ]
         },
         {
-          type: 'Чернозём оподзоленный',
+          type: 'Похоже на Чернозём оподзоленный',
           ph: '4.9',
           phColor: '#F87171',
           humus: '5.1% · 0.1 т/га',
           layers: [
-            { code: 'A0', h: 12, color: '#433C2E' },
-            { code: 'A1', h: 68, color: '#3B342D' },
-            { code: 'A2', h: 24, color: '#948C7E' },
-            { code: 'B', h: 76, color: '#735338' },
-            { code: 'C', h: 50, color: '#9F8660' }
+            { code: 'A0', topCm: 0, bottomCm: 5, color: '#433C2E' },
+            { code: 'A1', topCm: 5, bottomCm: 41, color: '#3B342D' },
+            { code: 'A2', topCm: 41, bottomCm: 52, color: '#948C7E' },
+            { code: 'B', topCm: 52, bottomCm: 95, color: '#735338' },
+            { code: 'C', topCm: 95, bottomCm: 120, color: '#9F8660' }
           ]
         }
       ];
@@ -569,18 +577,38 @@
         phEl.style.color = p.phColor;
         document.getElementById('kpi-humus').textContent = p.humus;
 
-        const svg = document.getElementById('cutaway-svg');
-        let y = 10;
-        let parts = `<line x1="28" y1="10" x2="28" y2="240" stroke="#282B29" stroke-width="1"/>`;
-        for (let cm = 0; cm <= 120; cm += 30) {
-          const ty = 10 + (cm / 120) * 230;
-          parts += `<line x1="22" y1="${ty}" x2="28" y2="${ty}" stroke="#727975" stroke-width="1"/>`;
-          parts += `<text x="19" y="${ty + 3}" text-anchor="end" fill="#727975" font-size="9" font-family="JetBrains Mono, monospace">${cm}</text>`;
+        const a1 = p.layers.find((l) => l.code === 'A1');
+        if (a1) {
+          const th = a1.bottomCm - a1.topCm;
+          document.getElementById('a1-caption').textContent =
+            a1.topCm > 0
+              ? `A1 • Тёмный слой почвы. Его толщина ${th} см (${a1.bottomCm} − ${a1.topCm} = ${th})`
+              : `A1 • Тёмный слой почвы. Его толщина ${th} см`;
         }
+
+        const svg = document.getElementById('cutaway-svg');
+        const topPad = 14;
+        const height = 226;
+        const maxCm = 120;
+        const cmToY = (cm) => topPad + (cm / maxCm) * height;
+        let parts = `<line x1="38" y1="${topPad}" x2="38" y2="${topPad + height}" stroke="#282B29" stroke-width="1"/>`;
+        for (let cm = 0; cm <= maxCm; cm += 30) {
+          const ty = cmToY(cm);
+          parts += `<line x1="32" y1="${ty}" x2="38" y2="${ty}" stroke="#727975" stroke-width="1"/>`;
+          parts += `<text x="29" y="${ty + 3}" text-anchor="end" fill="#727975" font-size="9" font-family="JetBrains Mono, monospace">${cm}</text>`;
+        }
+        parts += `<text x="29" y="${topPad + height + 15}" text-anchor="end" fill="#727975" font-size="9" font-family="JetBrains Mono, monospace">см</text>`;
         p.layers.forEach((l) => {
-          parts += `<rect x="34" y="${y}" width="166" height="${l.h}" fill="${l.color}" stroke="#0C0D0C" stroke-width="1"/>`;
-          parts += `<text x="46" y="${y + l.h / 2 + 4}" fill="#F4F5F4" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">${l.code}</text>`;
-          y += l.h;
+          const yTop = cmToY(l.topCm);
+          const yBot = cmToY(l.bottomCm);
+          const h = yBot - yTop;
+          parts += `<rect x="44" y="${yTop}" width="166" height="${h}" fill="${l.color}" stroke="#0C0D0C" stroke-width="1"/>`;
+          if (h >= 12) {
+            parts += `<text x="54" y="${yTop + h / 2 + 4}" fill="#F4F5F4" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">${l.code}</text>`;
+          }
+          if (h >= 16) {
+            parts += `<text x="90" y="${yTop + h / 2 + 4}" fill="#D1D5D3" font-size="9" font-family="JetBrains Mono, monospace">${l.topCm}–${l.bottomCm} см</text>`;
+          }
         });
         svg.innerHTML = parts;
       }

@@ -16,12 +16,20 @@ import {
   Sparkles,
   UserCheck,
 } from 'lucide-react';
+import {
+  AiDisclaimerNote,
+  AiMarkedBadge,
+  formatSoilTypeDisplay,
+  isAutoDiagnosis,
+} from '@/components/brand/AiMark';
 import { StatusBadge } from '@/components/brand/StatusBadge';
+import { APP_VERSION } from '@/config/appVersion';
 import { HelpTip } from '@/components/help/HelpTip';
 import { PlotRotationPanel } from '@/components/passport/PlotRotationPanel';
 import { PlotSharingPanel } from '@/components/passport/PlotSharingPanel';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
 import { findMatchingGlossaryTerms } from '@/data/helpGlossary';
+import { formatA1Caption } from '@/science/horizonUtils';
 import { generateOfflinePlotSummary } from '@/science/offlineAgroExpert';
 import { exportAgrochemicalPassportExcel } from '@/services/excelExport';
 import { isNativePlatform } from '@/services/supabaseClient';
@@ -345,14 +353,18 @@ export const PassportPage: React.FC<PassportPageProps> = ({
           {/* Plot-wide Summary Report */}
           <div className="atlas-surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-              <div>
-                <div className="specimen-line">СВОДНОЕ ЗАКЛЮЧЕНИЕ ПО ПОЛИГОНУ</div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="specimen-line">СВОДНОЕ ЗАКЛЮЧЕНИЕ ПО ПОЛИГОНУ</div>
+                  <AiMarkedBadge />
+                </div>
                 <h2 className="mt-1 text-lg font-bold text-ink-primary">
                   {plotSummaryReport.headline}
                 </h2>
               </div>
               <StatusBadge label={plotSummaryReport.engineBadge} tone="neutral" />
             </div>
+            <AiDisclaimerNote compact className="mt-3" />
             <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="atlas-recessed p-4">
                 <div className="font-mono text-[10px] uppercase text-ink-muted">
@@ -466,7 +478,12 @@ export const PassportPage: React.FC<PassportPageProps> = ({
                   {String(s.sampleNumber).padStart(2, '0')}
                 </td>
                 <td className="border border-[#111211] px-2 py-1 font-semibold">
-                  {s.diagnosis.soilType}
+                  {formatSoilTypeDisplay(s.diagnosis)}
+                  {isAutoDiagnosis(s.diagnosis) && (
+                    <span className="ml-1 font-mono text-[9px] font-normal">
+                      [Помечено ИИ]
+                    </span>
+                  )}
                 </td>
                 <td className="border border-[#111211] px-2 py-1 font-mono">
                   {s.ph.toFixed(1)}
@@ -496,16 +513,21 @@ export const PassportPage: React.FC<PassportPageProps> = ({
           {samples.slice(0, 3).map((s) => (
             <div key={s.id} className="border border-[#D4D4D0] p-2">
               <div className="mb-1 font-mono text-[10px] font-bold">
-                Проба №{String(s.sampleNumber).padStart(2, '0')} · {s.diagnosis.soilType}
+                Проба №{String(s.sampleNumber).padStart(2, '0')} ·{' '}
+                {formatSoilTypeDisplay(s.diagnosis)}
+                {isAutoDiagnosis(s.diagnosis) ? ' [Помечено ИИ]' : ''}
               </div>
               <SoilProfileCutaway horizons={s.horizons} />
+              <div className="mt-1 text-[10px] text-[#111211]">
+                {formatA1Caption(s.horizons, s.a1ThicknessCm).text}
+              </div>
             </div>
           ))}
         </div>
 
         <div className="border border-[#111211] p-3 text-xs">
           <div className="font-mono text-[10px] font-bold uppercase">
-            РЕКОМЕНДАЦИИ СИСТЕМЫ «ЦИФРОВОЙ ПОЧВОВЕД»
+            РЕКОМЕНДАЦИИ СИСТЕМЫ «ПОЧВОВЕД» [ПОМЕЧЕНО ИИ]
           </div>
           <p className="mt-1 font-semibold">{plotSummaryReport.headline}</p>
           <ul className="mt-1 list-disc pl-4">
@@ -517,10 +539,15 @@ export const PassportPage: React.FC<PassportPageProps> = ({
             ))}
           </ul>
           <p className="mt-1.5">{plotSummaryReport.rotationSuggestion}</p>
+          <p className="mt-1.5 text-[10px]">
+            Сделано ИИ — возможны неточности, сверяйте данные вручную.
+          </p>
         </div>
 
         <div className="flex justify-between pt-6 font-mono text-xs">
-          <span>Дата формирования: {new Date().toLocaleDateString('ru-RU')}</span>
+          <span>
+            SoilAtlas v{APP_VERSION} · Дата: {new Date().toLocaleDateString('ru-RU')}
+          </span>
           <span>Подпись исследователя: ______________________</span>
         </div>
       </section>

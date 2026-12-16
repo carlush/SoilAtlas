@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { AtlasEmblem } from '@/components/brand/AtlasEmblem';
+import { APP_VERSION } from '@/config/appVersion';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 import type { NavLayout, NavTab, Plot } from '@/types/soil';
 
@@ -254,8 +255,9 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
       </div>
 
       <div className="border-t border-hairline px-5 py-4">
-        <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
-          БАЗА МОНИТОРИНГА
+        <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+          <span>БАЗА МОНИТОРИНГА</span>
+          <span>v{APP_VERSION}</span>
         </div>
         <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
           МОУ «Самарская СОШ» · Куркинский МО, Тульская обл.

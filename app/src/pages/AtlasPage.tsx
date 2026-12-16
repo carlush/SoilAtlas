@@ -13,9 +13,19 @@ import {
   Plus,
   X,
 } from 'lucide-react';
+import {
+  AiDisclaimerNote,
+  AiMarkedBadge,
+  formatSoilTypeDisplay,
+  isAutoDiagnosis,
+} from '@/components/brand/AiMark';
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
 import { MapLocationSearchBox } from '@/components/map/MapLocationSearchBox';
+import {
+  computeHorizonStripWidthsPct,
+  formatA1Caption,
+} from '@/science/horizonUtils';
 import { notifyAppToast } from '@/services/appNotifications';
 import { useRegisterBackLayer } from '@/services/backNavigation';
 import {
@@ -741,8 +751,12 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                     {String(s.sampleNumber).padStart(2, '0')}
                   </span>
                   <span className="min-w-0 break-words text-base font-semibold text-ink-primary">
-                    {s.diagnosis.soilType}
+                    {formatSoilTypeDisplay(s.diagnosis)}
                   </span>
+                  {(isAutoDiagnosis(s.diagnosis) ||
+                    (s.aiAutofilledFields?.length ?? 0) > 0) && (
+                    <AiMarkedBadge />
+                  )}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-ink-muted">
                   <span className="inline-flex shrink-0 items-center gap-1">
@@ -796,9 +810,15 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                   <div className="specimen-line break-words">
                     {formatSpecimenHeader(selectedSample)}
                   </div>
-                  <h2 className="mt-1 break-words text-xl font-bold text-ink-primary">
-                    {selectedSample.diagnosis.soilType}
-                  </h2>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <h2 className="break-words text-xl font-bold text-ink-primary">
+                      {formatSoilTypeDisplay(selectedSample.diagnosis)}
+                    </h2>
+                    {(isAutoDiagnosis(selectedSample.diagnosis) ||
+                      (selectedSample.aiAutofilledFields?.length ?? 0) > 0) && (
+                      <AiMarkedBadge />
+                    )}
+                  </div>
                   <p className="break-words text-xs text-ink-secondary">
                     {selectedSample.title}
                   </p>
@@ -838,6 +858,10 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                   </div>
                 </div>
 
+                {isAutoDiagnosis(selectedSample.diagnosis) && (
+                  <AiDisclaimerNote compact />
+                )}
+
                 {/* Mini Proportional Horizons */}
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2 font-mono text-[10px] text-ink-muted">
@@ -848,22 +872,34 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                     />
                   </div>
                   <div className="flex h-3 w-full overflow-hidden rounded-[3px] border border-hairline">
-                    {selectedSample.horizons.map((h) => {
+                    {(() => {
                       const max = Math.max(
                         100,
                         selectedSample.horizons[selectedSample.horizons.length - 1]
                           ?.bottomCm ?? 120,
                       );
-                      return (
+                      const widths = computeHorizonStripWidthsPct(
+                        selectedSample.horizons,
+                        max,
+                      );
+                      return selectedSample.horizons.map((h, hIdx) => (
                         <div
                           key={h.id}
                           style={{
-                            width: `${Math.max(4, ((h.bottomCm - h.topCm) / max) * 100)}%`,
+                            width: `${widths[hIdx] ?? 0}%`,
                             backgroundColor: h.colorHex,
                           }}
                         />
-                      );
-                    })}
+                      ));
+                    })()}
+                  </div>
+                  <div className="mt-1.5 text-[11px] font-medium text-ink-secondary">
+                    {
+                      formatA1Caption(
+                        selectedSample.horizons,
+                        selectedSample.a1ThicknessCm,
+                      ).text
+                    }
                   </div>
                 </div>
 

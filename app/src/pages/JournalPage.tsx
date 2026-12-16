@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
   ArrowUpRight,
+  Check,
   Database,
   Droplets,
   MapPin,
@@ -12,6 +13,12 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import {
+  AiDisclaimerNote,
+  AiMarkedBadge,
+  formatSoilTypeDisplay,
+  isAutoDiagnosis,
+} from '@/components/brand/AiMark';
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
 import { SoilProfileCutaway } from '@/components/instruments/SoilProfileCutaway';
@@ -20,9 +27,15 @@ import {
   findMatchingGlossaryTerms,
   getHorizonTopicId,
 } from '@/data/helpGlossary';
+import { soilDb } from '@/db/soilDb';
 import { classifySoilDokuchaev } from '@/science/dokuchaevClassifier';
+import {
+  computeHorizonStripWidthsPct,
+  formatA1Caption,
+} from '@/science/horizonUtils';
 import { notifyAppToast } from '@/services/appNotifications';
 import { useRegisterBackLayer } from '@/services/backNavigation';
+import { triggerBackgroundSupabaseSync } from '@/services/supabaseSync';
 import { formatDetailedError } from '@/utils/errorFormat';
 import { getLevelCopy } from '@/utils/levelLabels';
 import {
@@ -167,9 +180,14 @@ export const JournalPage: React.FC<JournalPageProps> = ({
               {plot?.name ?? 'Участок не выбран'}
             </h1>
             <p className="mt-1.5 break-words text-xs leading-relaxed text-ink-secondary sm:text-sm">
-              {plot?.description ??
-                'Реестр почвенных разрезов, морфологических признаков и расчётов плодородия.'}
+              SoilAtlas помогает отмечать на карте места исследования, сохранять фотографии и
+              сравнивать слои почвы.
             </p>
+            {plot?.description && (
+              <p className="mt-1 break-words text-xs leading-relaxed text-ink-muted">
+                {plot.description}
+              </p>
+            )}
           </div>
 
           {canEdit ? (
@@ -346,6 +364,12 @@ export const JournalPage: React.FC<JournalPageProps> = ({
               sample.horizons[sample.horizons.length - 1]?.bottomCm ?? 120,
             );
             const phInfo = describePhLevel(sample.ph);
+            const stripWidths = computeHorizonStripWidthsPct(
+              sample.horizons,
+              totalDepth,
+            );
+            const autoDiag = isAutoDiagnosis(sample.diagnosis);
+            const hasAiAutofill = (sample.aiAutofilledFields?.length ?? 0) > 0;
 
             return (
               <article
@@ -375,9 +399,12 @@ export const JournalPage: React.FC<JournalPageProps> = ({
 
                   {/* Title + Subtitle */}
                   <div className="mt-2 min-w-0">
-                    <h2 className="break-words text-xl font-bold leading-snug text-ink-primary transition-colors group-hover:text-pine">
-                      {sample.diagnosis.soilType}
-                    </h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="break-words text-xl font-bold leading-snug text-ink-primary transition-colors group-hover:text-pine">
+                        {formatSoilTypeDisplay(sample.diagnosis)}
+                      </h2>
+                      {(autoDiag || hasAiAutofill) && <AiMarkedBadge />}
+                    </div>
                     <p className="mt-0.5 break-words text-xs font-medium text-ink-secondary">
                       {sample.title}
                     </p>
@@ -451,11 +478,8 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                     <span className="shrink-0">0–{totalDepth} СМ</span>
                   </div>
                   <div className="flex h-3 w-full overflow-hidden rounded-[3px] border border-hairline/70">
-                    {sample.horizons.map((h) => {
-                      const pct = Math.max(
-                        4,
-                        ((h.bottomCm - h.topCm) / totalDepth) * 100,
-                      );
+                    {sample.horizons.map((h, hIdx) => {
+                      const pct = stripWidths[hIdx] ?? 0;
                       return (
                         <div
                           key={h.id}
@@ -499,9 +523,14 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                   <div className="specimen-line break-words">
                     {formatSpecimenHeader(selectedSample)}
                   </div>
-                  <h2 className="mt-1 break-words text-xl font-bold text-ink-primary sm:text-2xl">
-                    {selectedSample.diagnosis.soilType}
-                  </h2>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <h2 className="break-words text-xl font-bold text-ink-primary sm:text-2xl">
+                      {formatSoilTypeDisplay(selectedSample.diagnosis)}
+                    </h2>
+                    {isAutoDiagnosis(selectedSample.diagnosis) && (
+                      <AiMarkedBadge />
+                    )}
+                  </div>
                   <p className="break-words text-xs font-medium text-ink-secondary">
                     {selectedSample.title}
                   </p>
@@ -537,6 +566,14 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                       selectedHorizonId={selectedHorizon?.id}
                       onSelectHorizon={setSelectedHorizon}
                     />
+                    <div className="mt-2.5 rounded-instrument border border-pine/35 bg-recessed px-3 py-2 text-xs font-medium text-ink-primary">
+                      {
+                        formatA1Caption(
+                          selectedSample.horizons,
+                          selectedSample.a1ThicknessCm,
+                        ).text
+                      }
+                    </div>
                     {selectedHorizon && (
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 break-words rounded-instrument border border-hairline bg-recessed px-3 py-2 text-xs text-ink-secondary">
                         <div className="min-w-0 flex-1">
@@ -577,10 +614,13 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                     </div>
 
                     <div className="atlas-surface p-4">
-                      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
                         <HelpTip topic="humus" inlineText="ГУМУС" />
                         <span>/</span>
                         <HelpTip topic="bonitet" inlineText="БОНИТЕТ" />
+                        {selectedSample.aiAutofilledFields?.includes('humusPct') && (
+                          <AiMarkedBadge />
+                        )}
                       </div>
                       <div className="tabular-mono mt-1 text-3xl font-bold text-ink-primary">
                         {selectedSample.humusPct.toFixed(1)}%
@@ -630,42 +670,100 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                 <VernierPhScale value={selectedSample.ph} readOnly />
 
                 {/* Dokuchaev Genetic Diagnostic Criteria */}
-                {detailDiagnosis && (
-                  <div className="atlas-surface p-4">
-                    <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
-                      <span>КЛАССИФИКАЦИЯ ПО В. В. ДОКУЧАЕВУ</span>
-                      <HelpTip topic="chernozem" />
-                    </div>
-                    <p className="mt-1.5 text-sm leading-relaxed text-ink-primary">
-                      {detailDiagnosis.summary}
-                    </p>
-                    <ul className="mt-2.5 space-y-1 text-xs text-ink-secondary">
-                      {detailDiagnosis.matchedCriteria.map((c) => (
-                        <li key={c} className="flex items-start gap-2">
-                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-pine" />
-                          <span>{c}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    {(() => {
-                      const detected = findMatchingGlossaryTerms(
-                        `${selectedSample.diagnosis.soilType} ${detailDiagnosis.summary} ${detailDiagnosis.matchedCriteria.join(' ')}`,
-                        5,
-                      );
-                      if (detected.length === 0) return null;
-                      return (
-                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-hairline pt-2.5">
-                          <span className="font-mono text-[10px] uppercase text-ink-muted">
-                            ТЕРМИНЫ:
+                {detailDiagnosis && (() => {
+                  const isAutoDiag = isAutoDiagnosis(selectedSample.diagnosis);
+                  const hasAiFields =
+                    (selectedSample.aiAutofilledFields?.length ?? 0) > 0;
+                  const criteriaList =
+                    selectedSample.diagnosis.matchedCriteria &&
+                    selectedSample.diagnosis.matchedCriteria.length > 0
+                      ? selectedSample.diagnosis.matchedCriteria
+                      : detailDiagnosis.matchedCriteria;
+                  return (
+                    <div className="atlas-surface p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
+                          <span>
+                            {isAutoDiag
+                              ? 'АВТООПРЕДЕЛЕНИЕ ПО КЛАССИФИКАЦИИ 1977 Г.'
+                              : 'ПОДТВЕРЖДЕНО ВРУЧНУЮ · ПРИЗНАКИ ОПРЕДЕЛЕНИЯ'}
                           </span>
-                          {detected.map((term) => (
-                            <HelpTip key={term.id} topic={term.id} inlineText={term.term} />
-                          ))}
+                          <HelpTip topic="chernozem" />
                         </div>
-                      );
-                    })()}
-                  </div>
-                )}
+                        {(isAutoDiag || hasAiFields) && <AiMarkedBadge />}
+                      </div>
+
+                      {(isAutoDiag || hasAiFields) && (
+                        <AiDisclaimerNote compact className="mt-2.5" />
+                      )}
+
+                      <p className="mt-2 text-sm leading-relaxed text-ink-primary">
+                        {selectedSample.diagnosis.summary || detailDiagnosis.summary}
+                      </p>
+                      <ul className="mt-2.5 space-y-1 text-xs text-ink-secondary">
+                        {criteriaList.map((c) => (
+                          <li key={c} className="flex items-start gap-2">
+                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-pine" />
+                            <span>{c}</span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      {isAutoDiag && canEdit && (
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-hairline pt-2.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const nextDiag = {
+                                ...selectedSample.diagnosis,
+                                source: 'manual' as const,
+                                matchedCriteria: criteriaList,
+                              };
+                              const now = new Date().toISOString();
+                              await soilDb.samples.update(selectedSample.id, {
+                                diagnosis: nextDiag,
+                                updatedAt: now,
+                                syncStatus: 'local',
+                              });
+                              setSelectedSample((prev) =>
+                                prev
+                                  ? { ...prev, diagnosis: nextDiag, updatedAt: now }
+                                  : null,
+                              );
+                              triggerBackgroundSupabaseSync();
+                              notifyAppToast(
+                                'ok',
+                                `Название почвы «${selectedSample.diagnosis.soilType}» подтверждено вручную.`,
+                              );
+                            }}
+                            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-instrument border border-pine bg-recessed px-3 text-xs font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+                          >
+                            <Check size={13} strokeWidth={2} />
+                            <span>Подтвердить название вручную</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {(() => {
+                        const detected = findMatchingGlossaryTerms(
+                          `${selectedSample.diagnosis.soilType} ${detailDiagnosis.summary} ${criteriaList.join(' ')}`,
+                          5,
+                        );
+                        if (detected.length === 0) return null;
+                        return (
+                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-hairline pt-2.5">
+                            <span className="font-mono text-[10px] uppercase text-ink-muted">
+                              ТЕРМИНЫ:
+                            </span>
+                            {detected.map((term) => (
+                              <HelpTip key={term.id} topic={term.id} inlineText={term.term} />
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  );
+                })()}
 
                 {/* Morphological Details */}
                 <div className="atlas-surface min-w-0 overflow-hidden">
@@ -687,9 +785,12 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                       </dd>
                     </div>
                     <div className="min-w-0 border-t border-hairline p-3.5 sm:border-l sm:border-t-0">
-                      <dt className="flex items-center gap-1 font-mono text-[10px] text-ink-muted">
+                      <dt className="flex flex-wrap items-center gap-1 font-mono text-[10px] text-ink-muted">
                         <span className="min-w-0 truncate">СТРУКТУРА</span>
                         <HelpTip topic="structure" />
+                        {selectedSample.aiAutofilledFields?.includes('structure') && (
+                          <AiMarkedBadge />
+                        )}
                       </dt>
                       <dd className="mt-0.5 flex flex-wrap items-center gap-1.5 break-words font-semibold text-ink-primary">
                         <HelpTip
@@ -700,9 +801,12 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                       </dd>
                     </div>
                     <div className="min-w-0 border-t border-hairline p-3.5">
-                      <dt className="flex items-center gap-1 font-mono text-[10px] text-ink-muted">
+                      <dt className="flex flex-wrap items-center gap-1 font-mono text-[10px] text-ink-muted">
                         <span className="min-w-0 truncate">ВЛАЖНОСТЬ</span>
                         <HelpTip topic="moisture" />
+                        {selectedSample.aiAutofilledFields?.includes('moistureState') && (
+                          <AiMarkedBadge />
+                        )}
                       </dt>
                       <dd className="mt-0.5 flex items-center gap-1.5 font-semibold text-ink-primary">
                         <Droplets size={13} strokeWidth={1.75} className="shrink-0 text-pine" />
@@ -738,9 +842,20 @@ export const JournalPage: React.FC<JournalPageProps> = ({
                     {selectedSample.vegetation}
                   </div>
                   <div>
-                    <strong className="text-ink-primary">Описание:</strong>{' '}
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      <strong className="text-ink-primary">Описание:</strong>
+                      {selectedSample.aiAutofilledFields?.includes('notes') && (
+                        <AiMarkedBadge />
+                      )}
+                    </span>{' '}
                     {selectedSample.notes}
                   </div>
+                  {selectedSample.aiAutofilledFields?.includes('munsellCode') && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>Munsell ({selectedSample.munsellCode})</span>
+                      <AiMarkedBadge />
+                    </div>
+                  )}
                 </div>
 
                 {selectedSample.photoDataUrl && (

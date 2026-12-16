@@ -135,7 +135,7 @@ export const KachinskyRibbonPicker: React.FC<KachinskyRibbonPickerProps> = ({
               type="button"
               onClick={() => onChange(item.id)}
               aria-pressed={active}
-              className={`flex min-h-[116px] flex-col justify-between rounded-instrument border p-3 text-left transition-all active:scale-[0.98] ${
+              className={`flex min-h-[126px] flex-col justify-between rounded-instrument border p-3 text-left transition-all active:scale-[0.98] ${
                 active
                   ? 'border-pine bg-recessed'
                   : 'border-hairline bg-card hover:border-pine/50'
@@ -154,7 +154,7 @@ export const KachinskyRibbonPicker: React.FC<KachinskyRibbonPickerProps> = ({
                 <KachinskySvgEngraving type={item.id} active={active} />
               </div>
 
-              <div className="line-clamp-2 text-[11px] leading-snug text-ink-secondary">
+              <div className="break-words text-[11px] leading-snug text-ink-secondary">
                 {item.ringBehavior}
               </div>
             </button>

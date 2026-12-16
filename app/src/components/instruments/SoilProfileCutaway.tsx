@@ -25,22 +25,23 @@ function buildWavyBoundaryPath(
   yBottom: number,
   xLeft: number,
   xRight: number,
-  seed: number,
+  topSeed: number,
+  botSeed: number,
   isFirst: boolean,
   isLast: boolean,
 ): string {
   const w = xRight - xLeft;
-  const ampTop = isFirst ? 0 : 2.6;
-  const ampBot = isLast ? 0 : 2.6;
-  const phase = (seed * 1.7) % 3;
+  const waveDelta = (seed: number) => (seed % 2 === 0 ? 1 : -1) * 2.2;
+  const ampTop = isFirst ? 0 : waveDelta(topSeed);
+  const ampBot = isLast ? 0 : waveDelta(botSeed);
 
   const topCurve = isFirst
     ? `M ${xLeft} ${yTop} L ${xRight} ${yTop}`
-    : `M ${xLeft} ${yTop} C ${xLeft + w * 0.3} ${yTop - ampTop + phase}, ${xLeft + w * 0.68} ${yTop + ampTop}, ${xRight} ${yTop}`;
+    : `M ${xLeft} ${yTop} C ${xLeft + w * 0.33} ${yTop - ampTop}, ${xLeft + w * 0.67} ${yTop + ampTop}, ${xRight} ${yTop}`;
 
   const botCurve = isLast
     ? `L ${xRight} ${yBottom} L ${xLeft} ${yBottom} Z`
-    : `L ${xRight} ${yBottom} C ${xLeft + w * 0.68} ${yBottom + ampBot}, ${xLeft + w * 0.3} ${yBottom - ampBot + phase}, ${xLeft} ${yBottom} Z`;
+    : `L ${xRight} ${yBottom} C ${xLeft + w * 0.67} ${yBottom + ampBot}, ${xLeft + w * 0.33} ${yBottom - ampBot}, ${xLeft} ${yBottom} Z`;
 
   return `${topCurve} ${botCurve}`;
 }
@@ -69,12 +70,12 @@ export const SoilProfileCutaway: React.FC<SoilProfileCutawayProps> = ({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   const svgWidth = 280;
-  const svgHeight = 360;
+  const svgHeight = 368;
   const rulerRight = 46;
   const colLeft = 56;
   const colRight = 272;
-  const topPad = 14;
-  const botPad = 16;
+  const topPad = 20;
+  const botPad = 22;
   const profileHeight = svgHeight - topPad - botPad;
 
   const effectiveMax = Math.max(
@@ -146,7 +147,18 @@ export const SoilProfileCutaway: React.FC<SoilProfileCutawayProps> = ({
           </pattern>
         </defs>
 
-        {/* Left Depth Ruler */}
+        {/* Left Depth Ruler (cm) */}
+        <text
+          x={rulerRight - 13}
+          y={11}
+          textAnchor="end"
+          fill="var(--ink-secondary)"
+          fontSize="9"
+          fontWeight="600"
+          fontFamily="JetBrains Mono, monospace"
+        >
+          см
+        </text>
         <line
           x1={rulerRight}
           y1={topPad}
@@ -187,16 +199,17 @@ export const SoilProfileCutaway: React.FC<SoilProfileCutawayProps> = ({
         })}
         <text
           x={rulerRight - 13}
-          y={svgHeight - 3}
+          y={svgHeight - 6}
           textAnchor="end"
-          fill="var(--ink-muted)"
-          fontSize="8.5"
+          fill="var(--ink-secondary)"
+          fontSize="9"
+          fontWeight="600"
           fontFamily="JetBrains Mono, monospace"
         >
-          СМ
+          см
         </text>
 
-        {/* Soil Horizons with Wavy Bezier Boundaries */}
+        {/* Soil Horizons with Coincident Wavy Bezier Boundaries */}
         {horizons.map((horizon, idx) => {
           const yTop = depthToY(horizon.topCm);
           const yBot = depthToY(horizon.bottomCm);
@@ -209,6 +222,7 @@ export const SoilProfileCutaway: React.FC<SoilProfileCutawayProps> = ({
             yBot,
             colLeft,
             colRight,
+            idx,
             idx + 1,
             idx === 0,
             idx === horizons.length - 1,
@@ -248,6 +262,32 @@ export const SoilProfileCutaway: React.FC<SoilProfileCutawayProps> = ({
                 strokeOpacity={0.22}
                 strokeWidth="1"
               />
+
+              {heightPx >= 9 && heightPx < 18 && (
+                <>
+                  <text
+                    x={colLeft + 31}
+                    y={yTop + heightPx / 2 + 3}
+                    textAnchor="middle"
+                    fill={textColor}
+                    fontSize="8.5"
+                    fontWeight="700"
+                    fontFamily="JetBrains Mono, monospace"
+                  >
+                    {horizon.code}
+                  </text>
+                  <text
+                    x={colLeft + 74}
+                    y={yTop + heightPx / 2 + 3}
+                    fill={textColor}
+                    fillOpacity={0.92}
+                    fontSize="8.5"
+                    fontFamily="JetBrains Mono, monospace"
+                  >
+                    {horizon.topCm}–{horizon.bottomCm} см
+                  </text>
+                </>
+              )}
 
               {heightPx >= 18 && (
                 <>

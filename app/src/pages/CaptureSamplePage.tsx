@@ -13,6 +13,11 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  AiDisclaimerNote,
+  AiMarkedBadge,
+  formatSoilTypeDisplay,
+} from '@/components/brand/AiMark';
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
 import { KachinskyRibbonPicker } from '@/components/instruments/KachinskyRibbonPicker';
@@ -26,6 +31,7 @@ import {
   classifySoilDokuchaev,
   type DokuchaevResult,
 } from '@/science/dokuchaevClassifier';
+import { formatA1Caption } from '@/science/horizonUtils';
 import {
   calculateUsle,
   resolvePlotRFactor,
@@ -287,11 +293,27 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   const [advancedOpen, setAdvancedOpen] = useState<boolean>(
     experienceLevel === 'pro',
   );
+  const [diagnosisSource, setDiagnosisSource] = useState<'auto' | 'manual'>(
+    editingSample?.diagnosis.source ?? 'auto',
+  );
+  const [manualSoilType, setManualSoilType] = useState<string>(
+    editingSample?.diagnosis.soilType ?? '',
+  );
+  const [isEditingSoilType, setIsEditingSoilType] = useState(false);
+  const [aiAutofilledFields, setAiAutofilledFields] = useState<string[]>(
+    editingSample?.aiAutofilledFields ?? [],
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const fieldRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  const clearAiFieldMark = (field: string) => {
+    setAiAutofilledFields((prev) =>
+      prev.includes(field) ? prev.filter((item) => item !== field) : prev,
+    );
+  };
 
   const clearFieldError = (field: string) => {
     setErrors((prev) => {
@@ -356,6 +378,10 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
   const a1ThicknessCm = a1Horizon
     ? Math.max(5, a1Horizon.bottomCm - a1Horizon.topCm)
     : editingSample?.a1ThicknessCm ?? 35;
+  const a1Caption = useMemo(
+    () => formatA1Caption(horizons, a1ThicknessCm),
+    [horizons, a1ThicknessCm],
+  );
 
   const resolvedPlotR = resolvePlotRFactor(plot?.regionKey);
   const resolvedRegionKey = plot?.regionKey ?? `r:${resolvedPlotR}`;
@@ -582,8 +608,11 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
     } else {
       setNotes((prev) => `${prev}\n[Сканер ${result.munsellCode}]: ${result.observation}`);
     }
+    setAiAutofilledFields(['munsellCode', 'humusPct', 'structure', 'moistureState', 'notes']);
+    setDiagnosisSource('auto');
+    setIsEditingSoilType(false);
     setScannerDraftNotice(
-      `Черновик обновлён по фото: Munsell ${result.munsellCode}, гумус ~${result.humusMidpointPct.toFixed(1)}%. Проверьте форму ниже и сохраните пробу.`,
+      `Черновик обновлён по фото: Munsell ${result.munsellCode}, гумус ~${result.humusMidpointPct.toFixed(1)}%. Сверьте поля ниже и сохраните пробу.`,
     );
   };
 
@@ -960,13 +989,20 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
           riskClass: computedUsle.riskClass,
         },
         diagnosis: {
-          soilType: computedDiagnosis.soilType,
+          soilType:
+            diagnosisSource === 'manual' && manualSoilType.trim()
+              ? manualSoilType.trim()
+              : computedDiagnosis.soilType,
           bonitetScore: computedDiagnosis.bonitetScore,
           confidence: computedDiagnosis.confidence,
           stampLabel: computedDiagnosis.stampLabel,
           stampTone: computedDiagnosis.stampTone,
           summary: computedDiagnosis.summary,
+          source: diagnosisSource,
+          matchedCriteria: computedDiagnosis.matchedCriteria,
         },
+        aiAutofilledFields:
+          aiAutofilledFields.length > 0 ? aiAutofilledFields : undefined,
         updatedAt: now,
         syncStatus: 'local',
       };
@@ -1068,20 +1104,24 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
       )}
 
       {scannerDraftNotice && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-instrument border border-pine/45 bg-card px-4 py-2.5 text-xs text-ink-primary">
-          <span className="flex items-center gap-2 font-medium">
-            <Check size={15} strokeWidth={2} className="shrink-0 text-pine" />
-            <span>{scannerDraftNotice}</span>
-          </span>
-          {inputMode === 'ai_scanner' && (
-            <button
-              type="button"
-              onClick={() => setInputMode('manual')}
-              className="rounded-[5px] border border-pine/40 bg-recessed px-2.5 py-1 font-mono text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
-            >
-              Перейти к форме параметров →
-            </button>
-          )}
+        <div className="space-y-2 rounded-instrument border border-pine/45 bg-card px-4 py-3 text-xs text-ink-primary">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
+              <Check size={15} strokeWidth={2} className="shrink-0 text-pine" />
+              <span>{scannerDraftNotice}</span>
+              <AiMarkedBadge />
+            </span>
+            {inputMode === 'ai_scanner' && (
+              <button
+                type="button"
+                onClick={() => setInputMode('manual')}
+                className="rounded-[5px] border border-pine/40 bg-recessed px-2.5 py-1 font-mono text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+              >
+                Перейти к форме параметров →
+              </button>
+            )}
+          </div>
+          <AiDisclaimerNote compact />
         </div>
       )}
 
@@ -1089,14 +1129,49 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
       <section className="atlas-surface min-w-0 p-4 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 flex-1">
-            <div className="specimen-line">
-              {editingSample
-                ? `РЕДАКТИРОВАНИЕ ПРОБЫ №${String(editingSample.sampleNumber).padStart(2, '0')}`
-                : `${copy.captureTitlePrefix}${String(nextNumber).padStart(2, '0')}`}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="specimen-line">
+                {editingSample
+                  ? `РЕДАКТИРОВАНИЕ ПРОБЫ №${String(editingSample.sampleNumber).padStart(2, '0')}`
+                  : `${copy.captureTitlePrefix}${String(nextNumber).padStart(2, '0')}`}
+              </div>
+              {diagnosisSource === 'auto' && <AiMarkedBadge />}
             </div>
-            <h1 className="mt-1 break-words text-2xl font-bold text-ink-primary sm:text-3xl">
-              {liveDiagnosis.soilType}
-            </h1>
+
+            {isEditingSoilType ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={manualSoilType}
+                  onChange={(e) => setManualSoilType(e.target.value)}
+                  placeholder="Введите название почвы"
+                  className="min-h-[40px] min-w-[220px] flex-1 rounded-instrument border border-hairline bg-recessed px-3 text-sm font-semibold text-ink-primary focus:border-pine focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (manualSoilType.trim()) {
+                      setDiagnosisSource('manual');
+                    }
+                    setIsEditingSoilType(false);
+                  }}
+                  className="min-h-[40px] rounded-instrument bg-pine px-3 text-xs font-semibold text-ink-onPine"
+                >
+                  Сохранить название
+                </button>
+              </div>
+            ) : (
+              <h1 className="mt-1 break-words text-2xl font-bold text-ink-primary sm:text-3xl">
+                {formatSoilTypeDisplay({
+                  soilType:
+                    diagnosisSource === 'manual' && manualSoilType.trim()
+                      ? manualSoilType.trim()
+                      : liveDiagnosis.soilType,
+                  source: diagnosisSource,
+                })}
+              </h1>
+            )}
+
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
               <span className="inline-flex items-center gap-1">
                 {copy.bonitetLabel} {liveDiagnosis.bonitetScore}/100
@@ -1113,6 +1188,69 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                 <HelpTip topic="usle" />
               </span>
             </div>
+
+            {diagnosisSource === 'manual' ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
+                <span>
+                  Подтверждено вручную
+                  {liveDiagnosis.matchedCriteria.length > 0
+                    ? ` · признаки: ${liveDiagnosis.matchedCriteria.slice(0, 4).join('; ')}`
+                    : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!manualSoilType.trim()) {
+                      setManualSoilType(liveDiagnosis.soilType);
+                    }
+                    setIsEditingSoilType(true);
+                  }}
+                  className="font-semibold text-pine underline decoration-dotted"
+                >
+                  Изменить
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDiagnosisSource('auto');
+                    setIsEditingSoilType(false);
+                  }}
+                  className="font-semibold text-ink-muted underline decoration-dotted hover:text-ink-primary"
+                >
+                  Авто (ИИ)
+                </button>
+              </div>
+            ) : (
+              <div className="mt-2.5 space-y-2">
+                <AiDisclaimerNote compact />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManualSoilType(liveDiagnosis.soilType);
+                      setDiagnosisSource('manual');
+                      setIsEditingSoilType(false);
+                    }}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-instrument border border-pine/45 bg-recessed px-2.5 text-[11px] font-semibold text-pine hover:bg-pine hover:text-ink-onPine"
+                  >
+                    <Check size={12} strokeWidth={2} />
+                    <span>Подтвердить название вручную</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManualSoilType(liveDiagnosis.soilType);
+                      setDiagnosisSource('manual');
+                      setIsEditingSoilType(true);
+                    }}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-instrument border border-hairline bg-recessed px-2.5 text-[11px] font-medium text-ink-secondary hover:text-ink-primary"
+                  >
+                    <PencilLine size={12} strokeWidth={1.8} />
+                    <span>Указать своё</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -1386,9 +1524,10 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
-                <label className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
+                <label className="mb-1 flex flex-wrap items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
                   <span>{copy.humusLabel}</span>
                   <HelpTip topic="humus" />
+                  {aiAutofilledFields.includes('humusPct') && <AiMarkedBadge />}
                 </label>
                 <input
                   ref={(el) => {
@@ -1402,6 +1541,7 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                     if (next === null) return;
                     setHumusStr(next);
                     clearFieldError('humusPct');
+                    clearAiFieldMark('humusPct');
                   }}
                   onBlur={() =>
                     validateSingleNumericField(
@@ -1533,16 +1673,20 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
             {/* Moisture & Structure */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <span className="mb-1.5 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
+                <span className="mb-1.5 flex flex-wrap items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
                   <span>ПОЛЕВОЕ УВЛАЖНЕНИЕ</span>
                   <HelpTip topic="moisture" />
+                  {aiAutofilledFields.includes('moistureState') && <AiMarkedBadge />}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {(Object.keys(MOISTURE_LABELS) as MoistureState[]).map((m) => (
                     <button
                       key={m}
                       type="button"
-                      onClick={() => setMoistureState(m)}
+                      onClick={() => {
+                        setMoistureState(m);
+                        clearAiFieldMark('moistureState');
+                      }}
                       className={`min-h-[34px] rounded-instrument border px-2.5 text-xs ${
                         moistureState === m
                           ? 'border-pine bg-pine text-ink-onPine font-semibold'
@@ -1556,16 +1700,20 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
               </div>
 
               <div>
-                <span className="mb-1.5 flex items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
+                <span className="mb-1.5 flex flex-wrap items-center gap-1 font-mono text-[10px] uppercase text-ink-muted">
                   <span>СТРУКТУРА ПОЧВЫ</span>
                   <HelpTip topic="structure" />
+                  {aiAutofilledFields.includes('structure') && <AiMarkedBadge />}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {(Object.keys(STRUCTURE_LABELS) as SoilStructure[]).map((st) => (
                     <button
                       key={st}
                       type="button"
-                      onClick={() => setStructure(st)}
+                      onClick={() => {
+                        setStructure(st);
+                        clearAiFieldMark('structure');
+                      }}
                       className={`min-h-[34px] rounded-instrument border px-2.5 text-xs ${
                         structure === st
                           ? 'border-pine bg-pine text-ink-onPine font-semibold'
@@ -1580,13 +1728,17 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
             </div>
 
             <div>
-              <label className="mb-1 block font-mono text-[10px] uppercase text-ink-muted">
-                ПОЛЕВЫЕ ЗАМЕТКИ
+              <label className="mb-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase text-ink-muted">
+                <span>ПОЛЕВЫЕ ЗАМЕТКИ</span>
+                {aiAutofilledFields.includes('notes') && <AiMarkedBadge />}
               </label>
               <textarea
                 rows={2}
                 value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                onChange={(e) => {
+                  setNotes(e.target.value);
+                  clearAiFieldMark('notes');
+                }}
                 placeholder="Что посажено сейчас, червороины, корка, наблюдения..."
                 className="w-full rounded-instrument border border-hairline bg-recessed px-3 py-2 text-xs text-ink-primary placeholder:text-ink-muted focus:border-pine focus:outline-none"
               />
@@ -1603,16 +1755,20 @@ export const CaptureSamplePage: React.FC<CaptureSamplePageProps> = ({
                 <span>ЖИВОЙ РАЗРЕЗ ПРОФИЛЯ</span>
                 <HelpTip topic="horizons" />
               </span>
-              <span className="flex shrink-0 items-center gap-1 font-mono text-[10px] text-pine">
+              <span className="flex shrink-0 flex-wrap items-center gap-1 font-mono text-[10px] text-pine">
                 <HelpTip
                   topic="a1_horizon"
                   inlineText={`A₁ = ${a1ThicknessCm} СМ`}
                 />
                 <span>·</span>
                 <HelpTip topic="munsell" inlineText={munsellCode} />
+                {aiAutofilledFields.includes('munsellCode') && <AiMarkedBadge />}
               </span>
             </div>
             <SoilProfileCutaway horizons={horizons} />
+            <p className="mt-2.5 rounded-instrument border border-hairline bg-recessed px-3 py-2 text-xs font-medium text-ink-primary">
+              {a1Caption.text}
+            </p>
           </div>
 
           {/* Collapsible Advanced Scientific Panel for beginner/hobbyist */}

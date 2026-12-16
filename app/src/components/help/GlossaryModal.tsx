@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, Search, X } from 'lucide-react';
+import { ClassificationSourcesCard } from '@/components/help/ClassificationSourcesCard';
 import {
   GLOSSARY_CATEGORIES,
   GLOSSARY_LIST,
@@ -179,6 +180,7 @@ export const GlossaryModal: React.FC<GlossaryModalProps> = ({
 
         {/* Terms Grid */}
         <div className="space-y-2.5 overflow-y-auto p-5">
+          <ClassificationSourcesCard compact />
           {filtered.length === 0 ? (
             <div className="rounded-instrument border border-hairline bg-recessed p-5 text-center text-xs text-ink-muted">
               По запросу «{query}» термины не найдены.

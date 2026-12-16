@@ -8,6 +8,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  AiDisclaimerNote,
+  AiMarkedBadge,
+} from '@/components/brand/AiMark';
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
 import { FieldError } from '@/components/ui/FieldError';
@@ -593,7 +597,10 @@ export const PlotRotationPanel: React.FC<PlotRotationPanelProps> = ({
                       />
                     )}
                     <div className="min-w-0">
-                      <div className="font-bold">{plannedCheck.headline}</div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold">{plannedCheck.headline}</span>
+                        <AiMarkedBadge />
+                      </div>
                       <div className="mt-0.5 font-mono text-[10px] opacity-85">
                         Семейство: {plannedCheck.crop.family} · Оптимум pH:{' '}
                         {plannedCheck.crop.optimalPh[0].toFixed(1)}–
@@ -622,11 +629,12 @@ export const PlotRotationPanel: React.FC<PlotRotationPanelProps> = ({
           {/* Automatic Best Next-Season Crops */}
           <div className="atlas-recessed p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-muted">
                   АВТОПОДБОР НА {planningTargetYear} ГОД
                 </span>
                 <HelpTip topic="green_manure" inlineText="Сидерация" />
+                <AiMarkedBadge />
               </div>
 
               <div className="flex gap-1 rounded-[5px] border border-hairline bg-card p-0.5">
@@ -654,6 +662,8 @@ export const PlotRotationPanel: React.FC<PlotRotationPanelProps> = ({
                 </button>
               </div>
             </div>
+
+            <AiDisclaimerNote compact className="mt-3" />
 
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
               {(recTab === 'food'

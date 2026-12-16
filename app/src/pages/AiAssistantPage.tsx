@@ -19,6 +19,10 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import {
+  AiDisclaimerNote,
+  AiMarkedBadge,
+} from '@/components/brand/AiMark';
 import { SoilMascot } from '@/components/brand/SoilMascot';
 import { StatusBadge } from '@/components/brand/StatusBadge';
 import { HelpTip } from '@/components/help/HelpTip';
@@ -712,12 +716,15 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                   {/* Assistant Bubble */}
                   <div className="mr-auto max-w-[96%] min-w-0 overflow-hidden rounded-sheet border border-hairline bg-card p-3.5 sm:max-w-[88%]">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2">
-                      <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-pine">
-                        <SoilMascot mood="hint" size={22} animate={false} />
-                        <span className="truncate">
-                          ИИ-Почвовед · {AI_LEVEL_META[resolveReportAiLevel(item)].label}
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-pine">
+                          <SoilMascot mood="hint" size={22} animate={false} />
+                          <span className="truncate">
+                            ИИ-Почвовед · {AI_LEVEL_META[resolveReportAiLevel(item)].label}
+                          </span>
                         </span>
-                      </span>
+                        <AiMarkedBadge />
+                      </div>
                       <span className="shrink-0 font-mono text-[10px] text-ink-muted">
                         {EXPERIENCE_LEVEL_META[item.experienceLevel ?? experienceLevel].label}
                       </span>
@@ -763,6 +770,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                     <div className="mt-2.5 whitespace-pre-line break-words text-xs leading-relaxed text-ink-primary sm:text-[13px]">
                       {item.response}
                     </div>
+                    <AiDisclaimerNote compact className="mt-2.5" />
                     {(() => {
                       const detectedTerms = findMatchingGlossaryTerms(
                         `${item.prompt}\n${item.response}`,

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { APP_VERSION } from '@/config/appVersion';
 import { ScreenHintBanner } from '@/components/help/ScreenHintBanner';
 import { DesktopSidebar } from './DesktopSidebar';
 import { MobileBottomNav } from './MobileBottomNav';
@@ -134,6 +135,19 @@ export const AppShell: React.FC<AppShellProps> = ({
               {children}
             </motion.div>
           </AnimatePresence>
+
+          {!aiOpen && (
+            <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-4 font-mono text-[11px] text-ink-muted no-print">
+              <span>SoilAtlas · Полевой атлас плодородия почв</span>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="underline decoration-dotted hover:text-ink-primary"
+              >
+                v{APP_VERSION} · Настройки и справка
+              </button>
+            </footer>
+          )}
         </main>
       </div>
 

@@ -109,8 +109,8 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     Привет! Я Почвовед
                   </h2>
                   <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                    Помогу создать участок на карте, проанализировать почву по фото
-                    или вручную и рассчитать удобрения и эрозию.
+                    Давай сравним почву на разных участках и посмотрим, где плодородный
+                    тёмный слой толще.
                   </p>
                 </div>
               </div>
@@ -157,11 +157,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <SoilMascot mood="hint" size={56} />
                 <div>
                   <h2 className="text-lg font-bold text-ink-primary sm:text-xl">
-                    Выберите ваш уровень опыта
+                    Как тебе удобнее работать?
                   </h2>
                   <p className="mt-1 text-xs text-ink-secondary">
-                    Я подстрою язык подсказок, сложность экранов и ответы ИИ под
-                    ваши задачи. Переключить можно в любой момент в шапке.
+                    Выбери подсказки. Потом их можно изменить.
                   </p>
                 </div>
               </div>
